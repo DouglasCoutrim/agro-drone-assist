@@ -133,8 +133,10 @@ export async function registrarRecebimentoOS(p: RecebimentoParams): Promise<Rece
     p_os_id: p.osId,
     p_valor: p.valor,
     p_forma: p.formaPagamento ?? null,
-    p_data: p.vencimento ?? null,
-    p_chave_idempotencia: p.chaveIdempotencia ?? `${p.osId}-${p.valor}-${p.formaPagamento ?? ''}-${p.vencimento ?? ''}`,
+    p_equipamento: p.equipamento ?? null,
+    p_condicoes: p.condicoesPagamento ?? null,
+    p_vencimento: p.vencimento ?? null,
+    p_obs: p.observacoes ?? null,
   });
   if (error) throw error;
   return data as unknown as RecebimentoResult;

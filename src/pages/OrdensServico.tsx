@@ -1014,9 +1014,8 @@ export default function OrdensServico() {
               };
               const res: RecebimentoResult = await registrarRecebimentoOS(params);
   
-        // Usa o status retornado pela funcao: pago, parcial ou pendente.
-        const statusPagamento = res.status_pagamento;
-        const quitada = statusPagamento === 'pago';
+        // Usa o saldo retornado pela funcao para determinar se a OS foi quitada.
+        const quitada = Number(res.saldo || 0) <= 0.005;
   
         // Atualiza os sets de OS pagas/parciais baseado no status retornado.
         setPagoOSIds(prev => {
