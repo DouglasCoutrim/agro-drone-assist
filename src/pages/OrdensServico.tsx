@@ -1003,16 +1003,15 @@ export default function OrdensServico() {
         // idempotencia: se ja existir lancamento com mesma chave (OS+valor+forma+data),
         // retorna o existente sem gravar outro. Nao altera valor_final da OS.
         const params: RecebimentoParams = {
-                osId: osId,
-                valor: data.valor,
-                formaPagamento: data.forma_pagamento,
-                equipamento: data.equipamento,
-                condicoesPagamento: data.condicoes_pagamento,
-                vencimento: data.vencimento ?? null,
-                observacoes: data.observacoes,
-                chaveIdempotencia: `${osId}-${data.valor}-${data.forma_pagamento}-${data.vencimento ?? ''}`,
-              };
-              const res: RecebimentoResult = await registrarRecebimentoOS(params);
+          osId: osId,
+          valor: data.valor,
+          formaPagamento: data.forma_pagamento,
+          equipamento: data.equipamento,
+          condicoesPagamento: data.condicoes_pagamento,
+          vencimento: data.vencimento ?? null,
+          observacoes: data.observacoes,
+        };
+        const res: RecebimentoResult = await registrarRecebimentoOS(params);
   
         // Usa o status retornado pela funcao: pago, parcial ou pendente.
         const statusPagamento = res.status_pagamento;
