@@ -15,8 +15,12 @@ const ADMIN = ["admin"];
 /**
  * Menu único usado no computador e no celular.
  *
- * Organizado em oito áreas: Início, Atendimento, Cadastros, Estoque, Vendas e Notas,
- * Financeiro, Configurações e Ajuda.
+ * Organizado em nove áreas: Início, Atendimento, Cadastros, Estoque, Inventário,
+ * Vendas e Notas, Financeiro, Configurações e Ajuda.
+ *
+ * O "Estoque" reúne apenas o material de revenda (produtos e peças, importação de
+ * NF-e e pedidos de compra). O "Inventário" reúne o que não é revenda: ferramentas e
+ * equipamentos e os itens para demonstração.
  *
  * Este arquivo define apenas o que aparece no menu. As rotas continuam todas em
  * `src/App.tsx` e seguem acessíveis pela barra de endereços mesmo quando o item não
@@ -56,8 +60,13 @@ export const navSections: NavSection[] = [
       { title: "Meu Estoque (técnico)", icon: Package, href: "/meu-estoque", roles: STAFF },
       { title: "Importar XML (NF-e)", icon: FileText, href: "/estoque/importar-xml", roles: STAFF },
       { title: "Pedidos de Compra", icon: ShoppingCart, href: "/compras", roles: STAFF },
-      { title: "Itens para Demonstração", icon: Package, href: "/demonstracoes", roles: STAFF },
+    ],
+  },
+  {
+    title: "Inventário",
+    items: [
       { title: "Ferramentas e Equipamentos", icon: Wrench, href: "/patrimonio", roles: ADMIN },
+      { title: "Itens para Demonstração", icon: Package, href: "/demonstracoes", roles: STAFF },
     ],
   },
   {
