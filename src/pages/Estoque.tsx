@@ -43,6 +43,11 @@ const FINALIDADES = [
 const finalidadeLabel = (v?: string | null) =>
   FINALIDADES.find((f) => f.value === (v || "revenda"))?.label || "Revenda";
 
+/** Item vendável: aparece em OS, orçamentos, PDV e vendas. */
+const ehRevenda = (v?: string | null) => (v || "revenda") === "revenda";
+/** Item de uso próprio da empresa (consumo interno e ferramentas) — fica no Inventário. */
+const ehInventario = (v?: string | null) => !ehRevenda(v);
+
 type ItemEstoque = Tables<"itens_estoque">;
 
 export default function Estoque() {
@@ -68,7 +73,6 @@ export default function Estoque() {
     finalidade: "revenda" as "revenda" | "uso_interno" | "ferramenta",
   });
 
-  const [finalidadeFilter, setFinalidadeFilter] = useState<string>("todos");
   const { tecnicos } = useTeamMembers();
   const [transferItem, setTransferItem] = useState<ItemEstoque | null>(null);
   const [transferForm, setTransferForm] = useState({ tecnico_id: "", quantidade: 1, saving: false });
@@ -247,18 +251,23 @@ export default function Estoque() {
 
   const filteredItens = useMemo(() => {
     const term = searchTerm.toLowerCase();
-    return itens.filter(item => {
-      const matchFinalidade = finalidadeFilter === "todos" || ((item as any).finalidade || "revenda") === finalidadeFilter;
-      return matchFinalidade && (
-        item.descricao.toLowerCase().includes(term) ||
-        item.codigo.toLowerCase().includes(term) ||
-        item.categoria.toLowerCase().includes(term)
-      );
-    });
-  }, [itens, searchTerm, finalidadeFilter]);
+    return itens.filter(item =>
+      item.descricao.toLowerCase().includes(term) ||
+      item.codigo.toLowerCase().includes(term) ||
+      item.categoria.toLowerCase().includes(term)
+    );
+  }, [itens, searchTerm]);
 
-  const itensEstoqueBaixo = useMemo(() => itens.filter(item => item.quantidade <= item.estoque_minimo), [itens]);
-  const valorTotal = useMemo(() => itens.reduce((acc, item) => acc + (item.quantidade * item.custo_unitario), 0), [itens]);
+  // Estoque vendável (produtos e peças) e inventário da empresa (uso interno e
+  // ferramentas) são separados: o primeiro alimenta OS, orçamentos, PDV e vendas;
+  // o segundo é o patrimônio/consumo da própria empresa.
+  const todosProdutos = useMemo(() => itens.filter(i => ehRevenda((i as any).finalidade)), [itens]);
+  const todosInventario = useMemo(() => itens.filter(i => ehInventario((i as any).finalidade)), [itens]);
+  const itensProdutos = useMemo(() => filteredItens.filter(i => ehRevenda((i as any).finalidade)), [filteredItens]);
+  const itensInventario = useMemo(() => filteredItens.filter(i => ehInventario((i as any).finalidade)), [filteredItens]);
+
+  const itensEstoqueBaixo = useMemo(() => todosProdutos.filter(item => item.quantidade <= item.estoque_minimo), [todosProdutos]);
+  const valorTotal = useMemo(() => todosProdutos.reduce((acc, item) => acc + (item.quantidade * item.custo_unitario), 0), [todosProdutos]);
   const formatCurrency = (v: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
 
   const [loteLoading, setLoteLoading] = useState(false);
@@ -286,19 +295,34 @@ export default function Estoque() {
   const fornecedores = useMemo(() => [...new Set(itens.map(i => i.fornecedor).filter(Boolean) as string[])], [itens]);
 
   // Transform data for PremiumTable
-  const tableData = filteredItens.map(item => ({
+  const tabelaProdutos = itensProdutos.map(item => ({
     ...item,
     statusInfo: getStatusInfo(item),
   }));
 
-  const columns = [
+  const tabelaInventario = itensInventario.map(item => ({
+    ...item,
+    statusInfo: getStatusInfo(item),
+  }));
+
+  const colunasProdutos = [
     { key: "codigo", label: "Código", width: "w-[80px]" },
     { key: "descricao", label: "Descrição", width: "flex-1" },
     { key: "categoria", label: "Categoria", width: "w-[120px]", align: "center" as const },
-    { key: "finalidade", label: "Finalidade", width: "w-[120px]", align: "center" as const },
     { key: "quantidade", label: "Qtd", width: "w-[80px]", align: "right" as const },
     { key: "custo_unitario", label: "Custo", width: "w-[100px]", align: "right" as const },
     { key: "preco_venda", label: "Preço Venda", width: "w-[120px]", align: "right" as const },
+    { key: "status", label: "Status", width: "w-[100px]", align: "center" as const },
+    { key: "acoes", label: "Ações", width: "w-[120px]" },
+  ];
+
+  const colunasInventario = [
+    { key: "codigo", label: "Código", width: "w-[80px]" },
+    { key: "descricao", label: "Descrição", width: "flex-1" },
+    { key: "categoria", label: "Categoria", width: "w-[120px]", align: "center" as const },
+    { key: "finalidade", label: "Tipo", width: "w-[130px]", align: "center" as const },
+    { key: "quantidade", label: "Qtd", width: "w-[80px]", align: "right" as const },
+    { key: "custo_unitario", label: "Custo", width: "w-[100px]", align: "right" as const },
     { key: "status", label: "Status", width: "w-[100px]", align: "center" as const },
     { key: "acoes", label: "Ações", width: "w-[120px]" },
   ];
@@ -370,7 +394,7 @@ export default function Estoque() {
             <h1 className="text-3xl font-bold text-gray-900 font-display leading-tight flex items-center gap-2">
               <Package className="h-7 w-7 text-primary-600" />Estoque
             </h1>
-            <p className="text-gray-600 mt-1">Gerencie peças, componentes e materiais</p>
+            <p className="text-gray-600 mt-1">Produtos e peças para venda — itens de uso interno e ferramentas ficam no Inventário</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button data-tour="estoque-fotos" variant="outline" onClick={buscarFotosLote} disabled={loteLoading}>
@@ -418,8 +442,8 @@ export default function Estoque() {
         {/* KPI Grid */}
         <div data-bloco="indicadores" data-rotulo="Indicadores" data-tour="estoque-indicadores" className="grid gap-4 grid-cols-1 sm:grid-cols-2 md:grid-cols-4">
           <KpiCard
-            label="Total de Itens"
-            value={itens.length}
+            label="Produtos e Peças"
+            value={todosProdutos.length}
             icon={Package}
             color="blue"
             delay={0}
@@ -433,23 +457,23 @@ export default function Estoque() {
             delay={100}
           />
           <KpiCard
-            label="Valor Total (Custo)"
+            label="Valor em Estoque (Custo)"
             value={formatCurrency(valorTotal)}
             icon={TrendingUp}
             color="green"
             delay={200}
           />
           <KpiCard
-            label="Categorias"
-            value={new Set(itens.map(i => i.categoria)).size}
+            label="Itens no Inventário"
+            value={todosInventario.length}
             icon={Package}
             color="purple"
             delay={300}
           />
         </div>
 
-        {/* Search + finalidade */}
-        <div data-bloco="filtros" data-rotulo="Busca e filtros" data-tour="estoque-filtros" className="flex flex-col sm:flex-row gap-2 max-w-2xl">
+        {/* Busca */}
+        <div data-bloco="filtros" data-rotulo="Busca" data-tour="estoque-filtros" className="flex flex-col sm:flex-row gap-2 max-w-2xl">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
             <Input
@@ -459,35 +483,55 @@ export default function Estoque() {
               onChange={(e) => setSearchTerm(e.target.value)}
             />
           </div>
-          <Select value={finalidadeFilter} onValueChange={setFinalidadeFilter}>
-            <SelectTrigger className="h-10 w-full sm:w-56"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="todos">Todas as finalidades</SelectItem>
-              {FINALIDADES.map((f) => <SelectItem key={f.value} value={f.value}>{f.label}</SelectItem>)}
-            </SelectContent>
-          </Select>
         </div>
 
-        {/* Main Table */}
-        <div data-bloco="inventario" data-rotulo="Inventário">
+        {/* Estoque de Produtos e Peças */}
+        <div data-bloco="estoque" data-rotulo="Estoque de Produtos e Peças">
         <PremiumCard delay={100}>
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-semibold text-gray-900">Inventário</h2>
+            <div>
+              <h2 className="text-lg font-semibold text-gray-900">Estoque de Produtos e Peças</h2>
+              <p className="text-xs text-muted-foreground">Itens de revenda — aparecem em OS, orçamentos, PDV e vendas.</p>
+            </div>
             {loading && <Loader2 className="h-5 w-5 animate-spin text-primary" />}
           </div>
 
           <PremiumTable
-            columns={columns}
-            data={tableData}
+            columns={colunasProdutos}
+            data={tabelaProdutos}
             renderCell={renderCell}
             onRowClick={(item) => setViewingItem(item)}
             loading={loading}
-            emptyMessage="Nenhum item encontrado"
+            emptyMessage="Nenhum produto ou peça encontrado"
             emptyIcon={<Package className="h-8 w-8" />}
             emptyAction={{
               label: "Adicionar primeiro item",
               onClick: handleOpenNewDialog
             }}
+            animateRows={true}
+          />
+        </PremiumCard>
+        </div>
+
+        {/* Inventário (uso interno e ferramentas) */}
+        <div data-bloco="inventario" data-rotulo="Inventário da empresa">
+        <PremiumCard delay={150}>
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h2 className="text-lg font-semibold text-gray-900">Inventário</h2>
+              <p className="text-xs text-muted-foreground">Itens de uso interno e ferramentas da empresa — não entram em vendas.</p>
+            </div>
+            {loading && <Loader2 className="h-5 w-5 animate-spin text-primary" />}
+          </div>
+
+          <PremiumTable
+            columns={colunasInventario}
+            data={tabelaInventario}
+            renderCell={renderCell}
+            onRowClick={(item) => setViewingItem(item)}
+            loading={loading}
+            emptyMessage="Nenhum item de inventário encontrado"
+            emptyIcon={<Package className="h-8 w-8" />}
             animateRows={true}
           />
         </PremiumCard>
