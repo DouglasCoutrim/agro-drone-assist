@@ -53,3 +53,4 @@
 - [ ] Manter `drizzle-kit` atualizado ou planejar a migração da ferramenta quando houver uma versão sem a cadeia antiga de `esbuild`.
 - [ ] Configurar/rotacionar secrets no projeto Supabase e validar `verify_jwt` no ambiente de produção.
 - [ ] Migrar ou executar com Bun os testes legados excluídos do gate Vitest.
+- [ ] Conferir no GitHub Security > Dependabot alerts os 49 alertas reportados após o push; obter pacote e range de cada um antes de qualquer `--force`.

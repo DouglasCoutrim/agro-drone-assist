@@ -595,3 +595,5 @@ Os selos "Pago"/"Parcial"/"Atrasada" continuam como selos curtos ao lado da píl
 **Testes.** `npx tsc --noEmit`, `npm run build` e `npm test` passaram. O Vitest foi separado de E2E Playwright e dos arquivos legados `bun:test`; a suíte executável atual tem 12 arquivos e 97 testes aprovados. O build ainda emite apenas o aviso de chunks grandes. Não houve alteração em RLS, permissões, `organization_id` ou regras de negócio.
 
 **Secrets e Edge Functions.** A revisão confirmou que service role e tokens são obtidos por `Deno.env` nas Edge Functions, sem exposição no frontend; o CORS compartilhado continua sem cookies e as funções sensíveis validam JWT/segredo. A configuração real dos secrets e o novo scan da Hostinger dependem do ambiente de produção.
+
+**Observação após o push.** O GitHub reportou no push 49 vulnerabilidades agregadas (2 críticas, 15 altas, 26 moderadas e 6 baixas), embora o único lockfile versionado retorne 4 moderadas de dev e zero em produção no `npm audit --omit=dev`. A API do Dependabot retornou 403 nesta sessão; a lista detalhada precisa ser conferida em Security > Dependabot alerts antes de qualquer novo upgrade forçado.

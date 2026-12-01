@@ -85,3 +85,9 @@ Resultado: **12 arquivos e 97 testes Vitest aprovados**. Os arquivos excluídos 
 - `RELATORIO_AUDITORIA_SEGURANCA.md`
 
 O arquivo não rastreado `0001-cortesia-piloto.patch` foi preservado fora do commit.
+
+## Observação após o push
+
+No push do commit `4c23e6a`, o GitHub informou que a branch padrão ainda possui 49 vulnerabilidades agregadas (2 críticas, 15 altas, 26 moderadas e 6 baixas). Esse número não é reproduzível com o único manifesto/lockfile versionado: `npm audit` atual retorna quatro moderadas somente em `devDependencies`, e `npm audit --omit=dev` retorna zero. A API de alertas do Dependabot disponível nesta sessão devolveu HTTP 403, portanto não foi possível obter os pacotes e ranges específicos para uma correção responsável.
+
+A divergência deve ser conferida na aba **Security → Dependabot alerts** do repositório. Ela pode refletir alertas históricos ainda não reprocessados, a base de advisories do GitHub ou uma análise diferente da árvore npm local. Não se deve aplicar `npm audit fix --force` sem os nomes/ranges dos alertas, porque isso pode quebrar o runtime ou o fluxo de migrações. O próximo passo está registrado no `TODO.md`.
