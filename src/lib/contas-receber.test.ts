@@ -10,7 +10,7 @@ import {
 const HOJE = "2026-06-15";
 
 function conta(over: Partial<ContaReceberBase> = {}): ContaReceberBase {
-  const base: ContaReceberBase = {
+  const base: Omit<ContaReceberBase, "saldo"> = {
     status: "aberto",
     valor: 100,
     valor_recebido: 0,

@@ -1,3 +1,4 @@
+import type { jsPDF } from "jspdf";
 import { supabase } from "@/integrations/supabase/client";
 import { gerarDocumentoPadrao, loadImageAsDataUrl } from "@/lib/pdf-padrao";
 import { formatCurrency, formatDate, todayDateInput } from "@/lib/formatters";
