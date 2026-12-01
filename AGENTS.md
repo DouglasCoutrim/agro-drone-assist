@@ -234,6 +234,11 @@ As telas seguem este desenho, de cima para baixo: **cabeçalho**, **indicadores*
   rótulos maiúsculos em negrito, linhas separadas por borda fina.
 - **Paginação**: `RecordPagination` com "Exibindo X–Y de Z registros", seletor de itens por
   página e **páginas numeradas** (a atual em verde).
+- **Status da OS**: usar `OsStatusBadge` (`src/components/os/OsStatusBadge.tsx`) — pílula
+  arredondada em **verde cheio com texto branco em negrito**; status de espera
+  (aguardando diagnóstico/aprovação/peça) em verde claro com texto verde; cancelada em
+  vermelho. Os selos curtos "Pago" (verde) e "Parcial" (âmbar) acompanham a pílula na
+  mesma célula.
 - Botões primários usam `gradient-primary`; ícones são sempre `lucide-react`.
 
 Páginas com identidade própria (login, landing, PDV, Oficina ao Vivo, Central de Ajuda,

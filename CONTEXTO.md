@@ -518,3 +518,11 @@ Oficina ao Vivo, Central de Ajuda, painel do Admin Master e a capa do início no
 **Observação.** Nada mudou em regras de negócio, cálculo de valor de OS, RLS, permissões ou
 SQL; foi só apresentação. A lista de indicadores do início mantém os gráficos de faísca
 (sparkline) do painel.
+
+**Status da OS em pílula.** Novo `src/components/os/OsStatusBadge.tsx`, no formato da
+referência: pílula arredondada verde cheia com texto branco em negrito para os status normais;
+verde claro com texto verde para os status de espera (`aguardando_diagnostico`,
+`aguardando_aprovacao`, `aguardando_peca`); vermelho para `cancelada`. Usado na coluna Status
+da lista de OS, no título do detalhe da OS e na lista do diálogo "Orçamento de OS". O antigo
+`STATUS_CONFIG` (com variantes de `Badge`) e o helper morto `getStatusBadge` foram removidos.
+Os selos "Pago"/"Parcial"/"Atrasada" continuam como selos curtos ao lado da pílula.

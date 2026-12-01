@@ -27,6 +27,7 @@ import { QuickClientModal } from "@/components/os/QuickClientModal";
 import { LegalTermsFooter, getLegalTermsHTML } from "@/components/os/LegalTermsFooter";
 import { SmartSelect, SmartSelectOption } from "@/components/ui/smart-select";
 import { StatusPipeline, getNextStatus, getStatusLabel } from "@/components/os/StatusPipeline";
+import { OsStatusBadge } from "@/components/os/OsStatusBadge";
 import {
   LOCK_CLOSED_STATUSES,
   MENSAGEM_OS_SEM_EDICAO,
@@ -82,23 +83,6 @@ const mapDbItemsToOSItems = (data: ItemOSRow[] | null | undefined): OSItem[] =>
     desconto_maximo_percentual: Number((d as any).desconto_maximo_percentual) || 0,
     custo_servico: Number((d as any).custo_servico) || 0,
   }));
-
-const STATUS_CONFIG: Record<string, { label: string; variant: "default" | "secondary" | "outline" | "destructive" }> = {
-  recebido: { label: "Recebido", variant: "outline" },
-  aguardando_diagnostico: { label: "Aguard. Diagnóstico", variant: "secondary" },
-  aguardando_aprovacao: { label: "Aguard. Aprovação", variant: "secondary" },
-  aprovado: { label: "Aprovado", variant: "default" },
-  em_reparo: { label: "Em Reparo", variant: "default" },
-  em_testes: { label: "Em Testes", variant: "default" },
-  pronto_retirada: { label: "Pronto p/ Retirada", variant: "default" },
-  finalizada: { label: "Finalizada", variant: "default" },
-  entregue: { label: "Entregue", variant: "default" },
-  cancelada: { label: "Cancelado", variant: "destructive" },
-  aberta: { label: "Recebido", variant: "outline" },
-  em_andamento: { label: "Em Reparo", variant: "default" },
-  aguardando_peca: { label: "Aguard. Aprovação", variant: "secondary" },
-  concluida: { label: "Pronto p/ Retirada", variant: "default" },
-};
 
 const TIPO_EQUIPAMENTO: Record<string, string> = {
   drone_agricola: "Drone Agrícola",
@@ -1173,11 +1157,6 @@ export default function OrdensServico() {
     void requestCloseOSForm();
   };
 
-  const getStatusBadge = (status: string) => {
-    const c = STATUS_CONFIG[status] || { label: status, variant: "outline" as const };
-    return <Badge variant={c.variant} className="text-[10px]">{c.label}</Badge>;
-  };
-
   const filteredOrdens = ordens.filter(os => {
     const matchSearch = os.numero.toLowerCase().includes(searchTerm.toLowerCase()) ||
       os.clientes?.nome?.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -1297,16 +1276,13 @@ export default function OrdensServico() {
             hoverable
             animateRows
             renderCell={(os, columnKey) => {
-              const statusConfig = STATUS_CONFIG[os.status] || { label: os.status, variant: "outline" as const };
               switch (columnKey) {
                 case "numero":
                   return <span className="font-bold text-primary text-sm">{formatOSNumber(os.numero)}</span>;
                 case "status":
                                   return (
                                     <div className="flex items-center gap-1.5 flex-wrap">
-                                      <Badge variant={statusConfig.variant} className="text-[10px] whitespace-nowrap">
-                                        {statusConfig.label}
-                                      </Badge>
+                                      <OsStatusBadge status={os.status} />
                                       {pagoOSIds.has(os.id) && (
                                         <span className="inline-flex shrink-0 items-center rounded-full bg-green-600 px-1.5 py-px text-[9px] font-semibold leading-none text-white">
                                           Pago
@@ -1760,7 +1736,7 @@ export default function OrdensServico() {
                               <div className="space-y-1">
                                 <DialogTitle className="text-lg font-bold flex items-center gap-2">
                                   OS {formatOSNumber(viewingOS?.numero)}
-                                  {viewingOS && <Badge className={STATUS_CONFIG[viewingOS.status]?.variant === 'destructive' ? 'bg-destructive' : 'bg-primary'}>{getStatusLabel(viewingOS.status)}</Badge>}
+                                  {viewingOS && <OsStatusBadge status={viewingOS.status} />}
                                   {viewingOS && pagoOSIds.has(viewingOS.id) && <Badge className="bg-green-600 text-white text-[10px]">Pago</Badge>}
                                   {viewingOS && parcialOSIds.has(viewingOS.id) && <Badge className="bg-amber-500 text-white text-[10px]">Parcial</Badge>}
                                 </DialogTitle>
