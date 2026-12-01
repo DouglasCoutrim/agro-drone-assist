@@ -122,6 +122,13 @@ automaticamente ao salvar.
   a conta a receber vira o valor a cobrar depois. Pagamento total pode avançar o status.
 - `fetchOsComValores` (mesmo arquivo) agora devolve `totalPago` e `saldo` (antes só `pago`);
   a tela de Financeiro lista o saldo em aberto e permite "Receber".
+- **Ponto único de recebimento na tela de OS**: o botão **"Receber OS"** (ao lado de
+  "Agrupar em orçamento") abre `src/components/os/ReceberOSDialog.tsx`, que lista as OS com
+  saldo em aberto (fonte: `fetchOsComValores`) e permite selecionar **uma ou mais**. No modo
+  "total" cada OS é quitada pelo próprio saldo; no modo "parcial" só cabe uma OS e o valor
+  recebido é informado. Cada lançamento chama `registrarRecebimentoOS` (mesmo RPC).
+  A opção "Registrar Recebimento" foi **removida** do menu de ações da OS e do detalhe da OS
+  (e o antigo `PaymentConfirmDialog`, que ficou sem uso, foi apagado).
 
 ## Contas a pagar
 

@@ -420,3 +420,30 @@ OS, RLS ou permissões.
 (conferir saldo e status), quitar, cancelar e reabrir. Numa conta gerada por OS, conferir
 que o valor vem da OS e que "Receber" usa o RPC.
 
+## 20. Sessão 2026-11-29 (2) — Receber OS em lote (ponto único)
+
+**Pedido.** "da mesma forma que tem opção de agrupar em orçamento, quero um botão com a
+função de receber OS, podendo selecionar uma ou mais OS, receber o valor total de uma ou
+mais OS ou fazer o recebimento parcial. Quando implementar, remova a opção de registrar
+recebimento do menu da OS; para registrar um recebimento só indo na nova página."
+
+**Front.** Novo diálogo `src/components/os/ReceberOSDialog.tsx` (botão **"Receber OS"** ao
+lado de "Agrupar em orçamento" em `OrdensServico.tsx`). Ele lista as OS com saldo em aberto
+(`fetchOsComValores`), permite marcar uma ou mais e escolhe o modo: **total** (quita cada
+selecionada pelo próprio saldo) ou **parcial** (uma OS, valor informado). Cada lançamento
+usa o RPC `registrar_recebimento_os` — mesmo caminho de antes, sem cálculo novo no front.
+
+**Remoções.** Tirou-se a opção "Registrar Recebimento" do menu da OS e o botão "Receber
+saldo" do detalhe. Com isso, o componente `PaymentConfirmDialog` (e os handlers
+`paymentDialog`/`handleConfirmPayment`/`handleSkipPayment`/`handleRegisterPaymentForExisting`/
+`openPaymentForOS`/`computeSuggestedValue`) ficaram sem uso e foram **apagados**. A tela de
+Ordens de Serviço mantém apenas o diálogo novo para dar baixa no recebimento.
+
+**Observação.** A tela de Financeiro continua com o botão "Receber" na lista "OS aguardando
+pagamento" (não foi pedido removê-lo). Nada mudou em cálculo de comissão/imposto/valor de OS,
+RLS, permissões ou SQL.
+
+**Teste sugerido.** Abrir "Receber OS", escolher 2+ OS no modo total e confirmar: cada uma
+fica "Pago" (badge) e o Financeiro recebe as receitas. Depois testar o modo parcial em uma OS
+(conferir saldo restante e badge "Parcial").
+

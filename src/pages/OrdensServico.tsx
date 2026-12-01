@@ -56,8 +56,7 @@ import { OSAnexosDialog } from "@/components/os/OSAnexosDialog";
 import { calcularRateio } from "@/lib/commission";
 import { calcularPrazoOS, rotuloPrazo } from "@/lib/os-prazo";
 import { useNfseAliquota } from "@/hooks/useNfseAliquota";
-import { PaymentConfirmDialog, PaymentData } from "@/components/os/PaymentConfirmDialog";
-import { registrarRecebimentoOS, type RecebimentoResult, type RecebimentoParams } from "@/lib/os-billing";
+import { ReceberOSDialog } from "@/components/os/ReceberOSDialog";
 import { classificarRecebimentoOS, valorCobradoOS } from "@/lib/os-valor";
 import { PremiumCard, KpiCard, PremiumTable, AlertBox } from "@/components/premium";
 
@@ -155,6 +154,7 @@ export default function OrdensServico() {
   const { config: empresa } = useEmpresaConfig();
   const aliquotaNfse = useNfseAliquota();
   const [agruparOpen, setAgruparOpen] = useState(false);
+  const [receberOpen, setReceberOpen] = useState(false);
   const { tecnicos } = useTeamMembers();
   const confirm = useConfirm();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -186,17 +186,6 @@ export default function OrdensServico() {
   const [itemsLoaded, setItemsLoaded] = useState(false);
   const [viewOsItems, setViewOsItems] = useState<OSItem[]>([]);
   const [viewOsItemsLoading, setViewOsItemsLoading] = useState(false);
-  const [paymentDialog, setPaymentDialog] = useState<{
-    open: boolean;
-    osId: string | null;
-    osNumero: string;
-    valorTotal: number;
-    valorJaPago: number;
-    osEquipamento: string;
-    nextStatus: string | null;
-    saving: boolean;
-    parcial: boolean;
-  }>({ open: false, osId: null, osNumero: "", valorTotal: 0, valorJaPago: 0, osEquipamento: "", nextStatus: null, saving: false, parcial: false });
   const [pagoOSIds, setPagoOSIds] = useState<Set<string>>(new Set());
   // OS com recebimento parcial (tem receita lançada e ainda tem saldo em aberto).
   const [parcialOSIds, setParcialOSIds] = useState<Set<string>>(new Set());
@@ -865,14 +854,6 @@ export default function OrdensServico() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams, loading, ordens, organization?.id, isPlatformAdmin]);
 
-  const computeSuggestedValue = async (os: OrdemServico): Promise<number> => {
-    if (os.valor_final && os.valor_final > 0) return Number(os.valor_final);
-    if (os.valor_orcamento && os.valor_orcamento > 0) return Number(os.valor_orcamento);
-    const items = await fetchOSItems(os.id, os.organization_id);
-    const total = items.reduce((s, i) => s + (i.valor_total || 0), 0);
-    return Math.max(0, total - (Number((os as any).desconto) || 0));
-  };
-
   /** Carrega a conta a receber (saldo em aberto) desta OS, se houver. */
   const carregarContaOS = async (osId: string) => {
     try {
@@ -889,27 +870,6 @@ export default function OrdensServico() {
       setOsConta(null);
       setOsJaPago(0);
     }
-  };
-
-  const openPaymentForOS = async (os: OrdemServico, nextStatus: string | null) => {
-    const total = await computeSuggestedValue(os);
-    const { data: fin } = await supabase
-      .from("financeiro")
-      .select("valor")
-      .eq("ordem_servico_id", os.id)
-      .eq("tipo", "receita");
-    const jaPago = (fin || []).reduce((s: number, f: any) => s + Number(f.valor || 0), 0);
-    setPaymentDialog({
-      open: true,
-      osId: os.id,
-      osNumero: os.numero,
-      valorTotal: total,
-      valorJaPago: jaPago,
-      osEquipamento: [(os as any).modelo_equipamento, (os as any).numero_serie].filter(Boolean).join(" — ") || (os as any).tipo_equipamento || "",
-      nextStatus,
-      saving: false,
-      parcial: false,
-    });
   };
 
   const applyStatusUpdate = async (osId: string, newStatus: string) => {
@@ -987,97 +947,6 @@ export default function OrdensServico() {
       toast.error(getErrorMessage(err));
       return false;
     }
-  };
-
-  const fecharPaymentDialog = () =>
-    setPaymentDialog({ open: false, osId: null, osNumero: "", valorTotal: 0, valorJaPago: 0, osEquipamento: "", nextStatus: null, saving: false, parcial: false });
-
-  const handleConfirmPayment = async (data: PaymentData) => {
-      if (!paymentDialog.osId) return;
-      if (!canEdit) { toast.error(readOnlyOsMessage); return; }
-      setPaymentDialog(p => ({ ...p, saving: true }));
-      try {
-        const osId = paymentDialog.osId;
-        // O RPC registrar_recebimento_os lança a receita no Financeiro, cria/atualiza a
-        // conta a receber do saldo e retorna o novo saldo e status. Possui chave de
-        // idempotencia: se ja existir lancamento com mesma chave (OS+valor+forma+data),
-        // retorna o existente sem gravar outro. Nao altera valor_final da OS.
-        const params: RecebimentoParams = {
-          osId: osId,
-          valor: data.valor,
-          formaPagamento: data.forma_pagamento,
-          equipamento: data.equipamento,
-          condicoesPagamento: data.condicoes_pagamento,
-          vencimento: data.vencimento ?? null,
-          observacoes: data.observacoes,
-        };
-        const res: RecebimentoResult = await registrarRecebimentoOS(params);
-  
-        // Usa o status retornado pela funcao: pago, parcial ou pendente.
-        const statusPagamento = res.status_pagamento;
-        const quitada = statusPagamento === 'pago';
-  
-        // Atualiza os sets de OS pagas/parciais baseado no status retornado.
-        setPagoOSIds(prev => {
-          const n = new Set(prev);
-          if (quitada) {
-            n.add(osId);
-          } else {
-            n.delete(osId);
-          }
-          return n;
-        });
-        setParcialOSIds(prev => {
-          const n = new Set(prev);
-          if (quitada) {
-            n.delete(osId);
-          } else {
-            n.add(osId);
-          }
-          return n;
-        });
-        const eraVista = viewingOS?.id === osId;
-                fecharPaymentDialog();
-                fetchData();
-                if (eraVista) { await Promise.all([carregarContaOS(osId), recarregarOSVisualizada(osId)]); }
-                toast.success("Recebimento registrado no Financeiro!");
-              } catch (err: any) {
-                toast.error(getErrorMessage(err));
-                setPaymentDialog(p => ({ ...p, saving: false }));
-              }
-            };
-
-  const handleSkipPayment = async () => {
-    if (!paymentDialog.osId || !paymentDialog.nextStatus) {
-      fecharPaymentDialog();
-      return;
-    }
-    setPaymentDialog(p => ({ ...p, saving: true }));
-    try {
-      await applyStatusUpdate(paymentDialog.osId, paymentDialog.nextStatus);
-      toast.success(`Status atualizado sem cobrança.`);
-      fecharPaymentDialog();
-      fetchData();
-    } catch (err: any) {
-      toast.error(getErrorMessage(err));
-      setPaymentDialog(p => ({ ...p, saving: false }));
-    }
-  };
-
-  const handleRegisterPaymentForExisting = async (os: OrdemServico) => {
-    // Permite registrar um novo recebimento enquanto houver saldo em aberto.
-    const { data: fin } = await supabase
-      .from("financeiro")
-      .select("valor")
-      .eq("ordem_servico_id", os.id)
-      .eq("tipo", "receita");
-    const jaPago = (fin || []).reduce((s: number, f: any) => s + Number(f.valor || 0), 0);
-    const total = await computeSuggestedValue(os);
-    if (jaPago >= total - 0.005 && total > 0) {
-      toast.info("Esta OS já está quitada — nenhum saldo em aberto.");
-      return;
-    }
-    await openPaymentForOS(os, null);
   };
 
   const handleAdvanceStatus = (os: OrdemServico) => {
@@ -1356,6 +1225,11 @@ export default function OrdensServico() {
               <Button data-tour="os-agrupar" size="sm" variant="outline" onClick={() => setAgruparOpen(true)}>
                 <FileText className="mr-1.5 h-3.5 w-3.5" />Agrupar em orçamento
               </Button>
+              {canEdit && (
+                <Button data-tour="os-receber" size="sm" variant="outline" onClick={() => setReceberOpen(true)}>
+                  <CreditCard className="mr-1.5 h-3.5 w-3.5" />Receber OS
+                </Button>
+              )}
               <Button data-tour="os-nova" size="sm" className="gradient-primary shadow-soft" onClick={() => {
                 if (!canEdit) { toast.error(readOnlyOsMessage); return; }
                 if (!canCreateOS) { setShowUpgrade(true); return; }
@@ -1365,6 +1239,15 @@ export default function OrdensServico() {
               </Button>
               </div>
               <AgruparOSDialog open={agruparOpen} onOpenChange={setAgruparOpen} />
+              <ReceberOSDialog
+                open={receberOpen}
+                onOpenChange={setReceberOpen}
+                onDone={() => {
+                  fetchData();
+                  fetchPaidOS();
+                  if (viewDialogOpen && viewingOS) { carregarContaOS(viewingOS.id); recarregarOSVisualizada(viewingOS.id); }
+                }}
+              />
               {osLimit !== -1 && (
                 <span className="text-[10px] text-muted-foreground">
                   {osUsed}/{osLimit} OS este mês
@@ -1508,11 +1391,6 @@ export default function OrdensServico() {
                           <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handlePrintEtiqueta(os); }}>
                             <Printer className="mr-2 h-3.5 w-3.5" />Imprimir etiqueta
                           </DropdownMenuItem>
-                          {canEdit && canUserManageOS(os, user?.id, isAdmin) && (
-                            <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handleRegisterPaymentForExisting(os); }}>
-                              <CreditCard className="mr-2 h-3.5 w-3.5" />Registrar Recebimento
-                            </DropdownMenuItem>
-                          )}
                           {isAdmin && (
                             <>
                               <DropdownMenuSeparator />
@@ -2062,11 +1940,6 @@ export default function OrdensServico() {
                               {osConta?.equipamento && (
                                 <div className="text-xs"><span className="text-muted-foreground">Equipamento retirado: </span>{osConta.equipamento}</div>
                               )}
-                              {saldoOs > 0.005 && canEdit && (
-                                <Button size="sm" variant="outline" className="w-full" onClick={() => openPaymentForOS(viewingOS, null)}>
-                                  <CreditCard className="mr-1.5 h-3.5 w-3.5" />Receber saldo
-                                </Button>
-                              )}
                             </div>
                           </div>
                         );
@@ -2275,19 +2148,6 @@ export default function OrdensServico() {
           open={quickClientOpen}
           onOpenChange={setQuickClientOpen}
           onClientCreated={(id) => { setFormData(f => ({ ...f, cliente_id: id })); fetchData(); }}
-        />
-
-        <PaymentConfirmDialog
-          open={paymentDialog.open}
-          onOpenChange={(o) => setPaymentDialog(p => ({ ...p, open: o }))}
-          osNumero={paymentDialog.osNumero}
-          valorTotal={paymentDialog.valorTotal}
-          valorJaPago={paymentDialog.valorJaPago}
-          osEquipamento={paymentDialog.osEquipamento}
-          loading={paymentDialog.saving}
-          onConfirm={handleConfirmPayment}
-          onSkip={paymentDialog.nextStatus ? handleSkipPayment : undefined}
-          title={paymentDialog.nextStatus === "entregue" ? "Confirmar Entrega e Recebimento" : "Registrar Recebimento"}
         />
 
         <OSAnexosDialog
