@@ -3,28 +3,27 @@ import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { componentTagger } from "lovable-tagger";
 import dyadComponentTagger from '@dyad-sh/react-vite-component-tagger';
-import { generatePwaIcons } from "./scripts/generate-pwa-icons";
+import { generatePwaIcons } from "./scripts/generate-pwa-icons.ts";
 
 /**
  * Refaz os ícones de instalação do PWA a partir de `src/assets/logo-icon.png`
  * (emblema da marca) sempre que o servidor de desenvolvimento ou o build começa.
  *
- * A raiz vai explícita: dentro do bundle da configuração o `import.meta.url` do
- * gerador aponta para o próprio bundle, e não para `scripts/`, o que gravava os
- * ícones fora do projeto. `__dirname` é o mesmo caminho usado no alias `@`.
+ * A raiz vai explícita para que o gerador grave os ícones no projeto, inclusive
+ * quando a configuração é carregada como ESM pelo Vite 8.
  */
 function iconesPwa() {
   const gerar = async (contexto: string) => {
     try {
-      const arquivos = await generatePwaIcons(__dirname);
+      const arquivos = await generatePwaIcons(import.meta.dirname);
       if (arquivos.length > 0) {
         console.log(
-          `[pwa-icons] ${arquivos.length} ícones gerados de src/assets/logo-icon.png (${contexto}, raiz ${__dirname}).`,
+          `[pwa-icons] ${arquivos.length} ícones gerados de src/assets/logo-icon.png (${contexto}, raiz ${import.meta.dirname}).`,
         );
       }
     } catch (erro) {
       // Nunca derruba o app por causa de ícone: mantém os arquivos já existentes.
-      console.warn(`[pwa-icons] falha ao gerar os ícones (${contexto}, raiz ${__dirname}):`, erro);
+      console.warn(`[pwa-icons] falha ao gerar os ícones (${contexto}, raiz ${import.meta.dirname}):`, erro);
     }
   };
 
@@ -61,7 +60,7 @@ export default defineConfig(({ mode }) => {
   ].filter(Boolean),
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "./src"),
+      "@": path.resolve(import.meta.dirname, "./src"),
     },
   },
   optimizeDeps: {
