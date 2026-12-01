@@ -2,6 +2,7 @@ import { SmartSelect } from "@/components/ui/smart-select";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { PainelOrdenavel } from "@/components/layout/PainelOrdenavel";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -702,13 +703,12 @@ export default function Vendas() {
   return (
     <MainLayout>
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 data-tour="vendas-page" className="text-2xl font-bold">Vendas</h1>
-            <p className="text-gray-500">Gerencie vendas, emissão de notas e comissões</p>
-          </div>
-          {activeTab === "vendas" && <Button data-tour="vendas-nova" onClick={handleOpenNewVenda}><Plus className="h-4 w-4 mr-2" />Nova Venda</Button>}
-        </div>
+        <PageHeader
+          dataTour="vendas-page"
+          title="Vendas"
+          subtitle="Gerencie vendas, emissão de notas e comissões"
+          actions={activeTab === "vendas" ? <Button data-tour="vendas-nova" onClick={handleOpenNewVenda}><Plus className="h-4 w-4 mr-2" />Nova Venda</Button> : undefined}
+        />
 
         <PainelOrdenavel tela="vendas">
 

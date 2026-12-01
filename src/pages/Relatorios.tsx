@@ -1,13 +1,14 @@
 import { useState, useEffect } from "react";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { PainelOrdenavel } from "@/components/layout/PainelOrdenavel";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import {
-  BarChart3, Download, FileText, DollarSign, TrendingUp, TrendingDown,
+  Download, FileText, DollarSign, TrendingUp, TrendingDown,
   Users, Package, Zap, Loader2, Calendar, AlertTriangle
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -157,12 +158,11 @@ export default function Relatorios() {
     <MainLayout>
       <div className="space-y-6" id="report-content">
         <div className="flex items-center justify-between flex-wrap gap-4">
-          <div>
-            <h1 data-tour="relatorios-page" className="text-2xl font-bold flex items-center gap-2">
-              <BarChart3 className="h-6 w-6 text-primary" />Relatórios
-            </h1>
-            <p className="text-sm text-muted-foreground">Análises e relatórios gerenciais com dados reais</p>
-          </div>
+          <PageHeader
+            dataTour="relatorios-page"
+            title="Relatórios"
+            subtitle="Análises e relatórios gerenciais com dados reais"
+          />
           <div className="flex items-center gap-3">
             <Select value={periodo} onValueChange={setPeriodo}>
               <SelectTrigger data-tour="relatorios-periodo" className="w-40"><Calendar className="h-4 w-4 mr-2" /><SelectValue /></SelectTrigger>
@@ -274,7 +274,7 @@ export default function Relatorios() {
                   ) : (
                     <>
                       <Table>
-                        <TableHeader><TableRow><TableHead className="h-8 px-3 text-xs">Item</TableHead><TableHead className="h-8 px-3 text-xs text-center">Atual</TableHead><TableHead className="h-8 px-3 text-xs text-center">Mínimo</TableHead></TableRow></TableHeader>
+                        <TableHeader className="data-table-header-row"><TableRow><TableHead className="h-8 px-3 text-xs">Item</TableHead><TableHead className="h-8 px-3 text-xs text-center">Atual</TableHead><TableHead className="h-8 px-3 text-xs text-center">Mínimo</TableHead></TableRow></TableHeader>
                         <TableBody>
                           {lowStockPagination.items.map((i, idx) => (
                             <TableRow key={idx}>
@@ -299,7 +299,7 @@ export default function Relatorios() {
                     <p className="text-center text-sm text-muted-foreground py-4">Nenhuma OS no período</p>
                   ) : (
                     <Table>
-                      <TableHeader><TableRow><TableHead className="h-8 px-3 text-xs">Cliente</TableHead><TableHead className="h-8 px-3 text-xs text-center">Total OS</TableHead></TableRow></TableHeader>
+                      <TableHeader className="data-table-header-row"><TableRow><TableHead className="h-8 px-3 text-xs">Cliente</TableHead><TableHead className="h-8 px-3 text-xs text-center">Total OS</TableHead></TableRow></TableHeader>
                       <TableBody>
                         {topClientes.map((c, idx) => (
                           <TableRow key={idx}>

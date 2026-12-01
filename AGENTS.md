@@ -122,6 +122,21 @@ automaticamente ao salvar.
   a conta a receber vira o valor a cobrar depois. Pagamento total pode avançar o status.
 - `fetchOsComValores` (mesmo arquivo) agora devolve `totalPago` e `saldo` (antes só `pago`);
   a tela de Financeiro lista o saldo em aberto e permite "Receber".
+- **Ponto único de recebimento na tela de OS**: o botão **"Receber OS"** (ao lado de
+  "Agrupar em orçamento") abre `src/components/os/ReceberOSDialog.tsx`, que lista as OS com
+  saldo em aberto (fonte: `fetchOsComValores`) e permite selecionar **uma ou mais**. No modo
+  "total" cada OS é quitada pelo próprio saldo; no modo "parcial" o valor informado é
+  **rateado entre as OS selecionadas em cascata** (mais antigas primeiro, cada uma quitada
+  pelo próprio saldo), com prévia "Como será aplicado". Cada lançamento chama
+  `registrarRecebimentoOS` (mesmo RPC) **sempre por OS** — não existe recebimento em grupo,
+  pois é o `ordem_servico_id` do lançamento que alimenta badge, comissão e `contas_receber`.
+- **Regra de mesmo cliente**: só é permitido agrupar OS **do mesmo cliente**, tanto no
+  orçamento quanto no recebimento. No `AgruparOSDialog` isso é garantido pela consulta (o
+  cliente é escolhido antes e as OS são filtradas por `cliente_id`). No `ReceberOSDialog` a
+  lista é agrupada por cliente e, ao marcar a primeira OS, as OS dos outros clientes ficam
+  **bloqueadas** (checkbox desabilitado + aviso com botão "Limpar").
+  A opção "Registrar Recebimento" foi **removida** do menu de ações da OS e do detalhe da OS
+  (e o antigo `PaymentConfirmDialog`, que ficou sem uso, foi apagado).
 
 ## Contas a pagar
 
@@ -140,20 +155,95 @@ automaticamente ao salvar.
   (receitas vêm de `financeiro`). Lançar nos dois lugares duplicaria a despesa.
 - A tabela é financeira: `anon` não tem acesso (SELECT revogado).
 
+## Contas a receber (tela)
+
+- Tela `/contas-receber` (`src/pages/ContasReceber.tsx`, item "Contas a Receber" no grupo
+  Financeiro logo após "Contas a Pagar", `requiredPermission="acesso_financeiro"`): lista
+  as contas de `public.contas_receber` com KPIs (a vencer, atrasado, recebido, total em
+  aberto), filtro por status e busca por descrição/cliente/OS.
+- Regras de exibição em `src/lib/contas-receber.ts` (com teste): `saldoEmAberto`,
+  `estaAtrasada` (aberta + vencimento vencido + saldo), `estaQuitada` e
+  `calcularKpisContasReceber`. "Atrasada" é leitura do saldo, não um status gravado — a
+  coluna `status` só tem `aberto`/`quitado`/`cancelado`.
+- **Recebimento de conta ligada à OS** usa o mesmo RPC `registrar_recebimento_os` (fonte
+  única do valor da OS). **Conta avulsa** (sem OS, criada na tela): o recebimento lança a
+  receita em `financeiro` e atualiza `valor_recebido`/`status` no front, mesmo padrão já
+  usado pela tela de Financeiro.
+- Contas ligadas à OS têm o **valor travado** no formulário (vem da OS). Não há exclusão:
+  correções são `status = 'cancelado'` (com "Reabrir"), para não apagar registro financeiro.
+
+## NF-e recebidas (Focus NFe / MDe)
+
+- Tabela `public.notas_recebidas` — colunas reais: `chave` (44 dígitos, com CHECK),
+  `nome_emitente`, `documento_emitente`, `valor_total`, `data_emissao`, `situacao`,
+  `manifestacao`, `nfe_completa`, `versao`, `digest_value`, `tipo_nfe`, `payload`,
+  `recebido_em`, `atualizado_em` e `nota_compra_id`. Única por (`organization_id`, `chave`).
+  **Não existem** `chave_acesso`, `numero`, `serie`, `cnpj_emitente`, `situacao_sefaz`,
+  `manifestacao_destinatario`, `tem_xml`, `importada` nem `xml_conteudo`. Conferir o
+  esquema antes de mexer aqui: o erro `column notas_recebidas.chave_acesso does not exist`
+  nasceu de código escrito contra um esquema que nunca existiu no banco.
+- A Edge Function `nfes-recebidas` é a fronteira: grava as colunas reais e devolve para a
+  tela `numero` (nNF, dígitos 26 a 34 da chave) e `importada` (`nota_compra_id != null`)
+  **derivados**, porque não são colunas. A tela `ImportarXmlNfe` não deve consultar
+  `notas_recebidas` com nomes inventados.
+- O XML não é guardado no banco: cada download é lido da Focus; ao obter o XML completo a
+  função marca `nfe_completa` e, quando registra Ciência da Operação, `manifestacao`.
+- O cursor da sincronização incremental vive em `public.sincronizacao_nfe_recebidas`
+  (`ultima_versao`, `ultima_consulta`, `status`), uma linha por organização.
+
+## Regra de comissão da OS
+
+- **Fonte única de valor:** `public.os_commission_calc(_os_id)` (leitura) e
+  `public.os_commission_core(_os_id, _force)` (grava). Nenhuma tela calcula o valor por conta
+  própria: `src/lib/commission.ts` é só o espelho da tela, travado nos mesmos exemplos por
+  `src/lib/commission.test.ts`. Mudou a regra? Mude os dois lados e os testes.
+- **Fórmula:** base = **soma dos serviços** — as peças não entram e o desconto do cabeçalho
+  **não** reduz a base (é concessão da loja, não do técnico); imposto =
+  `nfe_config.nfse_aliquota` sobre a base, **só quando a OS tem nota emitida** e descontado
+  antes da divisão, então cada lado absorve metade do ISS; saldo = base − imposto −
+  `itens_os.custo_servico` (nunca negativo); loja = metade do saldo; comissão = o resto.
+  `valor_os` continua no retorno só para a tela mostrar quanto o cliente pagou.
+- **Não existe taxa sobre OS sem nota** (retirada em `drizzle/migrations/0034`, aplicada em
+  2026-12-01): sem nota, o técnico fica com a metade exata do saldo.
+  `empresa_config.commission_no_note_fee` e `ordens_servico.commission_no_note_fee` continuam
+  no banco só como histórico das OS calculadas pela regra antiga — a regra não lê mais esses
+  valores.
+- **A tela não fala em "regra nova"**: `CommissionBreakdown` mostra o cálculo da regra para a
+  OS em aberto (é o valor gravado nela) e a comissão gravada para a congelada. Divergência
+  entre as duas é assunto da Conferência da comissão (`/comissoes`), não um aviso no detalhe
+  da OS.
+- **Congelamento:** OS concluída grava o rateio em `ordens_servico.commission_*` e não muda mais
+  sozinha. Reprocessar é decisão explícita do gestor: "Recalcular em lote" em `/comissoes`
+  (`relatorio_impacto_comissao` + `recalcular_comissoes_em_lote`), que lança ajuste
+  (`commission_adjustments`) para as OS já pagas em vez de corrigi-las em silêncio.
+- **Ajuste manual** (`commission_override`, só admin) substitui a comissão calculada: a loja
+  absorve a diferença e `taxa_sem_nota` fica 0.
+
 ## Menu de navegação
 
 - Fonte única: `src/components/layout/navConfig.ts` (`navSections`). `Sidebar.tsx`,
   `BottomNav.tsx` e `NavModules.tsx` apenas renderizam o que vem de lá, e a tela de
   permissões (`PermissionTree.tsx`) monta a árvore de checkboxes a partir do mesmo
   arquivo.
-- As oito áreas são: Início, Atendimento, Cadastros, Estoque, Vendas e Notas,
+- As nove áreas são: Início, Atendimento, Cadastros, Estoque, Inventário, Vendas e Notas,
   Financeiro, Configurações e Ajuda.
+- **Estoque** reúne só o material de revenda (Produtos e Peças, Meu Estoque, Importar XML,
+  Pedidos de Compra). **Inventário** reúne o que não é revenda (Ferramentas e Equipamentos
+  e Itens para Demonstração).
 - **Tirar um item do menu não remove a rota.** As rotas continuam todas em `src/App.tsx`.
   Consequências de tirar um item: ele deixa de ser destacado no menu, sai da árvore de
   permissões da Equipe (bloqueios antigos daquele href ficam inertes no banco) e
   `pageTitleFor` passa a resolver o título pela rota base.
 - Ao tirar um item, entregue um caminho alternativo se a tela continuar necessária (foi
   o caso de "Meu Financeiro", que virou botão no painel do técnico).
+
+## Dependências
+
+- `package.json` tem um bloco `overrides` com `"cross-spawn": "^7.1.0"`. O pacote é dependência
+  transitiva (`eslint` e `foreground-child`, ambos pedindo `^7.0.6`) e a 7.0.6 tinha execução de
+  comando arbitrário no Windows quando um argumento não confiável chegava a um `.bat`/`.cmd`
+  (CWE-78). **Não remova o override**: sem ele o lock volta para 7.0.6, porque os pais continuam
+  aceitando a faixa antiga. Versão resolvida: 7.1.2 (só dependência de desenvolvimento).
 
 ## Histórico de migrations
 
@@ -178,3 +268,65 @@ Consequências práticas:
 - A migration `supabase/migrations/20260618123536_...sql` tem `TRUNCATE` de 23 tabelas e
   `DELETE FROM auth.users`, mas é **opt-in**: só executa com `platform_config.allow_full_reset`
   ligado, e essa tabela não existe no banco. Rodá-la hoje não apaga nada.
+
+
+## Padrão sistêmico de listagens e tabelas
+
+A partir de 2026-12-01, novas listagens devem reutilizar `src/components/data-table/` e, quando aplicável, `PremiumTable`. O cabeçalho deve diferenciar-se dos registros por meio de `bg-muted`, borda inferior reforçada e texto de maior contraste; status de negócio continuam representados por `Badge`, não pela cor integral da linha. Tabelas semânticas legadas recebem os tokens globais de listagem em `src/index.css`, enquanto grids manuais devem usar `data-table-grid-header` e `data-table-grid-row`. O padrão mobile oficial para listagens principais é resumo da linha com detalhes expansíveis. Exceções precisam ser documentadas no componente.
+
+### Fundação visual (fonte, escala, superfícies)
+
+- **Fonte única**: `Plus Jakarta Sans` em toda a interface, carregada por `<link>` no
+  `index.html` (com `preconnect`), nunca por script — o carregamento via JS deixava um
+  flash de fonte do sistema. `JetBrains Mono` só para código, número de OS/documento e
+  valores tabulares (`font-mono tabular-nums`). `DM Sans` e `Syne` foram retiradas: o
+  `body` declarava `DM Sans` e anulava a fonte definida no Tailwind.
+- **Escala tipográfica** (fonte única: regras `h1`/`h2`/`h3` em `src/index.css`):
+  título de página **22px no celular / 28px no desktop** (`PageHeader` repete a escala),
+  título de seção **18px**, título de card **15px**, texto comum **14px**, apoio **12–13px**,
+  valores de KPI **24–26px com `tabular-nums`**. Os títulos usam **px**, não rem: o `html`
+  muda de 14px a 16px conforme a largura, e em rem a mesma classe renderizava tamanhos
+  diferentes por tela. Não reintroduzir `clamp()` nos títulos.
+- **Módulo no cabeçalho**: `PageHeader` aceita `eyebrow` (nome do módulo, maiúsculas em
+  verde) acima do título. É o único lugar do título de página — telas novas não devem
+  montar `<h1>` próprio.
+- **Superfícies**: cards `rounded-lg` (12px, o `--radius`) com `border-border` e sombra
+  mínima (`shadow-sm`); destaque/elevação usa `shadow-md`; modais/drawers 16–20px.
+  Pílula só para badge, filtro e seletor — não arredondar cards nem botões em pílula.
+- **Cor por token**: `primary`, `foreground`, `muted`, `success`/`vc-green`,
+  `warning`/`vc-amber`, `info`/`vc-blue`, `destructive`, `border`, `card`. Os tokens
+  `--green/--amber/--red/--blue/--slate` (e as variantes `-light`/`-text`) têm valor
+  próprio no `.dark`; sem isso o status ficava ilegível no tema escuro. Evitar paleta
+  crua (`text-gray-900`, `bg-emerald-600`) e não colorir linha inteira de tabela.
+- **Cards não são recolhíveis por padrão**: `PremiumCard` só mostra "Encolher" com
+  `recolhivel` explícito (ou dentro de um bloco do painel, que já tem o próprio
+  controle). Antes todo card virava configurável e poluía a tela.
+- **Sidebar**: os grupos abertos ficam no `localStorage` (`livreos:nav-grupos-abertos`) e
+  a chave do grupo é só o título da seção — trocar de rota não remonta o menu nem fecha o
+  que o usuário abriu. O item ativo usa fundo suave + barra verde à esquerda, em vez de
+  preencher a linha inteira de verde.
+
+### Padrão visual das telas (referência aprovada)
+
+As telas seguem este desenho, de cima para baixo: **cabeçalho**, **indicadores** e **cartão da lista**.
+
+- **Cabeçalho**: usar `PageHeader` (`src/components/layout/PageHeader.tsx`) — título em
+  `font-display text-2xl font-bold` + subtítulo cinza + ações à direita. Fica **direto sobre o
+  fundo** (sem cartão em volta). Passe `dataTour` para manter a âncora dos tours de ajuda.
+- **Indicadores**: `KpiCard` (premium) no formato rótulo cinza / valor grande em negrito /
+  rodapé curto colorido. **Sem ícone** e sem fundo tonal; o `color` pinta apenas o rodapé.
+  Os props `icon`/`delay` seguem aceitos por compatibilidade, mas não são renderizados.
+- **Cartão da lista**: `DataTableShell` + `DataTableToolbar` (título + `N registros` + ação
+  primária verde) e `PremiumTable`. Cabeçalho da tabela em `bg-secondary` (verde claro),
+  rótulos maiúsculos em negrito, linhas separadas por borda fina.
+- **Paginação**: `RecordPagination` com "Exibindo X–Y de Z registros", seletor de itens por
+  página e **páginas numeradas** (a atual em verde).
+- **Status da OS**: usar `OsStatusBadge` (`src/components/os/OsStatusBadge.tsx`) — pílula
+  arredondada em **verde cheio com texto branco em negrito**; status de espera
+  (aguardando diagnóstico/aprovação/peça) em verde claro com texto verde; cancelada em
+  vermelho. Os selos curtos "Pago" (verde) e "Parcial" (âmbar) acompanham a pílula na
+  mesma célula.
+- Botões primários usam `gradient-primary`; ícones são sempre `lucide-react`.
+
+Páginas com identidade própria (login, landing, PDV, Oficina ao Vivo, Central de Ajuda,
+painel do Admin Master) ficam fora deste padrão.

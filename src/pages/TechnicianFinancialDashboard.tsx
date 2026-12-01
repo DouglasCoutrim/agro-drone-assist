@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { MainLayout } from "@/components/layout/MainLayout";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { PainelOrdenavel } from "@/components/layout/PainelOrdenavel";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
 import {
-  Wallet, CreditCard, Plus, Loader2, DollarSign, TrendingUp, TrendingDown,
+  CreditCard, Plus, Loader2, DollarSign, TrendingUp, TrendingDown,
   Save, Edit, Trash2, KeyRound, Clock, CheckCircle2, AlertTriangle, Receipt, Download,
   MessageCircle, XCircle, Calendar,
 } from "lucide-react";
@@ -360,15 +361,11 @@ export default function TechnicianFinancialDashboard() {
     <MainLayout>
       <div className="space-y-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 data-tour="financeiro-tecnico-page" className="flex items-center gap-2 text-3xl font-bold">
-              <Wallet className="h-8 w-8 text-primary" />
-              Painel Financeiro
-            </h1>
-            <p className="text-muted-foreground">
-              Comissões, faturas de saque e despesas · {formatPeriodLabel(period)}
-            </p>
-          </div>
+          <PageHeader
+            dataTour="financeiro-tecnico-page"
+            title="Painel Financeiro"
+            subtitle={`Comissões, faturas de saque e despesas · ${formatPeriodLabel(period)}`}
+          />
           <PeriodFilterBar period={period} onChange={setPeriod} />
         </div>
 

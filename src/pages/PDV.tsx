@@ -285,7 +285,7 @@ export default function PDV() {
             </div>
           )}
           {linhas.length > 0 && (
-            <div className="hidden md:grid md:grid-cols-[minmax(0,1fr)_96px_124px_88px_112px_32px] md:items-center md:gap-3 rounded-lg border-b border-slate-200 bg-vc-green-light px-3 pt-4 pb-2 text-xs uppercase tracking-wide text-vc-green-text">
+            <div className="hidden md:grid md:grid-cols-[minmax(0,1fr)_96px_124px_88px_112px_32px] md:items-center md:gap-3 data-table-grid-header px-3 pt-4 pb-2">
               <span>Produto</span>
               <span className="text-right">Qtd</span>
               <span className="text-right">Preço</span>
@@ -296,7 +296,7 @@ export default function PDV() {
           )}
           <div className="divide-y divide-slate-200">
             {linhas.map((l) => { const c = calc(l); return (
-              <div key={l.key} className="relative px-2 py-2 hover:bg-slate-50 md:grid md:grid-cols-[minmax(0,1fr)_96px_124px_88px_112px_32px] md:items-center md:gap-3">
+              <div key={l.key} className="data-table-grid-row relative px-2 py-2 md:grid md:grid-cols-[minmax(0,1fr)_96px_124px_88px_112px_32px] md:items-center md:gap-3">
                 <div className="min-w-0 pr-9 md:pr-0">
                   {l.codigo && <p className="truncate text-xs text-slate-500">{l.codigo}</p>}
                   <p className="truncate text-sm font-medium">{l.nome}</p>

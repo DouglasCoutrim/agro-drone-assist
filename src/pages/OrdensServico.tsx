@@ -14,7 +14,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Plus, Search, Edit, FileText, Loader2, Eye, MessageCircle, Download, UserPlus, CreditCard, Clock, Wrench, CheckCircle2, XCircle, ChevronRight, Settings2, Trash2, Printer, Check, SlidersHorizontal, Image } from "lucide-react";
+import { Plus, Search, Edit, FileText, Loader2, Eye, MessageCircle, Download, UserPlus, CreditCard, Clock, Wrench, CheckCircle2, XCircle, ChevronRight, Settings2, MoreHorizontal, Trash2, Printer, Check, SlidersHorizontal, Image } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Tables, Enums } from "@/integrations/supabase/types";
@@ -27,6 +27,7 @@ import { QuickClientModal } from "@/components/os/QuickClientModal";
 import { LegalTermsFooter, getLegalTermsHTML } from "@/components/os/LegalTermsFooter";
 import { SmartSelect, SmartSelectOption } from "@/components/ui/smart-select";
 import { StatusPipeline, getNextStatus, getStatusLabel } from "@/components/os/StatusPipeline";
+import { OsStatusBadge } from "@/components/os/OsStatusBadge";
 import {
   LOCK_CLOSED_STATUSES,
   MENSAGEM_OS_SEM_EDICAO,
@@ -56,10 +57,10 @@ import { OSAnexosDialog } from "@/components/os/OSAnexosDialog";
 import { calcularRateio } from "@/lib/commission";
 import { calcularPrazoOS, rotuloPrazo } from "@/lib/os-prazo";
 import { useNfseAliquota } from "@/hooks/useNfseAliquota";
-import { PaymentConfirmDialog, PaymentData } from "@/components/os/PaymentConfirmDialog";
-import { registrarRecebimentoOS, type RecebimentoResult, type RecebimentoParams } from "@/lib/os-billing";
+import { ReceberOSDialog } from "@/components/os/ReceberOSDialog";
 import { classificarRecebimentoOS, valorCobradoOS } from "@/lib/os-valor";
 import { PremiumCard, KpiCard, PremiumTable, AlertBox } from "@/components/premium";
+import { PageHeader } from "@/components/layout/PageHeader";
 
 
 type OrdemServico = Tables<"ordens_servico"> & { clientes: { nome: string; telefone?: string } | null };
@@ -82,23 +83,6 @@ const mapDbItemsToOSItems = (data: ItemOSRow[] | null | undefined): OSItem[] =>
     desconto_maximo_percentual: Number((d as any).desconto_maximo_percentual) || 0,
     custo_servico: Number((d as any).custo_servico) || 0,
   }));
-
-const STATUS_CONFIG: Record<string, { label: string; variant: "default" | "secondary" | "outline" | "destructive" }> = {
-  recebido: { label: "Recebido", variant: "outline" },
-  aguardando_diagnostico: { label: "Aguard. Diagnóstico", variant: "secondary" },
-  aguardando_aprovacao: { label: "Aguard. Aprovação", variant: "secondary" },
-  aprovado: { label: "Aprovado", variant: "default" },
-  em_reparo: { label: "Em Reparo", variant: "default" },
-  em_testes: { label: "Em Testes", variant: "default" },
-  pronto_retirada: { label: "Pronto p/ Retirada", variant: "default" },
-  finalizada: { label: "Finalizada", variant: "default" },
-  entregue: { label: "Entregue", variant: "default" },
-  cancelada: { label: "Cancelado", variant: "destructive" },
-  aberta: { label: "Recebido", variant: "outline" },
-  em_andamento: { label: "Em Reparo", variant: "default" },
-  aguardando_peca: { label: "Aguard. Aprovação", variant: "secondary" },
-  concluida: { label: "Pronto p/ Retirada", variant: "default" },
-};
 
 const TIPO_EQUIPAMENTO: Record<string, string> = {
   drone_agricola: "Drone Agrícola",
@@ -155,6 +139,7 @@ export default function OrdensServico() {
   const { config: empresa } = useEmpresaConfig();
   const aliquotaNfse = useNfseAliquota();
   const [agruparOpen, setAgruparOpen] = useState(false);
+  const [receberOpen, setReceberOpen] = useState(false);
   const { tecnicos } = useTeamMembers();
   const confirm = useConfirm();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -186,17 +171,6 @@ export default function OrdensServico() {
   const [itemsLoaded, setItemsLoaded] = useState(false);
   const [viewOsItems, setViewOsItems] = useState<OSItem[]>([]);
   const [viewOsItemsLoading, setViewOsItemsLoading] = useState(false);
-  const [paymentDialog, setPaymentDialog] = useState<{
-    open: boolean;
-    osId: string | null;
-    osNumero: string;
-    valorTotal: number;
-    valorJaPago: number;
-    osEquipamento: string;
-    nextStatus: string | null;
-    saving: boolean;
-    parcial: boolean;
-  }>({ open: false, osId: null, osNumero: "", valorTotal: 0, valorJaPago: 0, osEquipamento: "", nextStatus: null, saving: false, parcial: false });
   const [pagoOSIds, setPagoOSIds] = useState<Set<string>>(new Set());
   // OS com recebimento parcial (tem receita lançada e ainda tem saldo em aberto).
   const [parcialOSIds, setParcialOSIds] = useState<Set<string>>(new Set());
@@ -865,14 +839,6 @@ export default function OrdensServico() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams, loading, ordens, organization?.id, isPlatformAdmin]);
 
-  const computeSuggestedValue = async (os: OrdemServico): Promise<number> => {
-    if (os.valor_final && os.valor_final > 0) return Number(os.valor_final);
-    if (os.valor_orcamento && os.valor_orcamento > 0) return Number(os.valor_orcamento);
-    const items = await fetchOSItems(os.id, os.organization_id);
-    const total = items.reduce((s, i) => s + (i.valor_total || 0), 0);
-    return Math.max(0, total - (Number((os as any).desconto) || 0));
-  };
-
   /** Carrega a conta a receber (saldo em aberto) desta OS, se houver. */
   const carregarContaOS = async (osId: string) => {
     try {
@@ -889,27 +855,6 @@ export default function OrdensServico() {
       setOsConta(null);
       setOsJaPago(0);
     }
-  };
-
-  const openPaymentForOS = async (os: OrdemServico, nextStatus: string | null) => {
-    const total = await computeSuggestedValue(os);
-    const { data: fin } = await supabase
-      .from("financeiro")
-      .select("valor")
-      .eq("ordem_servico_id", os.id)
-      .eq("tipo", "receita");
-    const jaPago = (fin || []).reduce((s: number, f: any) => s + Number(f.valor || 0), 0);
-    setPaymentDialog({
-      open: true,
-      osId: os.id,
-      osNumero: os.numero,
-      valorTotal: total,
-      valorJaPago: jaPago,
-      osEquipamento: [(os as any).modelo_equipamento, (os as any).numero_serie].filter(Boolean).join(" — ") || (os as any).tipo_equipamento || "",
-      nextStatus,
-      saving: false,
-      parcial: false,
-    });
   };
 
   const applyStatusUpdate = async (osId: string, newStatus: string) => {
@@ -987,97 +932,6 @@ export default function OrdensServico() {
       toast.error(getErrorMessage(err));
       return false;
     }
-  };
-
-  const fecharPaymentDialog = () =>
-    setPaymentDialog({ open: false, osId: null, osNumero: "", valorTotal: 0, valorJaPago: 0, osEquipamento: "", nextStatus: null, saving: false, parcial: false });
-
-  const handleConfirmPayment = async (data: PaymentData) => {
-      if (!paymentDialog.osId) return;
-      if (!canEdit) { toast.error(readOnlyOsMessage); return; }
-      setPaymentDialog(p => ({ ...p, saving: true }));
-      try {
-        const osId = paymentDialog.osId;
-        // O RPC registrar_recebimento_os lança a receita no Financeiro, cria/atualiza a
-        // conta a receber do saldo e retorna o novo saldo e status. Possui chave de
-        // idempotencia: se ja existir lancamento com mesma chave (OS+valor+forma+data),
-        // retorna o existente sem gravar outro. Nao altera valor_final da OS.
-        const params: RecebimentoParams = {
-                osId: osId,
-                valor: data.valor,
-                formaPagamento: data.forma_pagamento,
-                equipamento: data.equipamento,
-                condicoesPagamento: data.condicoes_pagamento,
-                vencimento: data.vencimento ?? null,
-                observacoes: data.observacoes,
-                chaveIdempotencia: `${osId}-${data.valor}-${data.forma_pagamento}-${data.vencimento ?? ''}`,
-              };
-              const res: RecebimentoResult = await registrarRecebimentoOS(params);
-  
-        // Usa o saldo retornado pela funcao para determinar se a OS foi quitada.
-        const quitada = Number(res.saldo || 0) <= 0.005;
-  
-        // Atualiza os sets de OS pagas/parciais baseado no status retornado.
-        setPagoOSIds(prev => {
-          const n = new Set(prev);
-          if (quitada) {
-            n.add(osId);
-          } else {
-            n.delete(osId);
-          }
-          return n;
-        });
-        setParcialOSIds(prev => {
-          const n = new Set(prev);
-          if (quitada) {
-            n.delete(osId);
-          } else {
-            n.add(osId);
-          }
-          return n;
-        });
-        const eraVista = viewingOS?.id === osId;
-                fecharPaymentDialog();
-                fetchData();
-                if (eraVista) { await Promise.all([carregarContaOS(osId), recarregarOSVisualizada(osId)]); }
-                toast.success("Recebimento registrado no Financeiro!");
-              } catch (err: any) {
-                toast.error(getErrorMessage(err));
-                setPaymentDialog(p => ({ ...p, saving: false }));
-              }
-            };
-
-  const handleSkipPayment = async () => {
-    if (!paymentDialog.osId || !paymentDialog.nextStatus) {
-      fecharPaymentDialog();
-      return;
-    }
-    setPaymentDialog(p => ({ ...p, saving: true }));
-    try {
-      await applyStatusUpdate(paymentDialog.osId, paymentDialog.nextStatus);
-      toast.success(`Status atualizado sem cobrança.`);
-      fecharPaymentDialog();
-      fetchData();
-    } catch (err: any) {
-      toast.error(getErrorMessage(err));
-      setPaymentDialog(p => ({ ...p, saving: false }));
-    }
-  };
-
-  const handleRegisterPaymentForExisting = async (os: OrdemServico) => {
-    // Permite registrar um novo recebimento enquanto houver saldo em aberto.
-    const { data: fin } = await supabase
-      .from("financeiro")
-      .select("valor")
-      .eq("ordem_servico_id", os.id)
-      .eq("tipo", "receita");
-    const jaPago = (fin || []).reduce((s: number, f: any) => s + Number(f.valor || 0), 0);
-    const total = await computeSuggestedValue(os);
-    if (jaPago >= total - 0.005 && total > 0) {
-      toast.info("Esta OS já está quitada — nenhum saldo em aberto.");
-      return;
-    }
-    await openPaymentForOS(os, null);
   };
 
   const handleAdvanceStatus = (os: OrdemServico) => {
@@ -1303,11 +1157,6 @@ export default function OrdensServico() {
     void requestCloseOSForm();
   };
 
-  const getStatusBadge = (status: string) => {
-    const c = STATUS_CONFIG[status] || { label: status, variant: "outline" as const };
-    return <Badge variant={c.variant} className="text-[10px]">{c.label}</Badge>;
-  };
-
   const filteredOrdens = ordens.filter(os => {
     const matchSearch = os.numero.toLowerCase().includes(searchTerm.toLowerCase()) ||
       os.clientes?.nome?.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -1340,22 +1189,20 @@ export default function OrdensServico() {
     <MainLayout>
       <div className="space-y-4" data-tour="os-page">
         {/* Header */}
-        <PremiumCard className="p-4" delay={0} rotulo="Ordens de Serviço">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              {empresa.logo_url && (
-                <img src={empresa.logo_url} alt={empresa.nome_empresa} className="h-8 w-auto rounded" />
-              )}
-              <div>
-                <h1 className="text-lg font-bold font-display flex items-center gap-2"><FileText className="h-5 w-5 text-primary" />Ordens de Serviço</h1>
-                <p className="text-xs text-muted-foreground">Gestão completa de reparos e manutenção</p>
-              </div>
-            </div>
-            <div className="flex flex-col items-end gap-1">
-              <div className="flex gap-2">
+        <PageHeader
+          eyebrow="Atendimento"
+          title="Ordens de Serviço"
+          subtitle="Gestão completa de reparos e manutenção"
+          actions={
+            <>
               <Button data-tour="os-agrupar" size="sm" variant="outline" onClick={() => setAgruparOpen(true)}>
-                <FileText className="mr-1.5 h-3.5 w-3.5" />Agrupar em orçamento
+                <FileText className="mr-1.5 h-3.5 w-3.5" />Orçamento de OS
               </Button>
+              {canEdit && (
+                <Button data-tour="os-receber" size="sm" variant="outline" onClick={() => setReceberOpen(true)}>
+                  <CreditCard className="mr-1.5 h-3.5 w-3.5" />Receber OS
+                </Button>
+              )}
               <Button data-tour="os-nova" size="sm" className="gradient-primary shadow-soft" onClick={() => {
                 if (!canEdit) { toast.error(readOnlyOsMessage); return; }
                 if (!canCreateOS) { setShowUpgrade(true); return; }
@@ -1363,16 +1210,24 @@ export default function OrdensServico() {
               }}>
                 <Plus className="mr-1.5 h-3.5 w-3.5" />Nova OS
               </Button>
-              </div>
               <AgruparOSDialog open={agruparOpen} onOpenChange={setAgruparOpen} />
+              <ReceberOSDialog
+                open={receberOpen}
+                onOpenChange={setReceberOpen}
+                onDone={() => {
+                  fetchData();
+                  fetchPaidOS();
+                  if (viewDialogOpen && viewingOS) { carregarContaOS(viewingOS.id); recarregarOSVisualizada(viewingOS.id); }
+                }}
+              />
               {osLimit !== -1 && (
                 <span className="text-[10px] text-muted-foreground">
                   {osUsed}/{osLimit} OS este mês
                 </span>
               )}
-            </div>
-          </div>
-        </PremiumCard>
+            </>
+          }
+        />
         <UpgradePlanModal open={showUpgrade} onOpenChange={setShowUpgrade} reason="os" currentPlan={plan} />
 
         <PainelOrdenavel tela="ordens-servico">
@@ -1405,11 +1260,11 @@ export default function OrdensServico() {
           <PremiumTable
             columns={[
               { key: "numero", label: "OS", width: "w-[100px]" },
-              { key: "status", label: "Status", width: "w-[140px]" },
-              { key: "cliente", label: "Cliente" },
-              { key: "equipamento", label: "Equipamento" },
+              { key: "status", label: "Status", width: "w-[150px]" },
+              { key: "cliente", label: "Cliente", width: "w-[240px]" },
+              { key: "equipamento", label: "Equipamento", width: "w-[200px]" },
               { key: "prioridade", label: "Prioridade", width: "w-[80px]" },
-              { key: "valor", label: "Valor", width: "w-[100px]", align: "right" },
+              { key: "valor", label: "Valor", width: "w-[110px]", align: "right" },
               { key: "actions", label: "", width: "w-[100px]" },
             ]}
             data={filteredOrdens}
@@ -1422,16 +1277,13 @@ export default function OrdensServico() {
             hoverable
             animateRows
             renderCell={(os, columnKey) => {
-              const statusConfig = STATUS_CONFIG[os.status] || { label: os.status, variant: "outline" as const };
               switch (columnKey) {
                 case "numero":
-                  return <span className="font-bold text-primary text-sm">{formatOSNumber(os.numero)}</span>;
+                  return <span className="font-mono text-sm font-bold tabular-nums text-primary">{formatOSNumber(os.numero)}</span>;
                 case "status":
                                   return (
                                     <div className="flex items-center gap-1.5 flex-wrap">
-                                      <Badge variant={statusConfig.variant} className="text-[10px] whitespace-nowrap">
-                                        {statusConfig.label}
-                                      </Badge>
+                                      <OsStatusBadge status={os.status} />
                                       {pagoOSIds.has(os.id) && (
                                         <span className="inline-flex shrink-0 items-center rounded-full bg-green-600 px-1.5 py-px text-[9px] font-semibold leading-none text-white">
                                           Pago
@@ -1459,19 +1311,18 @@ export default function OrdensServico() {
                 case "cliente":
                   return (
                     <div>
-                      <p className="font-medium text-sm">{os.clientes?.nome || "—"}</p>
-                      <p className="text-xs text-muted-foreground truncate max-w-xs">{formatDate(os.data_entrada)}</p>
+                      <p className="font-medium text-sm truncate" title={os.clientes?.nome || "—"}>{os.clientes?.nome || "—"}</p>
+                      <p className="text-xs text-muted-foreground truncate">{formatDate(os.data_entrada)}</p>
                     </div>
                   );
-                case "equipamento":
+                case "equipamento": {
+                  const equipamento = `${getTypeDisplayLabel(os, orgSegmentos, orgCustomTypes)}${os.modelo_equipamento ? ` · ${os.modelo_equipamento}` : ""}`;
                   return (
-                    <div>
-                      <p className="text-sm text-muted-foreground truncate max-w-xs">
-                        {getTypeDisplayLabel(os, orgSegmentos, orgCustomTypes)}
-                        {os.modelo_equipamento ? ` · ${os.modelo_equipamento}` : ""}
-                      </p>
-                    </div>
+                    <p className="text-sm text-muted-foreground truncate max-w-[160px]" title={equipamento}>
+                      {equipamento}
+                    </p>
                   );
+                }
                 case "prioridade":
                   if (os.prioridade === "alta") {
                     return <Badge variant="destructive" className="text-[9px]">Alta</Badge>;
@@ -1482,7 +1333,7 @@ export default function OrdensServico() {
                   return <Badge variant="outline" className="text-[9px]">Baixa</Badge>;
                 case "valor":
                   return (
-                    <span className="font-bold text-primary text-sm">
+                    <span className="text-sm font-bold tabular-nums text-primary">
                       {formatCurrency((os as any).valor_orcamento)}
                     </span>
                   );
@@ -1491,7 +1342,7 @@ export default function OrdensServico() {
                     <div className="flex items-center justify-end gap-1">
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={`Ações da OS ${formatOSNumber(os.numero)}`}><Settings2 className="h-4 w-4" /></Button>
+                          <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={`Ações da OS ${formatOSNumber(os.numero)}`}><MoreHorizontal className="h-4 w-4" /></Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-48">
                           <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handleView(os); }}><Eye className="mr-2 h-3.5 w-3.5" />Ver detalhes</DropdownMenuItem>
@@ -1508,11 +1359,6 @@ export default function OrdensServico() {
                           <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handlePrintEtiqueta(os); }}>
                             <Printer className="mr-2 h-3.5 w-3.5" />Imprimir etiqueta
                           </DropdownMenuItem>
-                          {canEdit && canUserManageOS(os, user?.id, isAdmin) && (
-                            <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handleRegisterPaymentForExisting(os); }}>
-                              <CreditCard className="mr-2 h-3.5 w-3.5" />Registrar Recebimento
-                            </DropdownMenuItem>
-                          )}
                           {isAdmin && (
                             <>
                               <DropdownMenuSeparator />
@@ -1890,7 +1736,7 @@ export default function OrdensServico() {
                               <div className="space-y-1">
                                 <DialogTitle className="text-lg font-bold flex items-center gap-2">
                                   OS {formatOSNumber(viewingOS?.numero)}
-                                  {viewingOS && <Badge className={STATUS_CONFIG[viewingOS.status]?.variant === 'destructive' ? 'bg-destructive' : 'bg-primary'}>{getStatusLabel(viewingOS.status)}</Badge>}
+                                  {viewingOS && <OsStatusBadge status={viewingOS.status} />}
                                   {viewingOS && pagoOSIds.has(viewingOS.id) && <Badge className="bg-green-600 text-white text-[10px]">Pago</Badge>}
                                   {viewingOS && parcialOSIds.has(viewingOS.id) && <Badge className="bg-amber-500 text-white text-[10px]">Parcial</Badge>}
                                 </DialogTitle>
@@ -2062,11 +1908,6 @@ export default function OrdensServico() {
                               {osConta?.equipamento && (
                                 <div className="text-xs"><span className="text-muted-foreground">Equipamento retirado: </span>{osConta.equipamento}</div>
                               )}
-                              {saldoOs > 0.005 && canEdit && (
-                                <Button size="sm" variant="outline" className="w-full" onClick={() => openPaymentForOS(viewingOS, null)}>
-                                  <CreditCard className="mr-1.5 h-3.5 w-3.5" />Receber saldo
-                                </Button>
-                              )}
                             </div>
                           </div>
                         );
@@ -2102,7 +1943,6 @@ export default function OrdensServico() {
                           })),
                           aliquota: aliquotaNfse,
                           nfeEmitida: Boolean(viewingOS.nfe_emitida),
-                          taxaSemNota: empresa.commission_no_note_fee,
                         });
                         // OS antiga sem rateio gravado: mostra a regra nova como prévia, sem alterar o valor.
                         const itensCarregados = !viewOsItemsLoading;
@@ -2275,19 +2115,6 @@ export default function OrdensServico() {
           open={quickClientOpen}
           onOpenChange={setQuickClientOpen}
           onClientCreated={(id) => { setFormData(f => ({ ...f, cliente_id: id })); fetchData(); }}
-        />
-
-        <PaymentConfirmDialog
-          open={paymentDialog.open}
-          onOpenChange={(o) => setPaymentDialog(p => ({ ...p, open: o }))}
-          osNumero={paymentDialog.osNumero}
-          valorTotal={paymentDialog.valorTotal}
-          valorJaPago={paymentDialog.valorJaPago}
-          osEquipamento={paymentDialog.osEquipamento}
-          loading={paymentDialog.saving}
-          onConfirm={handleConfirmPayment}
-          onSkip={paymentDialog.nextStatus ? handleSkipPayment : undefined}
-          title={paymentDialog.nextStatus === "entregue" ? "Confirmar Entrega e Recebimento" : "Registrar Recebimento"}
         />
 
         <OSAnexosDialog

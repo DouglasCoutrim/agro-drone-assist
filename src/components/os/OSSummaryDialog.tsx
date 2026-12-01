@@ -6,7 +6,6 @@ import { Loader2, Phone, User, Wrench } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { formatCurrency, formatDate } from "@/lib/formatters";
 import { CommissionBreakdown, rateioDaOS } from "@/components/os/CommissionBreakdown";
-import { useEmpresaConfig } from "@/hooks/useEmpresaConfig";
 import { useNfseAliquota } from "@/hooks/useNfseAliquota";
 import { calcularRateio } from "@/lib/commission";
 import { descontoEfetivoOS, valorCobradoOS } from "@/lib/os-valor";
@@ -18,7 +17,6 @@ interface Props {
 }
 
 export function OSSummaryDialog({ osId, onOpenChange }: Props) {
-  const { config: empresa } = useEmpresaConfig();
   const aliquotaNfse = useNfseAliquota();
   const [loading, setLoading] = useState(false);
   const [os, setOs] = useState<any>(null);
@@ -130,7 +128,6 @@ export function OSSummaryDialog({ osId, onOpenChange }: Props) {
                 })),
                 aliquota: aliquotaNfse,
                 nfeEmitida: Boolean(os.nfe_emitida),
-                taxaSemNota: empresa.commission_no_note_fee,
               });
               const previa = rateio.semRateio ? calculoRegra : null;
               return (
@@ -139,7 +136,6 @@ export function OSSummaryDialog({ osId, onOpenChange }: Props) {
                     ...rateio,
                     previa,
                     calculada: calculoRegra.comissao,
-                    taxaPercentual: empresa.commission_no_note_fee,
                     avisos:
                       os.commission_frozen_at && os.updated_at && new Date(os.updated_at) > new Date(os.commission_frozen_at)
                         ? ["A OS foi alterada depois do congelamento da comissão."]

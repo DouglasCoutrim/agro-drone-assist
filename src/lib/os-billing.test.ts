@@ -18,7 +18,6 @@ describe("ETAPA 7: testes de regra pura e recebimento", () => {
       itens: [servico(2500)],
       nfeEmitida: true,
       aliquota: 5,
-      taxaSemNota: 0,
     });
     expect(r.imposto).toBe(125);
     expect(r.saldo).toBe(2375);
@@ -27,21 +26,18 @@ describe("ETAPA 7: testes de regra pura e recebimento", () => {
   });
 
   // Caso b): OS de 2500, sem custo, sem nota
-  it("b) OS de 2500, sem custo, sem nota: técnico 1206,25", () => {
+  it("b) OS de 2500, sem custo, sem nota: técnico 1250", () => {
     const r = calcularRateio({
       valorOs: 2500,
       desconto: 0,
       itens: [servico(2500)],
       nfeEmitida: false,
-      taxaSemNota: 3.5,
     });
-    // Sem nota: taxa 3.5% sobre a parte do tecnico
-    // base = 2500, imposto = 0
-    // saldo = 2500, loja = 1250, taxa = 3.5% sobre 1250 = 43.75
-    // comissao = 1250 - 43.75 = 1206.25
-    expect(r.comissao).toBe(1206.25);
+    // Sem nota não existe taxa: base = 2500, imposto = 0,
+    // saldo = 2500, loja = 1250, comissao = 1250.
+    expect(r.comissao).toBe(1250);
     expect(r.loja).toBe(1250);
-    expect(r.taxaSemNota).toBe(43.75);
+    expect(r.taxaSemNota).toBe(0);
   });
 
   // Caso c): OS de 900, custo 150, com nota, alíquota 5

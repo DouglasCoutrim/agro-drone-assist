@@ -42,3 +42,15 @@
 - [ ] Revisar mudanças com foco em RLS, Edge Functions, idempotência e regressões.
 - [ ] Criar commits separados por domínio financeiro, painel Master e site público.
 - [ ] Fazer push para `origin/main` somente após validação final.
+
+## Entrega 7 — Auditoria de segurança Hostinger
+- [x] Atualizar dependências diretas e transitivas sem usar `npm audit fix --force`.
+- [x] Eliminar vulnerabilidades altas e críticas; validar TypeScript, build e testes unitários.
+- [x] Separar Vitest de Playwright e dos arquivos legados escritos para Bun.
+- [x] Revisar secrets, service role, autenticação e CORS das Edge Functions.
+- [x] Documentar evidências e riscos residuais em `RELATORIO_AUDITORIA_SEGURANCA.md`.
+- [ ] Reexecutar o scanner da Hostinger depois do push e separar ocorrências de `devDependencies`.
+- [ ] Manter `drizzle-kit` atualizado ou planejar a migração da ferramenta quando houver uma versão sem a cadeia antiga de `esbuild`.
+- [ ] Configurar/rotacionar secrets no projeto Supabase e validar `verify_jwt` no ambiente de produção.
+- [ ] Migrar ou executar com Bun os testes legados excluídos do gate Vitest.
+- [ ] Conferir no GitHub Security > Dependabot alerts os 49 alertas reportados após o push; obter pacote e range de cada um antes de qualquer `--force`.

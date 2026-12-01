@@ -201,7 +201,7 @@ export default function TenantsTab() {
         <CardContent>
           <div className="overflow-x-auto">
             <Table>
-              <TableHeader>
+              <TableHeader className="data-table-header-row">
                 <TableRow>
                   <TableHead>Oficina</TableHead>
                   <TableHead>Plano</TableHead>
@@ -315,7 +315,7 @@ export default function TenantsTab() {
 
               <div className="border rounded-md">
                 <Table>
-                  <TableHeader>
+                  <TableHeader className="data-table-header-row">
                     <TableRow>
                       <TableHead>Nome</TableHead>
                       <TableHead>E-mail</TableHead>

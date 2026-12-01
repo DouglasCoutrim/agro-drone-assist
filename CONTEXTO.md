@@ -389,3 +389,213 @@ Pedido: criar a função `public-checkout` aproveitando a tabela `checkout_sessi
 **Pendência de configuração.** A função usa `PLATFORM_ASAAS_API_KEY` (ou `ASAAS_API_KEY`), que **não está configurada** no projeto conectado — sem ela o link responde 503 "Pagamento indisponível no momento. Fale com o suporte.". O ambiente é deduzido pela chave (`$aact_hmlg...` = sandbox, restante = produção).
 
 **Detalhes em** `docs/commits/checkout-publico-assinatura.md`.
+
+
+## Atualização — padronização sistêmica de listagens (2026-12-01)
+
+Foi implementada a fundação visual do padrão de listagens descrito em `PROJETO_PADRAO_LISTAGENS_TABELAS.md`. A nova camada `src/components/data-table/` centraliza shell, toolbar e estados; `PremiumTable` passou a usar cabeçalho contrastante, skeleton, vazio e experiência mobile expansível; tabelas semânticas recebem tokens globais em `src/index.css`; e os grids principais de Equipe e PDV foram alinhados ao mesmo contrato visual. A alteração é de apresentação e não muda consultas, regras de negócio, permissões ou modelo de dados. O build de produção foi validado; o lint global ainda possui falhas preexistentes espalhadas pelo repositório. O Vitest executou 76 testes compatíveis com sucesso, mas encontrou 14 arquivos preexistentes incompatíveis com a configuração atual (suites Playwright/Bun ou arquivos sem suite Vitest).
+
+## 19. Sessão 2026-11-29 — Menu (Estoque x Inventário) e tela de Contas a Receber
+
+**Pedido.** "falta criar contas a receber". A tabela `contas_receber` já existia (sessão 15),
+mas **não havia tela** — só o Financeiro mostrava o saldo por OS. Faltava o par da tela de
+Contas a Pagar.
+
+**Menu (rodada anterior).** `src/components/layout/navConfig.ts`: o grupo
+**Estoque** ficou só com o material de revenda (Produtos e Peças, Meu Estoque, Importar
+XML, Pedidos de Compra) e nasceu o grupo **Inventário** com Ferramentas e Equipamentos
+(`/patrimonio`, admin) e Itens para Demonstração (`/demonstracoes`, admin/técnico).
+Nenhuma rota ou permissão mudou; as nove áreas agora incluem Inventário.
+
+**Contas a Receber.** Nova página `src/pages/ContasReceber.tsx` (rota `/contas-receber`,
+lazy, `requiredPermission="acesso_financeiro"`; item no grupo Financeiro) listando
+`public.contas_receber` com KPIs (a vencer, atrasado, recebido, total em aberto), filtros
+(em aberto / atrasadas / quitadas / canceladas / todas), busca, detalhe e as ações
+**Receber** (parcial ou total), **Editar**, **Cancelar** e **Reabrir**.
+
+**Decisão.** Conta ligada à OS recebe pelo RPC `registrar_recebimento_os` (fonte única do
+valor da OS) e tem o valor travado no formulário. Conta avulsa (sem OS, criada na tela)
+lança a receita em `financeiro` e atualiza `valor_recebido`/`status` no front — mesmo
+padrão da tela de Financeiro. Não há exclusão: correção é `status = 'cancelado'` (com
+Reabrir), para não apagar registro financeiro. Regras puras em `src/lib/contas-receber.ts`
+(com `contas-receber.test.ts`). Sem DDL, sem alterar cálculo de comissão/imposto/valor de
+OS, RLS ou permissões.
+
+**Teste sugerido.** Abrir `/contas-receber`, cadastrar uma conta avulsa, receber parcial
+(conferir saldo e status), quitar, cancelar e reabrir. Numa conta gerada por OS, conferir
+que o valor vem da OS e que "Receber" usa o RPC.
+
+## 20. Sessão 2026-11-29 (2) — Receber OS em lote (ponto único)
+
+**Pedido.** "da mesma forma que tem opção de agrupar em orçamento, quero um botão com a
+função de receber OS, podendo selecionar uma ou mais OS, receber o valor total de uma ou
+mais OS ou fazer o recebimento parcial. Quando implementar, remova a opção de registrar
+recebimento do menu da OS; para registrar um recebimento só indo na nova página."
+
+**Front.** Novo diálogo `src/components/os/ReceberOSDialog.tsx` (botão **"Receber OS"** ao
+lado de "Agrupar em orçamento" em `OrdensServico.tsx`). Ele lista as OS com saldo em aberto
+(`fetchOsComValores`), permite marcar uma ou mais e escolhe o modo: **total** (quita cada
+selecionada pelo próprio saldo) ou **parcial** (valor informado). Cada lançamento
+usa o RPC `registrar_recebimento_os` — mesmo caminho de antes, sem cálculo novo no front.
+
+**Parcial em lote (rateio).** O modo parcial também aceita várias OS: o valor informado é
+somado ao saldo do grupo e distribuído **em cascata pelas OS mais antigas** (`data_entrada`),
+quitando as primeiras e deixando saldo na última; o diálogo mostra a prévia "Como será
+aplicado" (quanto vai para cada OS e o que resta). A soma dos rateios sempre fecha o valor
+informado (arredondado a 2 casas) e o RPC continua sendo chamado **uma vez por OS** — não há
+lançamento agrupado, porque badge Pago/Parcial, "cliente pagou" da comissão e `contas_receber`
+são todos por OS. Alternativa proporcional não foi adotada (cascata é a regra padrão de contas
+a receber); trocar é só ajustar `alocarValor` em `ReceberOSDialog.tsx`.
+
+**Mesmo cliente.** Passou a valer a regra "só agrupa OS do mesmo cliente" nos dois fluxos. No
+`AgruparOSDialog` já era assim (o cliente é escolhido antes e a query filtra por `cliente_id`).
+No `ReceberOSDialog` a lista agora é **agrupada por cliente** e, ao marcar a primeira OS, as
+demais de outros clientes ficam **bloqueadas** (checkbox desabilitado, linha esmaecida) com um
+aviso e botão "Limpar" — assim o rateio e o total nunca misturam clientes.
+
+**Remoções.** Tirou-se a opção "Registrar Recebimento" do menu da OS e o botão "Receber
+saldo" do detalhe. Com isso, o componente `PaymentConfirmDialog` (e os handlers
+`paymentDialog`/`handleConfirmPayment`/`handleSkipPayment`/`handleRegisterPaymentForExisting`/
+`openPaymentForOS`/`computeSuggestedValue`) ficaram sem uso e foram **apagados**. A tela de
+Ordens de Serviço mantém apenas o diálogo novo para dar baixa no recebimento.
+
+**Observação.** A tela de Financeiro continua com o botão "Receber" na lista "OS aguardando
+pagamento" (não foi pedido removê-lo). Nada mudou em cálculo de comissão/imposto/valor de OS,
+RLS, permissões ou SQL.
+
+**Teste sugerido.** Abrir "Receber OS", escolher 2+ OS no modo total e confirmar: cada uma
+fica "Pago" (badge) e o Financeiro recebe as receitas. Depois, no modo parcial, marcar 2+ OS,
+conferir a prévia "Como será aplicado" (cascata) e confirmar com valor menor que o saldo
+somado: as mais antigas quitam, a última fica "Parcial" e a soma dos lançamentos fecha o valor
+informado.
+
+## 16. Sessão 2026-12-01 — Correção visual do padrão de listagens após comparação com a referência
+
+**Problema confirmado.** A tela real de Ordens de Serviço continuava com cabeçalho cinza (`bg-muted`), enquanto o mockup aprovado usava um cabeçalho verde-claro com separação visual mais forte. O botão de ações também usava o ícone de configurações, diferente do menu de três pontos da referência.
+
+**Correções aplicadas.**
+
+- `src/index.css`: o cabeçalho das tabelas semânticas passou de `bg-muted` para `bg-secondary`, com texto `text-secondary-foreground` e borda inferior `border-primary/20`; `.data-table-header-row` recebeu os mesmos tokens.
+- `src/components/premium/PremiumTable.tsx`: altura do cabeçalho ajustada de `h-11` para `h-12`, com texto em verde escuro semântico. A alteração permanece no componente compartilhado e se aplica às telas que usam `PremiumTable`.
+- `src/pages/OrdensServico.tsx`: ação lateral da OS passou de `Settings2` para `MoreHorizontal`, mantendo o dropdown e todos os comportamentos existentes.
+
+**Verificado.** `npx tsc --noEmit` aprovado. `npm run build` aprovado; permaneceu apenas o aviso já existente de chunks maiores que 500 kB. Nenhum arquivo do patch preexistente `0001-cortesia-piloto.patch` foi incluído.
+
+## 17. Sessão 2026-12-01 (2) — Padrão visual das telas aplicado ao sistema
+
+**Pedido.** "Gostei muito mais desse modelo do que o que está atualmente no sistema; consegue
+editar todo o sistema para ficar com esse padrão?" (com a referência da tela de Ordens de
+Serviço: cabeçalho título + subtítulo, indicadores sem ícone, cartão da lista com contador e
+botão verde, tabela com cabeçalho verde-claro e paginação com páginas numeradas).
+
+**Componentes compartilhados (maior alcance, uma vez só).**
+
+- Novo `src/components/layout/PageHeader.tsx`: título + subtítulo + ações, direto sobre o fundo
+  (sem cartão), com `dataTour` para preservar as âncoras dos tours de ajuda.
+- `src/components/premium/KpiCard.tsx`: passou ao formato rótulo cinza / valor grande / rodapé
+  colorido, **sem ícone**. `icon` e `delay` continuam aceitos (compatibilidade) e não são
+  renderizados; `color` agora pinta o rodapé.
+- `src/components/RecordPagination.tsx`: "Exibindo X–Y de Z registros" + seletor "N por página"
+  + **páginas numeradas** (com reticências) e a atual em verde.
+- `src/components/data-table/DataTableShell.tsx`: título do `DataTableToolbar` um pouco maior e
+  contador de registros mais visível.
+- `src/index.css`: borda inferior do cabeçalho das tabelas passou de `border-b-2
+  border-primary/20` para `border-b border-border`; `PremiumTable` com rótulos em negrito.
+
+**Páginas ajustadas para `PageHeader`** (título/subtítulo padronizados, ícones do título
+removidos): Ordens de Serviço, Clientes, Vendas, Estoque, Financeiro, Orçamentos, Contas a
+Pagar, Contas a Receber, Serviços, Cobranças, Comissões, Relatórios, Notificações, Equipe,
+Configurações, Auditoria, Nova NFS-e, Importar XML, Suporte, Permissões, Configuração de OS,
+Assinatura, Meu Painel (técnico), Painel Financeiro (técnico), Ferramentas/Meu Estoque,
+Itens para Demonstração, Pedidos de Compra, Configurações da Empresa, Fornecedores e
+Transportadoras (`ParceirosPage`) e a Visão geral do início. Ícones que ficaram sem uso foram
+removidos dos imports.
+
+**Fora do padrão (identidade própria, mantidos).** Login, landing, cadastro público, PDV,
+Oficina ao Vivo, Central de Ajuda, painel do Admin Master e a capa do início no celular.
+
+**Observação.** Nada mudou em regras de negócio, cálculo de valor de OS, RLS, permissões ou
+SQL; foi só apresentação. A lista de indicadores do início mantém os gráficos de faísca
+(sparkline) do painel.
+
+**Status da OS em pílula.** Novo `src/components/os/OsStatusBadge.tsx`, no formato da
+referência: pílula arredondada verde cheia com texto branco em negrito para os status normais;
+verde claro com texto verde para os status de espera (`aguardando_diagnostico`,
+`aguardando_aprovacao`, `aguardando_peca`); vermelho para `cancelada`. Usado na coluna Status
+da lista de OS, no título do detalhe da OS e na lista do diálogo "Orçamento de OS". O antigo
+`STATUS_CONFIG` (com variantes de `Badge`) e o helper morto `getStatusBadge` foram removidos.
+Os selos "Pago"/"Parcial"/"Atrasada" continuam como selos curtos ao lado da pílula.
+
+## 18. Sessão 2026-12-01 — NF-e recebidas da Focus NFe não apareciam
+
+**Diagnóstico.** A documentação oficial da Focus informa que `GET /v2/nfes_recebidas` exige o CNPJ recebedor, devolve até 100 registros por chamada e fornece `X-Max-Version` para o cursor incremental. A implementação antiga só lia `notas_recebidas` no fluxo de listagem; a Focus só era chamada pelo botão separado "Atualizar da SEFAZ". Além disso, a primeira chamada sempre enviava `versao=0` e o cursor podia avançar sem haver notas persistidas.
+
+**Correções aplicadas.**
+
+- `supabase/functions/nfes-recebidas/index.ts`: a ação `listar` agora sincroniza com a Focus antes de consultar o banco local; a busca inicial omite `versao` e as seguintes usam o cursor salvo; quando o cursor antigo existe mas a organização não tem notas salvas, a carga inicial é refeita; o cursor usa também o cabeçalho oficial `X-Max-Version`; o retorno inclui a quantidade de notas novas.
+- `supabase/functions/_shared/focus-nfe.ts`: `focusRequest` passou a devolver `X-Total-Count` e `X-Max-Version` de forma estruturada.
+- `src/pages/ImportarXmlNfe.tsx`: a tela carrega automaticamente ao ser aberta e não exibe "Ciência registrada" para o valor oficial `nulo`. (O vínculo da nota importada foi corrigido depois, na sessão 18.)
+
+**Limitação operacional importante.** O endpoint da Focus só retornará notas se o CNPJ estiver autorizado/configurado para recepção de NF-e/MDe no ambiente de produção da Focus. Homologação não representa notas reais. O repositório possui `.github/workflows/deploy-functions.yml`, que publica as Edge Functions no Supabase externo após o push para `main`; o ambiente local não possui Deno nem credenciais para executar esse deploy diretamente.
+
+**Verificado.** `npx tsc --noEmit` aprovado. `npm run build` aprovado, com apenas o aviso preexistente de chunks maiores que 500 kB. Não foi possível executar a Edge Function contra a Focus neste sandbox sem o token da empresa; o teste real depende do workflow de deploy e da configuração do CNPJ/token.
+
+## 19. Sessão 2026-12-01 — erro `column notas_recebidas.chave_acesso does not exist`
+
+**Causa.** A Edge Function `nfes-recebidas` e a tela `ImportarXmlNfe` consultavam `notas_recebidas` com nomes de coluna de um esquema que não existe no banco. A tabela real tem `chave`, `nome_emitente`, `documento_emitente`, `valor_total`, `data_emissao`, `situacao`, `manifestacao`, `nfe_completa`, `versao`, `digest_value`, `tipo_nfe`, `payload`, `recebido_em`, `atualizado_em` e `nota_compra_id` — não existem `chave_acesso`, `numero`, `serie`, `cnpj_emitente`, `situacao_sefaz`, `manifestacao_destinatario`, `tem_xml`, `importada` nem `xml_conteudo`. O erro aparecia em qualquer ação (listar, buscar por chave, baixar XML).
+
+**Correção (só código; nenhuma alteração de banco).**
+
+- `supabase/functions/nfes-recebidas/index.ts`: passa a ler e gravar as colunas reais; o `upsert` usa `onConflict: 'organization_id,chave'`; `numero` (nNF, dígitos 26 a 34 da chave) e `importada` (`nota_compra_id != null`) são derivados no retorno para a tela; linhas com chave fora do padrão de 44 dígitos são descartadas antes da gravação, porque o CHECK da tabela rejeitaria o lote inteiro; o `atualizado_em` passou a ser gravado explicitamente; o XML deixou de ser cacheado em `xml_conteudo` (coluna inexistente) e é sempre lido da Focus, marcando `nfe_completa` e `manifestacao` após o download.
+- `src/pages/ImportarXmlNfe.tsx`: as duas consultas diretas (checagem de "já importada" e vínculo do `nota_compra_id`) e a listagem usam `chave`, `documento_emitente`, `situacao`, `manifestacao` e `nfe_completa`.
+
+**Verificado.** `npm run build` aprovado, com apenas o aviso preexistente de chunks maiores que 500 kB. Sem alteração de banco, RLS ou permissões.
+
+## 20. Sessão 2026-12-01 — Comissão: base só de serviços e sem taxa sobre OS sem nota
+
+**Pedido.** "Quando houver nota o ISS deve continuar; quando não houver, não tem nenhuma taxa" e, em seguida, "só pega o valor dos serviços e divide ao meio; se houver nota, abate metade do ISS da comissão do técnico e metade da loja". O usuário escolheu mudar a regra do sistema (opção 2), não apenas o que a tela mostra.
+
+**Regra antes.** Base = serviços × (valor cobrado ÷ total dos itens), ou seja, o desconto do cabeçalho encolhia a base na mesma proporção. Com nota: ISS (`nfe_config.nfse_aliquota`) sobre a base, comissão = metade do saldo. Sem nota: imposto 0, mas `empresa_config.commission_no_note_fee` (padrão 3,5%) era descontado da parte do técnico e a diferença ia para `ordens_servico.commission_no_note_fee`.
+
+**Regra agora.** Base = **soma dos serviços**, sem rateio: as peças não entram e o desconto do cabeçalho não reduz a base (é concessão da loja, não do técnico). Divide ao meio. Com nota, o ISS é descontado antes da divisão, então metade sai da comissão do técnico e metade da loja. Sem nota, não há taxa nenhuma — o técnico fica com a metade exata da base.
+
+**Onde a regra vive.** Conferido no banco antes de escrever: `public.calcular_valores_os` **não existe** (só no arquivo antigo de aprovação); a regra é `public.os_commission_calc(uuid)` (leitura, JSON) e `public.os_commission_core(uuid, bool)` (grava). As demais funções que citam a taxa (`get_technician_os_statement`, `get_org_commissions_report`, `get_technician_commission_summary`, `create_technician_payout_invoice`) apenas leem ou copiam as colunas gravadas — nenhuma recalcula. Por isso só `os_commission_calc` mudou.
+
+**SQL (pendente de aprovação).** `supabase/APROVACAO_comissao_sem_taxa_sem_nota.sql` traz verificação, o `create or replace` e a conferência; `drizzle/migrations/0034_comissao_sem_taxa_sem_nota.sql` registra o mesmo comando. Na função: `v_base := round(v_servicos * (v_cobrado / v_itens), 2)` virou `v_base := coalesce(v_servicos, 0)` (`v_cobrado` continua sendo calculado, mas só para sair no retorno como `valor_os`); saiu o `ELSE` que lia `commission_no_note_fee`; o `IF v_os.nfe / ELSE` do desconto virou `v_comissao := v_bruta; v_taxa := 0;`; e `taxa_percentual` passou a ser sempre 0. A guarda de organização (0028), o ajuste manual e o abatimento de `itens_os.custo_servico` não foram tocados. As colunas `commission_no_note_fee` (em `empresa_config` e em `ordens_servico`) continuam existindo, só como histórico.
+
+**Impacto medido no banco antes de escrever** (49 OS): 0 OS têm custo de serviço lançado (o abatimento do custo segue na regra sem alterar valor nenhum hoje); 10 OS têm desconto no cabeçalho (a base deixa de encolher com ele); 16 OS têm peça junto de serviço (a peça deixa de entrar na base); 42 OS carregam taxa sem nota gravada, somando R$ 793,25.
+
+**Front.** `src/lib/commission.ts` deixou de receber e de aplicar a taxa (saiu `TAXA_SEM_NOTA_PADRAO`, o input `taxaSemNota` e o `taxaPercentual`; a saída `taxaSemNota` continua existindo e agora é sempre 0) e passou a usar `base = totalServicos`. Ajustados os dois chamadores (`OSSummaryDialog`, `OrdensServico`), `CommissionBreakdown` (a linha "Valor cobrado da OS" só aparece quando difere da base, entrou "Valor dos serviços" como base e um aviso de que metade do imposto sai de cada lado; a linha "Taxa sem nota" virou "Taxa sem nota (regra anterior)" e só aparece em OS que ficaram com valor gravado) e `CommissionConfigCard`, que perdeu o campo de configuração da taxa e agora só informa a regra e a alíquota do ISS. Testes `commission.test.ts` atualizados (peça não entra na base, desconto não reduz a base, ISS metade de cada lado) e `os-billing.test.ts` segue válido (casos com um único serviço).
+
+**Aplicado em produção em 2026-12-01.** A função `os_commission_calc` foi substituída (bloco 2 do arquivo de aprovação) e, na sequência, as **10 OS que ainda estavam em aberto** (grupo ABERTA: recebido, aguardando diagnóstico, aguardando aprovação, em reparo, em testes) foram recalculadas uma a uma com `public.os_commission_core(id, true)`, filtradas por `payout_invoice_id is null`. Elas passaram a ter base = serviços, `taxa_sem_nota` = 0 e comissão = metade, sem congelar (`commission_frozen_at` continua nulo). Diferença somada: R$ 318,71 a mais para os técnicos (a maior parte na OS-027, cuja base saiu de 1.050 para 1.300 porque o desconto não reduz mais a base). Conferido depois: as 39 OS concluídas seguem intactas, com R$ 16.531,49 de comissão gravada.
+
+**Avisos de "regra nova" removidos.** `CommissionBreakdown` não mostra mais o selo "Prévia — regra nova", a linha "Comissão gravada (fora da regra nova)" nem o aviso de recálculo em lote (o componente `AvisoRecalculo` deixou de existir). A OS em aberto mostra o cálculo da regra — que agora é exatamente o valor gravado nela — e a OS congelada mostra o valor congelado, com a data. Divergência entre os dois é assunto da aba Conferência da comissão (`/comissoes`), não do detalhe da OS.
+
+**OS já concluídas.** Nada muda sozinho: o rateio fica congelado em `ordens_servico.commission_*`. Na aba Conferência da comissão a tela mostra a diferença exata por OS e o botão "Recalcular em lote" (`recalcular_comissoes_em_lote`) aplica a regra nova — as OS já pagas viram lançamento de ajuste no extrato do técnico. Simulado em 2026-12-01: 39 OS congeladas com técnico, 37 divergentes, R$ 16.531,49 → R$ 18.123,47 (+R$ 1.591,98, sendo R$ 704,10 da taxa sem nota e R$ 887,88 da base por serviços). Não foi rodado.
+
+**Divergência entre a prévia da tela e o banco, resolvida na mesma mudança.** A prévia usava `base = valor cobrado` (valor final da OS) enquanto o SQL usava a parcela de serviço rateada pelo desconto — em OS com peças ou desconto os dois números não batiam. Com `base = soma dos serviços` nos dois lados, prévia e banco passam a dar o mesmo resultado.
+
+## 21. Sessão 2026-12-01 (2) — cross-spawn atualizado (CWE-78)
+
+**Pedido.** Aviso de vulnerabilidade: `cross-spawn` abaixo de 7.1.0 no Windows deixa um argumento escapar das aspas e rodar comando arbitrário quando o alvo é um `.bat`/`.cmd` (CWE-78). Também afetava a detecção de `.bat` com ponto/espaço no fim do nome, `%VAR%` com `VAR^` definida e `!VAR!` com delayed expansion.
+
+**Situação.** Não é dependência direta: entra por `eslint` e por `foreground-child`, ambos pedindo `^7.0.6`, e o lock fixava **7.0.6** (`dev: true` — só ferramenta de desenvolvimento, nada disso vai para o bundle do site; o app não executa comando em nome do usuário).
+
+**Correção.** Bloco `overrides` em `package.json` (`"cross-spawn": "^7.1.0"`) e reinstalação das dependências. Resolvido para **7.1.2**, uma única cópia na árvore, ainda como dependência de desenvolvimento. Nenhum código de aplicação foi alterado. O override é necessário porque os pais aceitam a faixa antiga — sem ele o lock volta para 7.0.6.
+
+**Conflito de merge com a branch `fix/patch-vulnerabilities-636240c0-1794308101`.** O `package.json` conflitava em bloco inteiro: a branch trazia `vite ^5.4.21` e `postcss ^8.5.23`, mas sobre uma base antiga — sem os scripts `test`/`test:e2e`, sem `@playwright/test`, sem os plugins `@lovable.dev` e sem `pngjs`; a `main` trazia essa estrutura e o `overrides`. Resolvido pela união: estrutura da `main` + as versões maiores da branch + o `overrides`. Lock re-resolvido: `vite` **5.4.21**, `postcss` **8.5.34**, `cross-spawn` **7.1.2**. No `CONTEXTO.md` o mesmo conflito tinha sobrado como marcador órfão (`<<<<<<< HEAD` sem o `>>>>>>>`) e com a seção 16 duplicada: removidos os marcadores e a cópia repetida, e renumeradas as seções seguintes (18 a 21). Nenhum marcador de conflito ficou no repositório.
+
+## 22. Sessão 2026-12-01 — auditoria de segurança Hostinger
+**Escopo.** Reconciliados os 79 apontamentos da Hostinger com a árvore npm e o código. O `npm audit` inicial tinha 29 entradas (13 moderadas, 14 altas e 2 críticas), incluindo transitivas e dependências de desenvolvimento.
+
+**Correções.** `npm audit fix` foi executado sem `--force`; `react-router-dom` foi atualizado para 7.18.7, `zod` para 4.6.7, `vite` para 8.4.0, `vitest` para 5.1.2, `@vitejs/plugin-react-swc` para 4.3.3 e `typescript-eslint` para 8.74.0. `@tailwindcss/typography` foi removido porque não era usado. O override de `cross-spawn` permanece em 7.1.2. O `vite.config.ts` passou de `__dirname` para `import.meta.dirname` e ganhou extensão `.ts` no import do gerador de ícones.
+
+**Estado final.** `npm audit` ficou com 4 vulnerabilidades moderadas e nenhuma alta ou crítica. As quatro vêm da cadeia transitiva antiga usada por `drizzle-kit`, ferramenta mantida para o histórico de migrações; removê-la quebraria o fluxo documentado de migração. O relatório completo está em `RELATORIO_AUDITORIA_SEGURANCA.md`.
+
+**Testes.** `npx tsc --noEmit`, `npm run build` e `npm test` passaram. O Vitest foi separado de E2E Playwright e dos arquivos legados `bun:test`; a suíte executável atual tem 12 arquivos e 97 testes aprovados. O build ainda emite apenas o aviso de chunks grandes. Não houve alteração em RLS, permissões, `organization_id` ou regras de negócio.
+
+**Secrets e Edge Functions.** A revisão confirmou que service role e tokens são obtidos por `Deno.env` nas Edge Functions, sem exposição no frontend; o CORS compartilhado continua sem cookies e as funções sensíveis validam JWT/segredo. A configuração real dos secrets e o novo scan da Hostinger dependem do ambiente de produção.
+
+**Observação após o push.** O GitHub reportou no push 49 vulnerabilidades agregadas (2 críticas, 15 altas, 26 moderadas e 6 baixas), embora o único lockfile versionado retorne 4 moderadas de dev e zero em produção no `npm audit --omit=dev`. A API do Dependabot retornou 403 nesta sessão; a lista detalhada precisa ser conferida em Security > Dependabot alerts antes de qualquer novo upgrade forçado.
+
+**Reprocessamento do scanner.** Depois do segundo push (`94ff080`), o GitHub reduziu o aviso agregado de 49 para 1 vulnerabilidade moderada (`security/dependabot/1`), confirmando que o primeiro número era transitório. O pacote/range do alerta restante precisa ser aberto no painel Security, pois a API retornou 403.

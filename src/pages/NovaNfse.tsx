@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { MainLayout } from "@/components/layout/MainLayout";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ArrowLeft, ChevronLeft, ChevronRight, FileCheck, Loader2, Send } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Loader2, Send } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/hooks/useOrganization";
 import { formatCurrency } from "@/lib/formatters";
@@ -88,10 +89,11 @@ export default function NovaNfse() {
     <MainLayout>
       <div className="space-y-4 py-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 data-tour="nfse-page" className="text-2xl font-bold flex items-center gap-2"><FileCheck className="h-6 w-6 text-primary" />Nova NFS-e</h1>
-            <p className="text-sm text-muted-foreground">Fiscal › Nota de serviço</p>
-          </div>
+          <PageHeader
+            dataTour="nfse-page"
+            title="Nova NFS-e"
+            subtitle="Fiscal › Nota de serviço"
+          />
           <div className="flex gap-2">
             <Button variant="outline" onClick={() => navigate(-1)}><ArrowLeft className="h-4 w-4 mr-2" />Voltar</Button>
             <Button onClick={emitir} disabled={busy}>{busy ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Send className="h-4 w-4 mr-2" />}Emitir NFS-e</Button>

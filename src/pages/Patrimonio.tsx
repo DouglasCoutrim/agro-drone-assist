@@ -1,12 +1,13 @@
 import { FormEvent, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Pencil, Trash2, Wrench, ArrowRightLeft, Calculator, Loader2 } from "lucide-react";
+import { Plus, Pencil, Trash2, ArrowRightLeft, Calculator, Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/hooks/useOrganization";
 import { useAuth } from "@/hooks/useAuth";
 import { useConfirm } from "@/hooks/useConfirm";
 import { useTeamMembers } from "@/hooks/useTeamMembers";
 import { MainLayout } from "@/components/layout/MainLayout";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { PainelOrdenavel } from "@/components/layout/PainelOrdenavel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -144,10 +145,11 @@ export default function Patrimonio({ meu = false }: { meu?: boolean }) {
     <MainLayout>
       <div className="space-y-4 p-4 md:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h1 data-tour="patrimonio-page" className="text-2xl font-bold flex items-center gap-2"><Wrench className="h-6 w-6 text-primary" />{meu ? "Meu Estoque" : "Ferramentas e Equipamentos"}</h1>
-            <p className="text-sm text-muted-foreground">{meu ? "Ferramentas sob sua responsabilidade, com valor atualizado." : "Patrimônio da empresa entregue aos funcionários."}</p>
-          </div>
+          <PageHeader
+            dataTour="patrimonio-page"
+            title={meu ? "Meu Estoque" : "Ferramentas e Equipamentos"}
+            subtitle={meu ? "Ferramentas sob sua responsabilidade, com valor atualizado." : "Patrimônio da empresa entregue aos funcionários."}
+          />
           {isAdmin && <Button data-tour="patrimonio-nova" onClick={() => setForm({ ...empty })}><Plus className="h-4 w-4 mr-1" />Nova ferramenta</Button>}
         </div>
 

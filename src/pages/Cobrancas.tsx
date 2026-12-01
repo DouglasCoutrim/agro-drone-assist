@@ -3,6 +3,7 @@ import { usePagination } from "@/hooks/usePagination";
 import { RecordPagination } from "@/components/RecordPagination";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { PainelOrdenavel } from "@/components/layout/PainelOrdenavel";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -11,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { CreditCard, Plus, Search, DollarSign, Clock, CheckCircle, XCircle, AlertTriangle, Send, Eye, Copy, Loader2, ExternalLink, Receipt, RefreshCw } from "lucide-react";
+import { Plus, Search, DollarSign, Clock, CheckCircle, XCircle, AlertTriangle, Send, Eye, Copy, Loader2, ExternalLink, Receipt, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Tables } from "@/integrations/supabase/types";
@@ -125,10 +126,11 @@ export default function Cobrancas() {
     <MainLayout>
       <div className="space-y-4">
         <div className="flex items-center justify-between">
-          <div>
-            <h1 data-tour="cobrancas-page" className="text-xl font-bold flex items-center gap-2"><CreditCard className="h-5 w-5 text-primary" />Cobranças</h1>
-            <p className="text-xs text-muted-foreground">Cobranças integradas com Asaas</p>
-          </div>
+          <PageHeader
+            dataTour="cobrancas-page"
+            title="Cobranças"
+            subtitle="Cobranças integradas com Asaas"
+          />
           <div className="flex gap-2">
             <Button variant="outline" size="sm" onClick={fetchPayments} disabled={loading}>
               <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />Atualizar

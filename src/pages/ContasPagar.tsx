@@ -20,6 +20,7 @@ import { formatCurrency, formatDate, getErrorMessage, todayDateInput } from "@/l
 import { PremiumCard } from "@/components/premium/PremiumCard";
 import { KpiCard } from "@/components/premium/KpiCard";
 import { PremiumTable } from "@/components/premium/PremiumTable";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { SearchableInput } from "@/components/ui/searchable-input";
 
 type ContaPagar = {
@@ -332,12 +333,11 @@ export default function ContasPagar() {
     <MainLayout>
       <div className="space-y-4">
         {/* Header */}
-        <PremiumCard delay={0} rotulo="Contas a Pagar">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 w-full">
-            <div>
-              <h1 data-tour="contas-pagar-page" className="text-lg font-bold flex items-center gap-2"><CalendarClock className="h-5 w-5 text-primary" />Contas a Pagar</h1>
-              <p className="text-xs text-muted-foreground">Despesas, fornecedores e vencimentos</p>
-            </div>
+        <PageHeader
+          dataTour="contas-pagar-page"
+          title="Contas a Pagar"
+          subtitle="Despesas, fornecedores e vencimentos"
+          actions={
             <Dialog open={dialogOpen} onOpenChange={(open) => { setDialogOpen(open); if (!open) resetForm(); }}>
               <DialogTrigger asChild>
                 <Button data-tour="contas-pagar-nova" size="sm" className="gradient-primary shadow-soft w-full sm:w-auto"><Plus className="mr-1.5 h-3.5 w-3.5" />Nova Conta</Button>
@@ -410,8 +410,8 @@ export default function ContasPagar() {
                 </DialogFooter>
               </DialogContent>
             </Dialog>
-          </div>
-        </PremiumCard>
+          }
+        />
 
         <PainelOrdenavel tela="contas-pagar">
 

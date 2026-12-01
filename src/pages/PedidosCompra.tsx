@@ -8,6 +8,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/hooks/useOrganization";
 import { useAuth } from "@/hooks/useAuth";
 import { MainLayout } from "@/components/layout/MainLayout";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -172,7 +173,10 @@ export default function PedidosCompra() {
     <MainLayout>
       <div className="space-y-4 p-4" data-tour="compras-page">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div><h1 className="text-2xl font-bold">Pedidos de Compra</h1><p className="text-sm text-muted-foreground">Pedidos por setor: estoque, ferramentas, limpeza, mantimentos, uniformes e mais</p></div>
+          <PageHeader
+            title="Pedidos de Compra"
+            subtitle="Pedidos por setor: estoque, ferramentas, limpeza, mantimentos, uniformes e mais"
+          />
           <Button data-tour="compras-novo" onClick={() => { setEditPedido(null); setOpen(true); }}><Plus className="mr-1 h-4 w-4" />Novo pedido</Button>
         </div>
         <Tabs defaultValue="pedidos">

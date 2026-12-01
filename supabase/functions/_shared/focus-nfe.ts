@@ -67,7 +67,15 @@ export async function focusRequest(config: any, method: string, path: string, bo
   const text = await res.text();
   let data: any = null;
   try { data = text ? JSON.parse(text) : null; } catch { data = { mensagem: text }; }
-  return { ok: res.ok, status: res.status, data };
+  return {
+    ok: res.ok,
+    status: res.status,
+    data,
+    headers: {
+      totalCount: Number(res.headers.get('X-Total-Count') || 0),
+      maxVersion: Number(res.headers.get('X-Max-Version') || 0),
+    },
+  };
 }
 
 /** Converte o retorno da Focus em uma mensagem legível. */

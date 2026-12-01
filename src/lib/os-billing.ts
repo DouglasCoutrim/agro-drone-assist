@@ -116,7 +116,6 @@ export interface RecebimentoParams {
   condicoesPagamento?: string;
   vencimento?: string | null;
   observacoes?: string;
-  chaveIdempotencia?: string;
 }
 
 export interface RecebimentoResult {
@@ -125,9 +124,20 @@ export interface RecebimentoResult {
   pago: number;
   saldo: number;
   conta_id: string | null;
+  /** Status derivado do saldo: pago, parcial ou pendente. */
   status_pagamento?: string;
 }
 
+/**
+ * Registra um recebimento (parcial ou total) de uma OS.
+ *
+ * Chama o RPC `registrar_recebimento_os` na assinatura JÁ publicada no banco
+ * (`p_os_id, p_valor, p_forma, p_equipamento, p_condicoes, p_vencimento, p_obs`).
+ * A versão com `_chave_idempotencia` ainda está em
+ * `supabase/APROVACAO_recebimento_os.sql`, aguardando aprovação: só depois de
+ * aprovada e aplicada o front passa a usar a assinatura nova. Enquanto isso,
+ * o app continua funcionando com a função existente.
+ */
 export async function registrarRecebimentoOS(p: RecebimentoParams): Promise<RecebimentoResult> {
   const { data, error } = await supabase.rpc("registrar_recebimento_os" as any, {
     p_os_id: p.osId,
@@ -139,7 +149,15 @@ export async function registrarRecebimentoOS(p: RecebimentoParams): Promise<Rece
     p_obs: p.observacoes ?? null,
   });
   if (error) throw error;
-  return data as unknown as RecebimentoResult;
+  const res = data as unknown as RecebimentoResult;
+  // A função publicada devolve `{ os_id, total, pago, saldo, conta_id }`.
+  // Deriva o status no front para manter o mesmo contrato da versão nova.
+  const saldo = Number(res.saldo) || 0;
+  const pago = Number(res.pago) || 0;
+  if (saldo <= 0.005) res.status_pagamento = "pago";
+  else if (pago > 0) res.status_pagamento = "parcial";
+  else res.status_pagamento = "pendente";
+  return res;
 }
 
 export interface PagamentoConfig {

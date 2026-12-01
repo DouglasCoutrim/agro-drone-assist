@@ -11,7 +11,11 @@ export interface EmpresaConfig {
   responsavel: string;
   logo_url: string;
   termos_servico: string;
-  /** Taxa cobrada sobre a parte do técnico quando a OS sai sem nota (%). */
+  /**
+   * Legado: era a taxa cobrada sobre a parte do técnico quando a OS saía sem nota (%).
+   * A regra deixou de usar este valor — não há mais desconto em OS sem nota. A coluna
+   * continua no banco só como histórico das OS calculadas pela regra antiga.
+   */
   commission_no_note_fee: number;
   /** TODO: PENDENTE - Ocultar comissão no painel do técnico durante a correção (ativado por padrão). */
   commission_hidden: boolean;

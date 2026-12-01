@@ -1,10 +1,11 @@
 import { useState, useEffect } from "react";
 import { MainLayout } from "@/components/layout/MainLayout";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { Settings, User, Shield, Save, Key, Zap, Loader2, Users, Camera } from "lucide-react";
+import { User, Shield, Save, Key, Zap, Loader2, Users, Camera } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Label } from "@/components/ui/label";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
@@ -85,10 +86,11 @@ export default function Configuracoes() {
     <MainLayout>
       <div className="space-y-6">
         <div className="flex items-center justify-between">
-          <div>
-            <h1 data-tour="configuracoes-page" className="text-3xl font-bold flex items-center gap-2"><Settings className="h-8 w-8 text-primary" />Configurações</h1>
-            <p className="text-muted-foreground">Gerencie as configurações do sistema e seu perfil</p>
-          </div>
+          <PageHeader
+            dataTour="configuracoes-page"
+            title="Configurações"
+            subtitle="Gerencie as configurações do sistema e seu perfil"
+          />
         </div>
 
         <div className="grid gap-6 lg:grid-cols-3">

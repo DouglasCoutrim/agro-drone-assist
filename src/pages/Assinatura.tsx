@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { MainLayout } from '@/components/layout/MainLayout';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -89,12 +90,11 @@ export default function Assinatura() {
   return (
     <MainLayout>
       <div className="space-y-6">
-        <div>
-          <h1 data-tour="assinatura-page" className="text-3xl font-bold">Assinatura</h1>
-          <p className="text-muted-foreground">
-            Plano atual: <Badge variant="outline" className="ml-1 uppercase">{organization?.plan ?? '-'}</Badge>
-          </p>
-        </div>
+        <PageHeader
+          dataTour="assinatura-page"
+          title="Assinatura"
+          subtitle={<>Plano atual: <Badge variant="outline" className="ml-1 uppercase">{organization?.plan ?? '-'}</Badge></>}
+        />
 
         <div className="flex justify-center">
           <Tabs value={cycle} onValueChange={(v) => setCycle(v as Cycle)}>

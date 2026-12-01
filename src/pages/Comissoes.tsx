@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { MainLayout } from "@/components/layout/MainLayout";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { PremiumCard } from "@/components/premium/PremiumCard";
 import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -14,7 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import {
-  BadgeDollarSign, CheckCircle2, Download, Loader2, Receipt, Search, XCircle, FileSpreadsheet,
+  CheckCircle2, Download, Loader2, Receipt, Search, XCircle, FileSpreadsheet,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { formatCurrency, formatDate, getErrorMessage } from "@/lib/formatters";
@@ -158,15 +159,10 @@ export default function Comissoes() {
   return (
     <MainLayout>
       <div className="space-y-6">
-        <div>
-          <h1 className="flex items-center gap-2 text-3xl font-bold">
-            <BadgeDollarSign className="h-8 w-8 text-primary" />
-            Comissões
-          </h1>
-          <p className="text-muted-foreground">
-            Faturas de saque dos técnicos e conferência da regra de comissão
-          </p>
-        </div>
+        <PageHeader
+          title="Comissões"
+          subtitle="Faturas de saque dos técnicos e conferência da regra de comissão"
+        />
 
         <Tabs value={aba} onValueChange={setAba}>
           <TabsList data-tour="comissoes-abas">

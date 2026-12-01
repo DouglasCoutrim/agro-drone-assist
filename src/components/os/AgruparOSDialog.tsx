@@ -6,7 +6,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { NumberInput } from "@/components/ui/number-input";
-import { Badge } from "@/components/ui/badge";
 import { SmartSelect } from "@/components/ui/smart-select";
 import { Loader2, Download, MessageCircle, Save, Layers, Receipt } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -17,7 +16,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useOrganization } from "@/hooks/useOrganization";
 import { useEmpresaConfig } from "@/hooks/useEmpresaConfig";
-import { getStatusLabel } from "@/components/os/StatusPipeline";
+import { OsStatusBadge } from "@/components/os/OsStatusBadge";
 import { formatCurrency, formatDate, getErrorMessage, todayDateInput } from "@/lib/formatters";
 import { descontoEfetivoOS, totalItensOS, valorCobradoOS, valoresDoGrupoOS } from "@/lib/os-valor";
 import {
@@ -280,7 +279,7 @@ export function AgruparOSDialog({ open, onOpenChange }: { open: boolean; onOpenC
                             </div>
                             <p className="text-xs text-muted-foreground truncate">{equipLabel(o)}</p>
                             <div className="flex items-center gap-2 mt-1">
-                              <Badge variant="outline" className="text-[10px]">{getStatusLabel(o.status as any)}</Badge>
+                              <OsStatusBadge status={o.status} className="px-2 py-0.5 text-[10px]" />
                               <span className="text-[10px] text-muted-foreground">{formatDate(o.data_entrada)} · {its.length} item(ns)</span>
                             </div>
                             {its.length > 0 && (

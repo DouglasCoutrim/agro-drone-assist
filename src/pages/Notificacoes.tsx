@@ -1,12 +1,13 @@
 import { usePagination } from "@/hooks/usePagination";
 import { RecordPagination } from "@/components/RecordPagination";
 import { MainLayout } from "@/components/layout/MainLayout";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { useNotifications } from "@/hooks/useNotifications";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Card } from "@/components/ui/card";
-import { CheckCheck, Trash2, Inbox, Bell } from "lucide-react";
+import { CheckCheck, Trash2, Inbox } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { formatDistanceToNow } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -40,12 +41,11 @@ export default function Notificacoes() {
     <MainLayout>
       <div className="space-y-4">
         <header className="flex items-center justify-between flex-wrap gap-3">
-          <div>
-            <h1 data-tour="notificacoes-page" className="font-display text-2xl font-bold flex items-center gap-2">
-              <Bell className="h-6 w-6 text-primary" /> Notificações
-            </h1>
-            <p className="text-xs text-muted-foreground">{unread} não lidas de {items.length} totais</p>
-          </div>
+          <PageHeader
+            dataTour="notificacoes-page"
+            title="Notificações"
+            subtitle={`${unread} não lidas de ${items.length} totais`}
+          />
           <div className="flex gap-2">
             <Button variant={filter === "all" ? "default" : "outline"} size="sm" onClick={() => setFilter("all")}>Todas</Button>
             <Button variant={filter === "unread" ? "default" : "outline"} size="sm" onClick={() => setFilter("unread")}>Não lidas</Button>

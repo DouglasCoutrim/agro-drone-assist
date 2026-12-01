@@ -223,7 +223,7 @@ export function HelpTourRunner() {
         tooltipTitle: { fontSize: 17, fontWeight: 700, marginBottom: 6 },
         tooltipContent: { fontSize: 13.5, lineHeight: 1.6, padding: 0 },
         tooltipFooter: { marginTop: 14, alignItems: "center" },
-        buttonNext: { borderRadius: 10, padding: "8px 14px", fontSize: 13, fontWeight: 600 },
+        buttonPrimary: { borderRadius: 10, padding: "8px 14px", fontSize: 13, fontWeight: 600 },
         buttonBack: { borderRadius: 10, fontSize: 13, marginRight: 8, color: "hsl(var(--muted-foreground))" },
         buttonSkip: { borderRadius: 10, fontSize: 13, color: "hsl(var(--muted-foreground))" },
         buttonClose: { width: 12, height: 12, top: 12, right: 12 },
