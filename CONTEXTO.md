@@ -469,8 +469,6 @@ conferir a prévia "Como será aplicado" (cascata) e confirmar com valor menor q
 somado: as mais antigas quitam, a última fica "Parcial" e a soma dos lançamentos fecha o valor
 informado.
 
-<<<<<<< HEAD
-
 ## 16. Sessão 2026-12-01 — Correção visual do padrão de listagens após comparação com a referência
 
 **Problema confirmado.** A tela real de Ordens de Serviço continuava com cabeçalho cinza (`bg-muted`), enquanto o mockup aprovado usava um cabeçalho verde-claro com separação visual mais forte. O botão de ações também usava o ícone de configurações, diferente do menu de três pontos da referência.
@@ -527,21 +525,8 @@ verde claro com texto verde para os status de espera (`aguardando_diagnostico`,
 da lista de OS, no título do detalhe da OS e na lista do diálogo "Orçamento de OS". O antigo
 `STATUS_CONFIG` (com variantes de `Badge`) e o helper morto `getStatusBadge` foram removidos.
 Os selos "Pago"/"Parcial"/"Atrasada" continuam como selos curtos ao lado da pílula.
-=======
 
-## 16. Sessão 2026-12-01 — Correção visual do padrão de listagens após comparação com a referência
-
-**Problema confirmado.** A tela real de Ordens de Serviço continuava com cabeçalho cinza (`bg-muted`), enquanto o mockup aprovado usava um cabeçalho verde-claro com separação visual mais forte. O botão de ações também usava o ícone de configurações, diferente do menu de três pontos da referência.
-
-**Correções aplicadas.**
-
-- `src/index.css`: o cabeçalho das tabelas semânticas passou de `bg-muted` para `bg-secondary`, com texto `text-secondary-foreground` e borda inferior `border-primary/20`; `.data-table-header-row` recebeu os mesmos tokens.
-- `src/components/premium/PremiumTable.tsx`: altura do cabeçalho ajustada de `h-11` para `h-12`, com texto em verde escuro semântico. A alteração permanece no componente compartilhado e se aplica às telas que usam `PremiumTable`.
-- `src/pages/OrdensServico.tsx`: ação lateral da OS passou de `Settings2` para `MoreHorizontal`, mantendo o dropdown e todos os comportamentos existentes.
-
-**Verificado.** `npx tsc --noEmit` aprovado. `npm run build` aprovado; permaneceu apenas o aviso já existente de chunks maiores que 500 kB. Nenhum arquivo do patch preexistente `0001-cortesia-piloto.patch` foi incluído.
-
-## 17. Sessão 2026-12-01 — NF-e recebidas da Focus NFe não apareciam
+## 18. Sessão 2026-12-01 — NF-e recebidas da Focus NFe não apareciam
 
 **Diagnóstico.** A documentação oficial da Focus informa que `GET /v2/nfes_recebidas` exige o CNPJ recebedor, devolve até 100 registros por chamada e fornece `X-Max-Version` para o cursor incremental. A implementação antiga só lia `notas_recebidas` no fluxo de listagem; a Focus só era chamada pelo botão separado "Atualizar da SEFAZ". Além disso, a primeira chamada sempre enviava `versao=0` e o cursor podia avançar sem haver notas persistidas.
 
@@ -555,7 +540,7 @@ Os selos "Pago"/"Parcial"/"Atrasada" continuam como selos curtos ao lado da píl
 
 **Verificado.** `npx tsc --noEmit` aprovado. `npm run build` aprovado, com apenas o aviso preexistente de chunks maiores que 500 kB. Não foi possível executar a Edge Function contra a Focus neste sandbox sem o token da empresa; o teste real depende do workflow de deploy e da configuração do CNPJ/token.
 
-## 18. Sessão 2026-12-01 — erro `column notas_recebidas.chave_acesso does not exist`
+## 19. Sessão 2026-12-01 — erro `column notas_recebidas.chave_acesso does not exist`
 
 **Causa.** A Edge Function `nfes-recebidas` e a tela `ImportarXmlNfe` consultavam `notas_recebidas` com nomes de coluna de um esquema que não existe no banco. A tabela real tem `chave`, `nome_emitente`, `documento_emitente`, `valor_total`, `data_emissao`, `situacao`, `manifestacao`, `nfe_completa`, `versao`, `digest_value`, `tipo_nfe`, `payload`, `recebido_em`, `atualizado_em` e `nota_compra_id` — não existem `chave_acesso`, `numero`, `serie`, `cnpj_emitente`, `situacao_sefaz`, `manifestacao_destinatario`, `tem_xml`, `importada` nem `xml_conteudo`. O erro aparecia em qualquer ação (listar, buscar por chave, baixar XML).
 
@@ -566,7 +551,7 @@ Os selos "Pago"/"Parcial"/"Atrasada" continuam como selos curtos ao lado da píl
 
 **Verificado.** `npm run build` aprovado, com apenas o aviso preexistente de chunks maiores que 500 kB. Sem alteração de banco, RLS ou permissões.
 
-## 19. Sessão 2026-12-01 — Comissão: base só de serviços e sem taxa sobre OS sem nota
+## 20. Sessão 2026-12-01 — Comissão: base só de serviços e sem taxa sobre OS sem nota
 
 **Pedido.** "Quando houver nota o ISS deve continuar; quando não houver, não tem nenhuma taxa" e, em seguida, "só pega o valor dos serviços e divide ao meio; se houver nota, abate metade do ISS da comissão do técnico e metade da loja". O usuário escolheu mudar a regra do sistema (opção 2), não apenas o que a tela mostra.
 
@@ -590,10 +575,12 @@ Os selos "Pago"/"Parcial"/"Atrasada" continuam como selos curtos ao lado da píl
 
 **Divergência entre a prévia da tela e o banco, resolvida na mesma mudança.** A prévia usava `base = valor cobrado` (valor final da OS) enquanto o SQL usava a parcela de serviço rateada pelo desconto — em OS com peças ou desconto os dois números não batiam. Com `base = soma dos serviços` nos dois lados, prévia e banco passam a dar o mesmo resultado.
 
-## 20. Sessão 2026-12-01 (2) — cross-spawn atualizado (CWE-78)
+## 21. Sessão 2026-12-01 (2) — cross-spawn atualizado (CWE-78)
 
 **Pedido.** Aviso de vulnerabilidade: `cross-spawn` abaixo de 7.1.0 no Windows deixa um argumento escapar das aspas e rodar comando arbitrário quando o alvo é um `.bat`/`.cmd` (CWE-78). Também afetava a detecção de `.bat` com ponto/espaço no fim do nome, `%VAR%` com `VAR^` definida e `!VAR!` com delayed expansion.
 
 **Situação.** Não é dependência direta: entra por `eslint` e por `foreground-child`, ambos pedindo `^7.0.6`, e o lock fixava **7.0.6** (`dev: true` — só ferramenta de desenvolvimento, nada disso vai para o bundle do site; o app não executa comando em nome do usuário).
 
 **Correção.** Bloco `overrides` em `package.json` (`"cross-spawn": "^7.1.0"`) e reinstalação das dependências. Resolvido para **7.1.2**, uma única cópia na árvore, ainda como dependência de desenvolvimento. Nenhum código de aplicação foi alterado. O override é necessário porque os pais aceitam a faixa antiga — sem ele o lock volta para 7.0.6.
+
+**Conflito de merge com a branch `fix/patch-vulnerabilities-636240c0-1794308101`.** O `package.json` conflitava em bloco inteiro: a branch trazia `vite ^5.4.21` e `postcss ^8.5.23`, mas sobre uma base antiga — sem os scripts `test`/`test:e2e`, sem `@playwright/test`, sem os plugins `@lovable.dev` e sem `pngjs`; a `main` trazia essa estrutura e o `overrides`. Resolvido pela união: estrutura da `main` + as versões maiores da branch + o `overrides`. Lock re-resolvido: `vite` **5.4.21**, `postcss` **8.5.34**, `cross-spawn` **7.1.2**. No `CONTEXTO.md` o mesmo conflito tinha sobrado como marcador órfão (`<<<<<<< HEAD` sem o `>>>>>>>`) e com a seção 16 duplicada: removidos os marcadores e a cópia repetida, e renumeradas as seções seguintes (18 a 21). Nenhum marcador de conflito ficou no repositório.
