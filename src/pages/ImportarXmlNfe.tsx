@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { Button } from "@/components/ui/button";
@@ -68,6 +68,13 @@ export default function ImportarXmlNfe() {
     setRecebidas(data.notas || []);
     setUltimaSinc(data.ultima_sincronizacao ?? null);
   };
+
+  useEffect(() => {
+    if (!org) return;
+    void buscarNotas();
+    // A busca inicial depende apenas da organização; o usuário pode alterar o período manualmente.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [org]);
 
   const sincronizar = async () => {
     setSincronizando(true);
@@ -149,7 +156,7 @@ export default function ImportarXmlNfe() {
       // Reimportação: se a nota já gerou uma nota de compra, não duplica estoque.
       if (nota.chave) {
         const { data: jaImportada } = await db.from("notas_recebidas")
-          .select("nota_compra_id").eq("organization_id", org).eq("chave", nota.chave).maybeSingle();
+          .select("nota_compra_id").eq("organization_id", org).eq("chave_acesso", nota.chave).maybeSingle();
         if (jaImportada?.nota_compra_id) {
           toast.error("Esta NF-e já foi importada para o estoque.");
           setNota(null);
@@ -201,7 +208,7 @@ export default function ImportarXmlNfe() {
         const { error: vincErr } = await db.from("notas_recebidas")
           .update({ nota_compra_id: nc.id })
           .eq("organization_id", org)
-          .eq("chave", nota.chave);
+          .eq("chave_acesso", nota.chave);
         if (vincErr) log.push(`Atenção: a nota foi importada, mas o vínculo com a NF-e não foi salvo (${vincErr.message}).`);
         setRecebidas((rs) => rs?.map((r) => r.chave_acesso === nota.chave ? { ...r, importada: true, nota_compra_id: nc.id } : r) ?? rs);
       }
@@ -268,7 +275,7 @@ export default function ImportarXmlNfe() {
                     <div className="flex flex-wrap gap-1 mt-1">
                       {n.importada && <Badge variant="secondary">Importada</Badge>}
                       <Badge variant="outline">{n.tem_xml ? "XML disponível" : "Sem XML"}</Badge>
-                      {n.manifestacao_destinatario && n.manifestacao_destinatario !== "sem_manifestacao" && <Badge variant="outline">Ciência registrada</Badge>}
+                      {n.manifestacao_destinatario && !["sem_manifestacao", "nulo"].includes(n.manifestacao_destinatario) && <Badge variant="outline">Manifestação: {n.manifestacao_destinatario}</Badge>}
                     </div>
                   </div>
                   <span className="font-semibold">{brl(Number(n.valor_total) || 0)}</span>

@@ -35,18 +35,6 @@ Deno.serve(async (req) => {
     const parsed = Body.safeParse(await req.json().catch(() => ({})));
     if (!parsed.success) return json({ error: 'Requisição inválida', detalhes: parsed.error.flatten().fieldErrors }, 400);
 
-    // Listagem: lê só do banco, sem chamar a SEFAZ
-    if (parsed.data.action === 'listar') {
-      const { inicio, fim } = parsed.data;
-      const { data: notas, error } = await admin.from('notas_recebidas')
-        .select('chave_acesso,numero,nome_emitente,cnpj_emitente,data_emissao,valor_total,situacao_sefaz,manifestacao_destinatario,tem_xml,importada,nota_compra_id')
-        .eq('organization_id', orgId).gte('data_emissao', inicio).lt('data_emissao', `${fim}T23:59:59.999`)
-        .order('data_emissao', { ascending: false }).limit(500);
-      if (error) return json({ error: error.message }, 400);
-      const { data: sinc } = await admin.from('sincronizacao_nfe_recebidas').select('ultima_consulta').eq('organization_id', orgId).maybeSingle();
-      return json({ notas: notas || [], ultima_sincronizacao: sinc?.ultima_consulta ?? null });
-    }
-
     const { data: configRaw } = await admin.from('nfe_config').select('*').eq('organization_id', orgId).maybeSingle();
     const config = await withFocusToken(admin, configRaw);
     if (!config) return json({ error: 'Configure a NF-e (Fiscal → Configuração NF-e) antes de buscar notas.' }, 400);
@@ -59,9 +47,14 @@ Deno.serve(async (req) => {
     const sincronizar = async (): Promise<{ error?: string; novas: number }> => {
       const { data: sinc } = await admin.from('sincronizacao_nfe_recebidas').select('ultima_versao').eq('organization_id', orgId).maybeSingle();
       let versao = Number(sinc?.ultima_versao) || 0;
+      const { count: notasSalvas } = await admin.from('notas_recebidas').select('id', { count: 'exact', head: true }).eq('organization_id', orgId);
+      // Se uma execução antiga avançou o cursor sem persistir as notas, refaz a carga inicial.
+      if (!notasSalvas) versao = 0;
       let novas = 0;
       for (let page = 0; page < 20; page++) {
-        const r = await focusRequest(config, 'GET', `/v2/nfes_recebidas?cnpj=${cnpj}&versao=${versao}`);
+        const query = new URLSearchParams({ cnpj });
+        if (versao > 0) query.set('versao', String(versao));
+        const r = await focusRequest(config, 'GET', `/v2/nfes_recebidas?${query.toString()}`);
         if (!r.ok) {
           await admin.from('sincronizacao_nfe_recebidas').upsert({ organization_id: orgId, ultima_versao: versao, ultima_consulta: new Date().toISOString(), status: 'erro', updated_at: new Date().toISOString() }, { onConflict: 'organization_id' });
           return { error: focusErrorMessage(r.data), novas };
@@ -81,7 +74,7 @@ Deno.serve(async (req) => {
           if (error) return { error: error.message, novas };
           novas += rows.length;
         }
-        const maior = Math.max(...lista.map((n: any) => Number(n.versao) || 0));
+        const maior = Math.max(r.headers.maxVersion, ...lista.map((n: any) => Number(n.versao) || 0));
         if (maior <= versao) break;
         versao = maior;
         if (lista.length < 100) break;
@@ -89,6 +82,19 @@ Deno.serve(async (req) => {
       await admin.from('sincronizacao_nfe_recebidas').upsert({ organization_id: orgId, ultima_versao: versao, ultima_consulta: new Date().toISOString(), status: 'sucesso', updated_at: new Date().toISOString() }, { onConflict: 'organization_id' });
       return { novas };
     };
+    if (parsed.data.action === 'listar') {
+      // A listagem sempre atualiza o cursor antes de ler o banco local.
+      const res = await sincronizar();
+      if (res.error) return json({ error: res.error }, 400);
+      const { inicio, fim } = parsed.data;
+      const { data: notas, error } = await admin.from('notas_recebidas')
+        .select('chave_acesso,numero,nome_emitente,cnpj_emitente,data_emissao,valor_total,situacao_sefaz,manifestacao_destinatario,tem_xml,importada,nota_compra_id')
+        .eq('organization_id', orgId).gte('data_emissao', inicio).lt('data_emissao', `${fim}T23:59:59.999`)
+        .order('data_emissao', { ascending: false }).limit(500);
+      if (error) return json({ error: error.message }, 400);
+      const { data: sinc } = await admin.from('sincronizacao_nfe_recebidas').select('ultima_consulta').eq('organization_id', orgId).maybeSingle();
+      return json({ notas: notas || [], novas: res.novas, ultima_sincronizacao: sinc?.ultima_consulta ?? null });
+    }
     if (parsed.data.action === 'sincronizar') {
       const res = await sincronizar();
       if (res.error) return json({ error: res.error }, 400);
