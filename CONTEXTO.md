@@ -469,3 +469,15 @@ conferir a prévia "Como será aplicado" (cascata) e confirmar com valor menor q
 somado: as mais antigas quitam, a última fica "Parcial" e a soma dos lançamentos fecha o valor
 informado.
 
+
+## 16. Sessão 2026-12-01 — Correção visual do padrão de listagens após comparação com a referência
+
+**Problema confirmado.** A tela real de Ordens de Serviço continuava com cabeçalho cinza (`bg-muted`), enquanto o mockup aprovado usava um cabeçalho verde-claro com separação visual mais forte. O botão de ações também usava o ícone de configurações, diferente do menu de três pontos da referência.
+
+**Correções aplicadas.**
+
+- `src/index.css`: o cabeçalho das tabelas semânticas passou de `bg-muted` para `bg-secondary`, com texto `text-secondary-foreground` e borda inferior `border-primary/20`; `.data-table-header-row` recebeu os mesmos tokens.
+- `src/components/premium/PremiumTable.tsx`: altura do cabeçalho ajustada de `h-11` para `h-12`, com texto em verde escuro semântico. A alteração permanece no componente compartilhado e se aplica às telas que usam `PremiumTable`.
+- `src/pages/OrdensServico.tsx`: ação lateral da OS passou de `Settings2` para `MoreHorizontal`, mantendo o dropdown e todos os comportamentos existentes.
+
+**Verificado.** `npx tsc --noEmit` aprovado. `npm run build` aprovado; permaneceu apenas o aviso já existente de chunks maiores que 500 kB. Nenhum arquivo do patch preexistente `0001-cortesia-piloto.patch` foi incluído.
