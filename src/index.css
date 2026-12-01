@@ -116,6 +116,24 @@
     --sidebar-accent-foreground: 137 17% 92%;
     --sidebar-border: 152 15% 17%;
     --sidebar-ring: 149 58% 49%;
+    /* Cores semânticas de status no tema escuro (as do tema claro ficam escuras
+       demais sobre fundo escuro). */
+    --green: 142 60% 58%;
+    --green-hover: 142 60% 66%;
+    --green-light: 158 40% 16%;
+    --green-text: 142 60% 76%;
+    --amber: 38 90% 60%;
+    --amber-light: 32 40% 18%;
+    --amber-text: 38 90% 76%;
+    --red: 0 80% 65%;
+    --red-light: 0 35% 18%;
+    --red-text: 0 85% 80%;
+    --blue: 217 88% 68%;
+    --blue-light: 217 40% 18%;
+    --blue-text: 217 88% 80%;
+    --slate: 215 20% 66%;
+    --slate-light: 215 20% 18%;
+    --slate-text: 215 25% 82%;
     /* KPI tones — dark theme */
     --kg-bg: #12372A; --kg-bd: #1D5A43; --kg-tx: #5EE0A8;
     --kb-bg: #16294A; --kb-bd: #24407A; --kb-tx: #93C5FD;
@@ -147,8 +165,7 @@
   }
 
   body {
-    @apply bg-background text-foreground antialiased;
-    font-family: 'DM Sans', sans-serif;
+    @apply bg-background font-sans text-foreground antialiased;
     line-height: 1.5;
     transition: background-color 0.2s ease, color 0.15s ease;
     padding-bottom: env(safe-area-inset-bottom);
@@ -164,9 +181,16 @@
     }
   }
 
-  h1 { font-size: clamp(1.5rem, 5vw, 2.5rem); }
-  h2 { font-size: clamp(1.25rem, 4vw, 2rem); }
-  h3 { font-size: clamp(1.1rem, 3vw, 1.5rem); }
+  /*
+    Escala tipográfica única do produto (ver AGENTS.md):
+    título de página 22px no celular / 28px no desktop, título de seção 18px,
+    título de card 15px, texto comum 14px, apoio 12-13px.
+    Os títulos usam px (e não rem) porque o `html` muda de 14px a 16px conforme a
+    largura — assim a hierarquia é a mesma em qualquer tela.
+  */
+  h1 { @apply text-[22px] font-bold tracking-tight md:text-[28px]; }
+  h2 { @apply text-[17px] font-semibold tracking-tight md:text-[18px]; }
+  h3 { @apply text-[15px] font-semibold; }
 
   img, video, canvas, svg, iframe { max-width: 100%; }
   table { max-width: 100%; }

@@ -13,13 +13,14 @@ interface KpiCardProps {
   delay?: number;
 }
 
-// Cor do rodapé do indicador (linha pequena abaixo do valor).
+// Cor do rodapé do indicador (linha pequena abaixo do valor). Sempre por token,
+// para o tema escuro continuar legível.
 const toneText: Record<string, string> = {
-  green: 'text-emerald-600',
-  blue: 'text-blue-600',
-  yellow: 'text-amber-600',
-  orange: 'text-amber-600',
-  purple: 'text-purple-600',
+  green: 'text-vc-green',
+  blue: 'text-vc-blue',
+  yellow: 'text-vc-amber',
+  orange: 'text-vc-amber',
+  purple: 'text-[hsl(var(--kp-tx))]',
   red: 'text-destructive',
 };
 
@@ -46,7 +47,7 @@ export function KpiCard({ label, value, trend, color, onClick, className }: KpiC
             trend
           ) : (
             <>
-              <span className={trend.value >= 0 ? 'text-emerald-600' : 'text-destructive'}>
+              <span className={trend.value >= 0 ? 'text-vc-green' : 'text-destructive'}>
                 {trend.value >= 0 ? '↑' : '↓'} {Math.abs(trend.value)}%
               </span>{' '}
               {trend.label}

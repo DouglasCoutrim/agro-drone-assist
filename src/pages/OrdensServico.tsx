@@ -1190,6 +1190,7 @@ export default function OrdensServico() {
       <div className="space-y-4" data-tour="os-page">
         {/* Header */}
         <PageHeader
+          eyebrow="Atendimento"
           title="Ordens de Serviço"
           subtitle="Gestão completa de reparos e manutenção"
           actions={
@@ -1278,7 +1279,7 @@ export default function OrdensServico() {
             renderCell={(os, columnKey) => {
               switch (columnKey) {
                 case "numero":
-                  return <span className="font-bold text-primary text-sm">{formatOSNumber(os.numero)}</span>;
+                  return <span className="font-mono text-sm font-bold tabular-nums text-primary">{formatOSNumber(os.numero)}</span>;
                 case "status":
                                   return (
                                     <div className="flex items-center gap-1.5 flex-wrap">
@@ -1332,7 +1333,7 @@ export default function OrdensServico() {
                   return <Badge variant="outline" className="text-[9px]">Baixa</Badge>;
                 case "valor":
                   return (
-                    <span className="font-bold text-primary text-sm">
+                    <span className="text-sm font-bold tabular-nums text-primary">
                       {formatCurrency((os as any).valor_orcamento)}
                     </span>
                   );

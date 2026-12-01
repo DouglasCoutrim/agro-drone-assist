@@ -11,11 +11,12 @@ export default {
       screens: { "2xl": "1400px" },
     },
     extend: {
+      // Fonte única da interface (ver AGENTS.md) + monoespaçada só para códigos e números.
       fontFamily: {
-        display: ["Plus Jakarta Sans", "sans-serif"],
-        body: ["Plus Jakarta Sans", "DM Sans", "sans-serif"],
-        mono: ["JetBrains Mono", "monospace"],
-        sans: ["Plus Jakarta Sans", "DM Sans", "sans-serif"],
+        display: ["Plus Jakarta Sans", "system-ui", "sans-serif"],
+        body: ["Plus Jakarta Sans", "system-ui", "sans-serif"],
+        sans: ["Plus Jakarta Sans", "system-ui", "sans-serif"],
+        mono: ["JetBrains Mono", "ui-monospace", "monospace"],
       },
       colors: {
         // Existing CSS variable colors (keep for backward compatibility)

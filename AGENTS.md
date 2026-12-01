@@ -238,6 +238,38 @@ Consequências práticas:
 
 A partir de 2026-12-01, novas listagens devem reutilizar `src/components/data-table/` e, quando aplicável, `PremiumTable`. O cabeçalho deve diferenciar-se dos registros por meio de `bg-muted`, borda inferior reforçada e texto de maior contraste; status de negócio continuam representados por `Badge`, não pela cor integral da linha. Tabelas semânticas legadas recebem os tokens globais de listagem em `src/index.css`, enquanto grids manuais devem usar `data-table-grid-header` e `data-table-grid-row`. O padrão mobile oficial para listagens principais é resumo da linha com detalhes expansíveis. Exceções precisam ser documentadas no componente.
 
+### Fundação visual (fonte, escala, superfícies)
+
+- **Fonte única**: `Plus Jakarta Sans` em toda a interface, carregada por `<link>` no
+  `index.html` (com `preconnect`), nunca por script — o carregamento via JS deixava um
+  flash de fonte do sistema. `JetBrains Mono` só para código, número de OS/documento e
+  valores tabulares (`font-mono tabular-nums`). `DM Sans` e `Syne` foram retiradas: o
+  `body` declarava `DM Sans` e anulava a fonte definida no Tailwind.
+- **Escala tipográfica** (fonte única: regras `h1`/`h2`/`h3` em `src/index.css`):
+  título de página **22px no celular / 28px no desktop** (`PageHeader` repete a escala),
+  título de seção **18px**, título de card **15px**, texto comum **14px**, apoio **12–13px**,
+  valores de KPI **24–26px com `tabular-nums`**. Os títulos usam **px**, não rem: o `html`
+  muda de 14px a 16px conforme a largura, e em rem a mesma classe renderizava tamanhos
+  diferentes por tela. Não reintroduzir `clamp()` nos títulos.
+- **Módulo no cabeçalho**: `PageHeader` aceita `eyebrow` (nome do módulo, maiúsculas em
+  verde) acima do título. É o único lugar do título de página — telas novas não devem
+  montar `<h1>` próprio.
+- **Superfícies**: cards `rounded-lg` (12px, o `--radius`) com `border-border` e sombra
+  mínima (`shadow-sm`); destaque/elevação usa `shadow-md`; modais/drawers 16–20px.
+  Pílula só para badge, filtro e seletor — não arredondar cards nem botões em pílula.
+- **Cor por token**: `primary`, `foreground`, `muted`, `success`/`vc-green`,
+  `warning`/`vc-amber`, `info`/`vc-blue`, `destructive`, `border`, `card`. Os tokens
+  `--green/--amber/--red/--blue/--slate` (e as variantes `-light`/`-text`) têm valor
+  próprio no `.dark`; sem isso o status ficava ilegível no tema escuro. Evitar paleta
+  crua (`text-gray-900`, `bg-emerald-600`) e não colorir linha inteira de tabela.
+- **Cards não são recolhíveis por padrão**: `PremiumCard` só mostra "Encolher" com
+  `recolhivel` explícito (ou dentro de um bloco do painel, que já tem o próprio
+  controle). Antes todo card virava configurável e poluía a tela.
+- **Sidebar**: os grupos abertos ficam no `localStorage` (`livreos:nav-grupos-abertos`) e
+  a chave do grupo é só o título da seção — trocar de rota não remonta o menu nem fecha o
+  que o usuário abriu. O item ativo usa fundo suave + barra verde à esquerda, em vez de
+  preencher a linha inteira de verde.
+
 ### Padrão visual das telas (referência aprovada)
 
 As telas seguem este desenho, de cima para baixo: **cabeçalho**, **indicadores** e **cartão da lista**.
