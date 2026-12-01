@@ -41,6 +41,9 @@
     --ring: 160 84% 34%;
     --field-focus: #009b3c;
     --radius: 0.75rem;
+    --radius-control: 0.625rem;
+    --radius-card: 0.75rem;
+    --radius-feature: 1rem;
 
     /* Sidebar - always dark */
     --sidebar-background: 158 72% 13%;
