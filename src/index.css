@@ -1011,11 +1011,11 @@ select:focus-visible,
 /* Padrão global de listagens: aplicado pelos componentes compartilhados e pelas tabelas legadas. */
 @layer components {
   table:not(.unstyled-table) thead {
-    @apply bg-secondary;
+    @apply bg-secondary/80;
   }
 
   table:not(.unstyled-table) thead tr {
-    @apply border-b border-border;
+    @apply border-b-2 border-primary/20;
   }
 
   table:not(.unstyled-table) thead th {
@@ -1027,7 +1027,7 @@ select:focus-visible,
   }
 
   .data-table-header-row {
-    @apply border-b border-border bg-secondary;
+    @apply border-b-2 border-primary/20 bg-secondary/80;
   }
 
   .data-table-grid-header {

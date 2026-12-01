@@ -48,9 +48,9 @@ export function PremiumCard({
   return (
     <div
       className={cn(
-        "bg-card text-card-foreground rounded-lg",
+        "bg-card text-card-foreground rounded-[var(--radius-card)]",
         bordered && "border border-border",
-        "shadow-sm",
+        "shadow-xs",
         hover &&
           "hover:shadow-md hover:border-primary/30 hover:-translate-y-0.5 transition-all duration-300 cursor-pointer",
         paddingClass,
@@ -117,7 +117,7 @@ export function PremiumCardHeader({
   return (
     <div className="flex items-start justify-between mb-4">
       <div>
-        <h2 className="text-[15px] font-semibold tracking-tight text-foreground">{title}</h2>
+        <h2 className="text-base font-semibold leading-snug tracking-tight text-foreground">{title}</h2>
         {subtitle && <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>}
       </div>
       {action && <div>{action}</div>}
