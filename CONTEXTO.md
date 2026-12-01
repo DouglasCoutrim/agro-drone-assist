@@ -394,3 +394,78 @@ Pedido: criar a função `public-checkout` aproveitando a tabela `checkout_sessi
 ## Atualização — padronização sistêmica de listagens (2026-12-01)
 
 Foi implementada a fundação visual do padrão de listagens descrito em `PROJETO_PADRAO_LISTAGENS_TABELAS.md`. A nova camada `src/components/data-table/` centraliza shell, toolbar e estados; `PremiumTable` passou a usar cabeçalho contrastante, skeleton, vazio e experiência mobile expansível; tabelas semânticas recebem tokens globais em `src/index.css`; e os grids principais de Equipe e PDV foram alinhados ao mesmo contrato visual. A alteração é de apresentação e não muda consultas, regras de negócio, permissões ou modelo de dados. O build de produção foi validado; o lint global ainda possui falhas preexistentes espalhadas pelo repositório. O Vitest executou 76 testes compatíveis com sucesso, mas encontrou 14 arquivos preexistentes incompatíveis com a configuração atual (suites Playwright/Bun ou arquivos sem suite Vitest).
+
+## 19. Sessão 2026-11-29 — Menu (Estoque x Inventário) e tela de Contas a Receber
+
+**Pedido.** "falta criar contas a receber". A tabela `contas_receber` já existia (sessão 15),
+mas **não havia tela** — só o Financeiro mostrava o saldo por OS. Faltava o par da tela de
+Contas a Pagar.
+
+**Menu (rodada anterior).** `src/components/layout/navConfig.ts`: o grupo
+**Estoque** ficou só com o material de revenda (Produtos e Peças, Meu Estoque, Importar
+XML, Pedidos de Compra) e nasceu o grupo **Inventário** com Ferramentas e Equipamentos
+(`/patrimonio`, admin) e Itens para Demonstração (`/demonstracoes`, admin/técnico).
+Nenhuma rota ou permissão mudou; as nove áreas agora incluem Inventário.
+
+**Contas a Receber.** Nova página `src/pages/ContasReceber.tsx` (rota `/contas-receber`,
+lazy, `requiredPermission="acesso_financeiro"`; item no grupo Financeiro) listando
+`public.contas_receber` com KPIs (a vencer, atrasado, recebido, total em aberto), filtros
+(em aberto / atrasadas / quitadas / canceladas / todas), busca, detalhe e as ações
+**Receber** (parcial ou total), **Editar**, **Cancelar** e **Reabrir**.
+
+**Decisão.** Conta ligada à OS recebe pelo RPC `registrar_recebimento_os` (fonte única do
+valor da OS) e tem o valor travado no formulário. Conta avulsa (sem OS, criada na tela)
+lança a receita em `financeiro` e atualiza `valor_recebido`/`status` no front — mesmo
+padrão da tela de Financeiro. Não há exclusão: correção é `status = 'cancelado'` (com
+Reabrir), para não apagar registro financeiro. Regras puras em `src/lib/contas-receber.ts`
+(com `contas-receber.test.ts`). Sem DDL, sem alterar cálculo de comissão/imposto/valor de
+OS, RLS ou permissões.
+
+**Teste sugerido.** Abrir `/contas-receber`, cadastrar uma conta avulsa, receber parcial
+(conferir saldo e status), quitar, cancelar e reabrir. Numa conta gerada por OS, conferir
+que o valor vem da OS e que "Receber" usa o RPC.
+
+## 20. Sessão 2026-11-29 (2) — Receber OS em lote (ponto único)
+
+**Pedido.** "da mesma forma que tem opção de agrupar em orçamento, quero um botão com a
+função de receber OS, podendo selecionar uma ou mais OS, receber o valor total de uma ou
+mais OS ou fazer o recebimento parcial. Quando implementar, remova a opção de registrar
+recebimento do menu da OS; para registrar um recebimento só indo na nova página."
+
+**Front.** Novo diálogo `src/components/os/ReceberOSDialog.tsx` (botão **"Receber OS"** ao
+lado de "Agrupar em orçamento" em `OrdensServico.tsx`). Ele lista as OS com saldo em aberto
+(`fetchOsComValores`), permite marcar uma ou mais e escolhe o modo: **total** (quita cada
+selecionada pelo próprio saldo) ou **parcial** (valor informado). Cada lançamento
+usa o RPC `registrar_recebimento_os` — mesmo caminho de antes, sem cálculo novo no front.
+
+**Parcial em lote (rateio).** O modo parcial também aceita várias OS: o valor informado é
+somado ao saldo do grupo e distribuído **em cascata pelas OS mais antigas** (`data_entrada`),
+quitando as primeiras e deixando saldo na última; o diálogo mostra a prévia "Como será
+aplicado" (quanto vai para cada OS e o que resta). A soma dos rateios sempre fecha o valor
+informado (arredondado a 2 casas) e o RPC continua sendo chamado **uma vez por OS** — não há
+lançamento agrupado, porque badge Pago/Parcial, "cliente pagou" da comissão e `contas_receber`
+são todos por OS. Alternativa proporcional não foi adotada (cascata é a regra padrão de contas
+a receber); trocar é só ajustar `alocarValor` em `ReceberOSDialog.tsx`.
+
+**Mesmo cliente.** Passou a valer a regra "só agrupa OS do mesmo cliente" nos dois fluxos. No
+`AgruparOSDialog` já era assim (o cliente é escolhido antes e a query filtra por `cliente_id`).
+No `ReceberOSDialog` a lista agora é **agrupada por cliente** e, ao marcar a primeira OS, as
+demais de outros clientes ficam **bloqueadas** (checkbox desabilitado, linha esmaecida) com um
+aviso e botão "Limpar" — assim o rateio e o total nunca misturam clientes.
+
+**Remoções.** Tirou-se a opção "Registrar Recebimento" do menu da OS e o botão "Receber
+saldo" do detalhe. Com isso, o componente `PaymentConfirmDialog` (e os handlers
+`paymentDialog`/`handleConfirmPayment`/`handleSkipPayment`/`handleRegisterPaymentForExisting`/
+`openPaymentForOS`/`computeSuggestedValue`) ficaram sem uso e foram **apagados**. A tela de
+Ordens de Serviço mantém apenas o diálogo novo para dar baixa no recebimento.
+
+**Observação.** A tela de Financeiro continua com o botão "Receber" na lista "OS aguardando
+pagamento" (não foi pedido removê-lo). Nada mudou em cálculo de comissão/imposto/valor de OS,
+RLS, permissões ou SQL.
+
+**Teste sugerido.** Abrir "Receber OS", escolher 2+ OS no modo total e confirmar: cada uma
+fica "Pago" (badge) e o Financeiro recebe as receitas. Depois, no modo parcial, marcar 2+ OS,
+conferir a prévia "Como será aplicado" (cascata) e confirmar com valor menor que o saldo
+somado: as mais antigas quitam, a última fica "Parcial" e a soma dos lançamentos fecha o valor
+informado.
+

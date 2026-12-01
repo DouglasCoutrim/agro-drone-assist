@@ -122,6 +122,21 @@ automaticamente ao salvar.
   a conta a receber vira o valor a cobrar depois. Pagamento total pode avançar o status.
 - `fetchOsComValores` (mesmo arquivo) agora devolve `totalPago` e `saldo` (antes só `pago`);
   a tela de Financeiro lista o saldo em aberto e permite "Receber".
+- **Ponto único de recebimento na tela de OS**: o botão **"Receber OS"** (ao lado de
+  "Agrupar em orçamento") abre `src/components/os/ReceberOSDialog.tsx`, que lista as OS com
+  saldo em aberto (fonte: `fetchOsComValores`) e permite selecionar **uma ou mais**. No modo
+  "total" cada OS é quitada pelo próprio saldo; no modo "parcial" o valor informado é
+  **rateado entre as OS selecionadas em cascata** (mais antigas primeiro, cada uma quitada
+  pelo próprio saldo), com prévia "Como será aplicado". Cada lançamento chama
+  `registrarRecebimentoOS` (mesmo RPC) **sempre por OS** — não existe recebimento em grupo,
+  pois é o `ordem_servico_id` do lançamento que alimenta badge, comissão e `contas_receber`.
+- **Regra de mesmo cliente**: só é permitido agrupar OS **do mesmo cliente**, tanto no
+  orçamento quanto no recebimento. No `AgruparOSDialog` isso é garantido pela consulta (o
+  cliente é escolhido antes e as OS são filtradas por `cliente_id`). No `ReceberOSDialog` a
+  lista é agrupada por cliente e, ao marcar a primeira OS, as OS dos outros clientes ficam
+  **bloqueadas** (checkbox desabilitado + aviso com botão "Limpar").
+  A opção "Registrar Recebimento" foi **removida** do menu de ações da OS e do detalhe da OS
+  (e o antigo `PaymentConfirmDialog`, que ficou sem uso, foi apagado).
 
 ## Contas a pagar
 
@@ -140,14 +155,34 @@ automaticamente ao salvar.
   (receitas vêm de `financeiro`). Lançar nos dois lugares duplicaria a despesa.
 - A tabela é financeira: `anon` não tem acesso (SELECT revogado).
 
+## Contas a receber (tela)
+
+- Tela `/contas-receber` (`src/pages/ContasReceber.tsx`, item "Contas a Receber" no grupo
+  Financeiro logo após "Contas a Pagar", `requiredPermission="acesso_financeiro"`): lista
+  as contas de `public.contas_receber` com KPIs (a vencer, atrasado, recebido, total em
+  aberto), filtro por status e busca por descrição/cliente/OS.
+- Regras de exibição em `src/lib/contas-receber.ts` (com teste): `saldoEmAberto`,
+  `estaAtrasada` (aberta + vencimento vencido + saldo), `estaQuitada` e
+  `calcularKpisContasReceber`. "Atrasada" é leitura do saldo, não um status gravado — a
+  coluna `status` só tem `aberto`/`quitado`/`cancelado`.
+- **Recebimento de conta ligada à OS** usa o mesmo RPC `registrar_recebimento_os` (fonte
+  única do valor da OS). **Conta avulsa** (sem OS, criada na tela): o recebimento lança a
+  receita em `financeiro` e atualiza `valor_recebido`/`status` no front, mesmo padrão já
+  usado pela tela de Financeiro.
+- Contas ligadas à OS têm o **valor travado** no formulário (vem da OS). Não há exclusão:
+  correções são `status = 'cancelado'` (com "Reabrir"), para não apagar registro financeiro.
+
 ## Menu de navegação
 
 - Fonte única: `src/components/layout/navConfig.ts` (`navSections`). `Sidebar.tsx`,
   `BottomNav.tsx` e `NavModules.tsx` apenas renderizam o que vem de lá, e a tela de
   permissões (`PermissionTree.tsx`) monta a árvore de checkboxes a partir do mesmo
   arquivo.
-- As oito áreas são: Início, Atendimento, Cadastros, Estoque, Vendas e Notas,
+- As nove áreas são: Início, Atendimento, Cadastros, Estoque, Inventário, Vendas e Notas,
   Financeiro, Configurações e Ajuda.
+- **Estoque** reúne só o material de revenda (Produtos e Peças, Meu Estoque, Importar XML,
+  Pedidos de Compra). **Inventário** reúne o que não é revenda (Ferramentas e Equipamentos
+  e Itens para Demonstração).
 - **Tirar um item do menu não remove a rota.** As rotas continuam todas em `src/App.tsx`.
   Consequências de tirar um item: ele deixa de ser destacado no menu, sai da árvore de
   permissões da Equipe (bloqueios antigos daquele href ficam inertes no banco) e
