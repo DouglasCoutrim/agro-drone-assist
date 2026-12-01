@@ -129,6 +129,20 @@ export function ReceberOSDialog({
 
   const chaveSelecao = useMemo(() => [...selected].sort().join("|"), [selected]);
 
+  /** Só é possível agrupar OS do mesmo cliente: o cliente da primeira OS marcada trava a seleção. */
+  const clienteSelecionado = selecionadas[0]?.cliente_id ?? null;
+
+  /** Lista agrupada por cliente, para deixar visível o que pode ser marcado junto. */
+  const grupos = useMemo(() => {
+    const mapa = new Map<string, { cliente_id: string; nome: string; os: OsCobranca[] }>();
+    for (const os of visiveis) {
+      const grupo = mapa.get(os.cliente_id) || { cliente_id: os.cliente_id, nome: os.cliente_nome, os: [] };
+      grupo.os.push(os);
+      mapa.set(os.cliente_id, grupo);
+    }
+    return [...mapa.values()].sort((a, b) => a.nome.localeCompare(b.nome));
+  }, [visiveis]);
+
   // No modo parcial o valor começa cheio (soma dos saldos); o usuário diminui para deixar
   // saldo em aberto. Recalcula sempre que muda a seleção.
   useEffect(() => {
@@ -137,6 +151,10 @@ export function ReceberOSDialog({
   }, [modo, chaveSelecao]);
 
   const toggle = (os: OsCobranca) => {
+    if (clienteSelecionado && os.cliente_id !== clienteSelecionado) {
+      toast.error("Só é possível agrupar OS do mesmo cliente. Limpe a seleção para trocar de cliente.");
+      return;
+    }
     setSelected((prev) => {
       const proximo = new Set(prev);
       if (proximo.has(os.id)) proximo.delete(os.id);
@@ -211,7 +229,7 @@ export function ReceberOSDialog({
         <DialogHeader className="shrink-0">
           <DialogTitle className="flex items-center gap-2"><CreditCard className="h-5 w-5 text-primary" />Receber OS</DialogTitle>
           <DialogDescription>
-            Selecione uma ou mais OS. No total cada OS é quitada pelo próprio saldo; no parcial, o valor informado é aplicado às OS selecionadas em cascata (mais antigas primeiro).
+            Selecione uma ou mais OS <strong>do mesmo cliente</strong>. No total cada OS é quitada pelo próprio saldo; no parcial, o valor informado é aplicado às OS selecionadas em cascata (mais antigas primeiro).
           </DialogDescription>
         </DialogHeader>
 
@@ -287,6 +305,15 @@ export function ReceberOSDialog({
               </div>
             </div>
 
+            {clienteSelecionado && (
+              <div className="flex items-center justify-between gap-2 rounded-md border border-primary/30 bg-primary/5 px-3 py-2">
+                <span className="text-xs text-muted-foreground">
+                  Agrupando apenas OS de <span className="font-semibold text-foreground">{selecionadas[0]?.cliente_nome}</span>. As OS de outros clientes ficam bloqueadas.
+                </span>
+                <Button variant="ghost" size="sm" className="h-7 text-xs shrink-0" onClick={() => setSelected(new Set())}>Limpar</Button>
+              </div>
+            )}
+
             {loading ? (
               <div className="flex justify-center py-8"><Loader2 className="h-5 w-5 animate-spin text-primary" /></div>
             ) : osList.length === 0 ? (
@@ -294,32 +321,53 @@ export function ReceberOSDialog({
             ) : visiveis.length === 0 ? (
               <p className="text-sm text-muted-foreground py-6 text-center">Nenhuma OS encontrada para a busca.</p>
             ) : (
-              <div className="space-y-2">
-                {visiveis.map((os) => {
-                  const marcada = selected.has(os.id);
-                  const parcial = os.totalPago > TOLERANCIA;
+              <div className="space-y-3">
+                {grupos.map((grupo) => {
+                  const bloqueado = !!clienteSelecionado && grupo.cliente_id !== clienteSelecionado;
                   return (
-                    <label
-                      key={os.id}
-                      className={`flex items-start gap-3 rounded-lg border p-3 cursor-pointer transition-colors ${marcada ? "border-primary/60 bg-primary/5" : "border-border hover:bg-muted/40"}`}
-                    >
-                      <Checkbox checked={marcada} onCheckedChange={() => toggle(os)} className="mt-0.5" />
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="font-mono text-sm font-semibold">{os.numero}</span>
-                            {parcial && <Badge className="bg-amber-500 text-white text-[9px] h-4">Parcial</Badge>}
-                          </div>
-                          <span className="font-semibold text-sm text-amber-600 tabular-nums shrink-0">{formatCurrency(os.saldo)}</span>
-                        </div>
-                        <p className="text-xs text-muted-foreground truncate">{os.cliente_nome}{os.equipamento ? ` · ${os.equipamento}` : ""}</p>
-                        <p className="text-[10px] text-muted-foreground">
-                          Total {formatCurrency(os.valor)}
-                          {os.totalPago > TOLERANCIA ? ` · já recebido ${formatCurrency(os.totalPago)}` : ""}
-                          {os.data_entrada ? ` · ${formatDate(os.data_entrada)}` : ""}
-                        </p>
+                    <div key={grupo.cliente_id} className="space-y-2">
+                      <div className="flex items-center justify-between gap-2 px-0.5">
+                        <span className={`text-[11px] font-semibold uppercase tracking-wide truncate ${bloqueado ? "text-muted-foreground/60" : "text-muted-foreground"}`}>
+                          {grupo.nome}
+                        </span>
+                        <span className="text-[10px] text-muted-foreground shrink-0">
+                          {grupo.os.length} OS{bloqueado ? " · outro cliente" : ""}
+                        </span>
                       </div>
-                    </label>
+                      {grupo.os.map((os) => {
+                        const marcada = selected.has(os.id);
+                        const parcial = os.totalPago > TOLERANCIA;
+                        return (
+                          <label
+                            key={os.id}
+                            className={`flex items-start gap-3 rounded-lg border p-3 transition-colors ${
+                              bloqueado
+                                ? "border-border/60 opacity-50 cursor-not-allowed"
+                                : marcada
+                                  ? "border-primary/60 bg-primary/5 cursor-pointer"
+                                  : "border-border hover:bg-muted/40 cursor-pointer"
+                            }`}
+                          >
+                            <Checkbox checked={marcada} disabled={bloqueado} onCheckedChange={() => toggle(os)} className="mt-0.5" />
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <span className="font-mono text-sm font-semibold">{os.numero}</span>
+                                  {parcial && <Badge className="bg-amber-500 text-white text-[9px] h-4">Parcial</Badge>}
+                                </div>
+                                <span className="font-semibold text-sm text-amber-600 tabular-nums shrink-0">{formatCurrency(os.saldo)}</span>
+                              </div>
+                              <p className="text-xs text-muted-foreground truncate">{os.equipamento || "Equipamento"}</p>
+                              <p className="text-[10px] text-muted-foreground">
+                                Total {formatCurrency(os.valor)}
+                                {os.totalPago > TOLERANCIA ? ` · já recebido ${formatCurrency(os.totalPago)}` : ""}
+                                {os.data_entrada ? ` · ${formatDate(os.data_entrada)}` : ""}
+                              </p>
+                            </div>
+                          </label>
+                        );
+                      })}
+                    </div>
                   );
                 })}
               </div>

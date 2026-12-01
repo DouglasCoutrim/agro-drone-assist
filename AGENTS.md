@@ -130,6 +130,11 @@ automaticamente ao salvar.
   pelo próprio saldo), com prévia "Como será aplicado". Cada lançamento chama
   `registrarRecebimentoOS` (mesmo RPC) **sempre por OS** — não existe recebimento em grupo,
   pois é o `ordem_servico_id` do lançamento que alimenta badge, comissão e `contas_receber`.
+- **Regra de mesmo cliente**: só é permitido agrupar OS **do mesmo cliente**, tanto no
+  orçamento quanto no recebimento. No `AgruparOSDialog` isso é garantido pela consulta (o
+  cliente é escolhido antes e as OS são filtradas por `cliente_id`). No `ReceberOSDialog` a
+  lista é agrupada por cliente e, ao marcar a primeira OS, as OS dos outros clientes ficam
+  **bloqueadas** (checkbox desabilitado + aviso com botão "Limpar").
   A opção "Registrar Recebimento" foi **removida** do menu de ações da OS e do detalhe da OS
   (e o antigo `PaymentConfirmDialog`, que ficou sem uso, foi apagado).
 

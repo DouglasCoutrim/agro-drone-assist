@@ -442,6 +442,12 @@ lançamento agrupado, porque badge Pago/Parcial, "cliente pagou" da comissão e 
 são todos por OS. Alternativa proporcional não foi adotada (cascata é a regra padrão de contas
 a receber); trocar é só ajustar `alocarValor` em `ReceberOSDialog.tsx`.
 
+**Mesmo cliente.** Passou a valer a regra "só agrupa OS do mesmo cliente" nos dois fluxos. No
+`AgruparOSDialog` já era assim (o cliente é escolhido antes e a query filtra por `cliente_id`).
+No `ReceberOSDialog` a lista agora é **agrupada por cliente** e, ao marcar a primeira OS, as
+demais de outros clientes ficam **bloqueadas** (checkbox desabilitado, linha esmaecida) com um
+aviso e botão "Limpar" — assim o rateio e o total nunca misturam clientes.
+
 **Remoções.** Tirou-se a opção "Registrar Recebimento" do menu da OS e o botão "Receber
 saldo" do detalhe. Com isso, o componente `PaymentConfirmDialog` (e os handlers
 `paymentDialog`/`handleConfirmPayment`/`handleSkipPayment`/`handleRegisterPaymentForExisting`/
