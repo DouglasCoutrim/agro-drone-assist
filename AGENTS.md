@@ -237,6 +237,14 @@ automaticamente ao salvar.
 - Ao tirar um item, entregue um caminho alternativo se a tela continuar necessária (foi
   o caso de "Meu Financeiro", que virou botão no painel do técnico).
 
+## Dependências
+
+- `package.json` tem um bloco `overrides` com `"cross-spawn": "^7.1.0"`. O pacote é dependência
+  transitiva (`eslint` e `foreground-child`, ambos pedindo `^7.0.6`) e a 7.0.6 tinha execução de
+  comando arbitrário no Windows quando um argumento não confiável chegava a um `.bat`/`.cmd`
+  (CWE-78). **Não remova o override**: sem ele o lock volta para 7.0.6, porque os pais continuam
+  aceitando a faixa antiga. Versão resolvida: 7.1.2 (só dependência de desenvolvimento).
+
 ## Histórico de migrations
 
 Existem duas pastas de migrations e elas **não** são equivalentes:

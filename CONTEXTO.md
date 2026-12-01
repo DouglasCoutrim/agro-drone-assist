@@ -589,3 +589,11 @@ Os selos "Pago"/"Parcial"/"Atrasada" continuam como selos curtos ao lado da píl
 **OS já concluídas.** Nada muda sozinho: o rateio fica congelado em `ordens_servico.commission_*`. Na aba Conferência da comissão a tela mostra a diferença exata por OS e o botão "Recalcular em lote" (`recalcular_comissoes_em_lote`) aplica a regra nova — as OS já pagas viram lançamento de ajuste no extrato do técnico. Simulado em 2026-12-01: 39 OS congeladas com técnico, 37 divergentes, R$ 16.531,49 → R$ 18.123,47 (+R$ 1.591,98, sendo R$ 704,10 da taxa sem nota e R$ 887,88 da base por serviços). Não foi rodado.
 
 **Divergência entre a prévia da tela e o banco, resolvida na mesma mudança.** A prévia usava `base = valor cobrado` (valor final da OS) enquanto o SQL usava a parcela de serviço rateada pelo desconto — em OS com peças ou desconto os dois números não batiam. Com `base = soma dos serviços` nos dois lados, prévia e banco passam a dar o mesmo resultado.
+
+## 20. Sessão 2026-12-01 (2) — cross-spawn atualizado (CWE-78)
+
+**Pedido.** Aviso de vulnerabilidade: `cross-spawn` abaixo de 7.1.0 no Windows deixa um argumento escapar das aspas e rodar comando arbitrário quando o alvo é um `.bat`/`.cmd` (CWE-78). Também afetava a detecção de `.bat` com ponto/espaço no fim do nome, `%VAR%` com `VAR^` definida e `!VAR!` com delayed expansion.
+
+**Situação.** Não é dependência direta: entra por `eslint` e por `foreground-child`, ambos pedindo `^7.0.6`, e o lock fixava **7.0.6** (`dev: true` — só ferramenta de desenvolvimento, nada disso vai para o bundle do site; o app não executa comando em nome do usuário).
+
+**Correção.** Bloco `overrides` em `package.json` (`"cross-spawn": "^7.1.0"`) e reinstalação das dependências. Resolvido para **7.1.2**, uma única cópia na árvore, ainda como dependência de desenvolvimento. Nenhum código de aplicação foi alterado. O override é necessário porque os pais aceitam a faixa antiga — sem ele o lock volta para 7.0.6.
