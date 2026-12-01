@@ -179,12 +179,16 @@ export function CommissionBreakdown({ data, className }: { data: CommissionBreak
       </div>
 
       {d.valorOs != null && <Linha rotulo="Valor cobrado da OS" valor={d.valorOs} />}
-      <Linha
-        rotulo="Imposto da nota"
-        valor={d.imposto}
-        sinal="−"
-        sufixo={d.nfeEmitida && d.aliquota > 0 ? <span className="text-xs">({d.aliquota}%)</span> : null}
-      />
+      {/* Sem nota emitida não há imposto a descontar: a linha só aparece quando
+          existe de fato um valor saindo da base. */}
+      {d.imposto > 0 && (
+        <Linha
+          rotulo="Imposto da nota"
+          valor={d.imposto}
+          sinal="−"
+          sufixo={d.aliquota > 0 ? <span className="text-xs">({d.aliquota}%)</span> : null}
+        />
+      )}
       <Linha rotulo="Custo do serviço" valor={d.custo} sinal="−" />
       <Linha rotulo="Saldo a dividir" valor={d.saldo} sinal="=" destaque />
       <div className="pl-4 space-y-1 text-xs text-muted-foreground">
@@ -197,7 +201,9 @@ export function CommissionBreakdown({ data, className }: { data: CommissionBreak
           <span className="font-mono tabular-nums">{formatCurrency(d.saldo - d.loja)}</span>
         </div>
       </div>
-      {!ajustado && (
+      {/* A taxa sem nota também só entra quando desconta algo: com a taxa em 0% na
+          configuração, a linha some e o técnico recebe a metade cheia. */}
+      {!ajustado && d.taxaSemNota > 0 && (
         <Linha
           rotulo="Taxa sem nota"
           valor={d.taxaSemNota}
