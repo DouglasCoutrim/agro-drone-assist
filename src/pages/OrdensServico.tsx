@@ -1223,7 +1223,7 @@ export default function OrdensServico() {
             <div className="flex flex-col items-end gap-1">
               <div className="flex gap-2">
               <Button data-tour="os-agrupar" size="sm" variant="outline" onClick={() => setAgruparOpen(true)}>
-                <FileText className="mr-1.5 h-3.5 w-3.5" />Agrupar em orçamento
+                <FileText className="mr-1.5 h-3.5 w-3.5" />Orçamento de OS
               </Button>
               {canEdit && (
                 <Button data-tour="os-receber" size="sm" variant="outline" onClick={() => setReceberOpen(true)}>
