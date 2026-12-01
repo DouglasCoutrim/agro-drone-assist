@@ -15,6 +15,40 @@ const Body = z.discriminatedUnion('action', [
 const json = (d: unknown, status = 200) =>
   new Response(JSON.stringify(d), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 
+// Colunas reais de public.notas_recebidas: a tabela guarda a chave em `chave`,
+// o emitente em `documento_emitente`, a situação em `situacao` e a manifestação
+// em `manifestacao`. Não existem numero, serie, cnpj_emitente, situacao_sefaz,
+// manifestacao_destinatario, tem_xml, importada nem xml_conteudo.
+const CAMPOS = 'chave,nome_emitente,documento_emitente,data_emissao,valor_total,situacao,manifestacao,nfe_completa,nota_compra_id';
+
+/** O número da NF-e são os 9 dígitos da chave nas posições 26 a 34 (nNF). */
+const numeroDaChave = (chave?: string | null) => {
+  const n = String(chave || '').slice(25, 34);
+  return /^\d{9}$/.test(n) ? String(Number(n)) : null;
+};
+
+/** Formato consumido pela tela: colunas da tabela + numero/importada derivados. */
+const paraTela = (n: any) =>
+  n && { ...n, numero: numeroDaChave(n.chave), importada: n.nota_compra_id != null };
+
+/** Linha da Focus pronta para gravar (a Focus entrega CNPJ e chave formatados). */
+const paraLinha = (n: any, orgId: string) => {
+  const chave = onlyDigits(n.chave_nfe);
+  if (chave.length !== 44) return null;
+  return {
+    organization_id: orgId,
+    chave,
+    nome_emitente: n.nome_emitente || null,
+    documento_emitente: onlyDigits(n.documento_emitente || n.cnpj_emitente || '').slice(0, 14) || null,
+    valor_total: Number(n.valor_total) || 0,
+    data_emissao: n.data_emissao || null,
+    situacao: n.situacao || null,
+    manifestacao: n.manifestacao_destinatario || null,
+    nfe_completa: n.nfe_completa === true || n.nfe_completa === 'true',
+    atualizado_em: new Date().toISOString(),
+  };
+};
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   try {
@@ -35,18 +69,6 @@ Deno.serve(async (req) => {
     const parsed = Body.safeParse(await req.json().catch(() => ({})));
     if (!parsed.success) return json({ error: 'Requisição inválida', detalhes: parsed.error.flatten().fieldErrors }, 400);
 
-    // Listagem: lê só do banco, sem chamar a SEFAZ
-    if (parsed.data.action === 'listar') {
-      const { inicio, fim } = parsed.data;
-      const { data: notas, error } = await admin.from('notas_recebidas')
-        .select('chave_acesso,numero,nome_emitente,cnpj_emitente,data_emissao,valor_total,situacao_sefaz,manifestacao_destinatario,tem_xml,importada,nota_compra_id')
-        .eq('organization_id', orgId).gte('data_emissao', inicio).lt('data_emissao', `${fim}T23:59:59.999`)
-        .order('data_emissao', { ascending: false }).limit(500);
-      if (error) return json({ error: error.message }, 400);
-      const { data: sinc } = await admin.from('sincronizacao_nfe_recebidas').select('ultima_consulta').eq('organization_id', orgId).maybeSingle();
-      return json({ notas: notas || [], ultima_sincronizacao: sinc?.ultima_consulta ?? null });
-    }
-
     const { data: configRaw } = await admin.from('nfe_config').select('*').eq('organization_id', orgId).maybeSingle();
     const config = await withFocusToken(admin, configRaw);
     if (!config) return json({ error: 'Configure a NF-e (Fiscal → Configuração NF-e) antes de buscar notas.' }, 400);
@@ -59,29 +81,27 @@ Deno.serve(async (req) => {
     const sincronizar = async (): Promise<{ error?: string; novas: number }> => {
       const { data: sinc } = await admin.from('sincronizacao_nfe_recebidas').select('ultima_versao').eq('organization_id', orgId).maybeSingle();
       let versao = Number(sinc?.ultima_versao) || 0;
+      const { count: notasSalvas } = await admin.from('notas_recebidas').select('id', { count: 'exact', head: true }).eq('organization_id', orgId);
+      // Se uma execução antiga avançou o cursor sem persistir as notas, refaz a carga inicial.
+      if (!notasSalvas) versao = 0;
       let novas = 0;
       for (let page = 0; page < 20; page++) {
-        const r = await focusRequest(config, 'GET', `/v2/nfes_recebidas?cnpj=${cnpj}&versao=${versao}`);
+        const query = new URLSearchParams({ cnpj });
+        if (versao > 0) query.set('versao', String(versao));
+        const r = await focusRequest(config, 'GET', `/v2/nfes_recebidas?${query.toString()}`);
         if (!r.ok) {
           await admin.from('sincronizacao_nfe_recebidas').upsert({ organization_id: orgId, ultima_versao: versao, ultima_consulta: new Date().toISOString(), status: 'erro', updated_at: new Date().toISOString() }, { onConflict: 'organization_id' });
           return { error: focusErrorMessage(r.data), novas };
         }
         const lista = Array.isArray(r.data) ? r.data : [];
         if (!lista.length) break;
-        const rows = lista.filter((n: any) => n.chave_nfe).map((n: any) => ({
-          organization_id: orgId, chave_acesso: n.chave_nfe, numero: String(n.numero ?? n.chave_nfe.slice(25, 34)),
-          serie: n.serie ? String(n.serie) : null, data_emissao: n.data_emissao || null,
-          cnpj_emitente: onlyDigits(n.documento_emitente || '').slice(0, 14) || null, nome_emitente: n.nome_emitente || null,
-          valor_total: Number(n.valor_total) || 0, situacao_sefaz: n.situacao || null,
-          manifestacao_destinatario: n.manifestacao_destinatario || 'sem_manifestacao',
-          tem_xml: n.nfe_completa === true || n.nfe_completa === 'true', updated_at: new Date().toISOString(),
-        }));
+        const rows = lista.map((n: any) => paraLinha(n, orgId)).filter(Boolean);
         if (rows.length) {
-          const { error } = await admin.from('notas_recebidas').upsert(rows, { onConflict: 'organization_id,chave_acesso' });
+          const { error } = await admin.from('notas_recebidas').upsert(rows, { onConflict: 'organization_id,chave' });
           if (error) return { error: error.message, novas };
           novas += rows.length;
         }
-        const maior = Math.max(...lista.map((n: any) => Number(n.versao) || 0));
+        const maior = Math.max(r.headers.maxVersion, ...lista.map((n: any) => Number(n.versao) || 0));
         if (maior <= versao) break;
         versao = maior;
         if (lista.length < 100) break;
@@ -89,6 +109,21 @@ Deno.serve(async (req) => {
       await admin.from('sincronizacao_nfe_recebidas').upsert({ organization_id: orgId, ultima_versao: versao, ultima_consulta: new Date().toISOString(), status: 'sucesso', updated_at: new Date().toISOString() }, { onConflict: 'organization_id' });
       return { novas };
     };
+
+    if (parsed.data.action === 'listar') {
+      // A listagem sempre atualiza o cursor antes de ler o banco local.
+      const res = await sincronizar();
+      if (res.error) return json({ error: res.error }, 400);
+      const { inicio, fim } = parsed.data;
+      const { data: linhas, error } = await admin.from('notas_recebidas')
+        .select(CAMPOS)
+        .eq('organization_id', orgId).gte('data_emissao', inicio).lt('data_emissao', `${fim}T23:59:59.999`)
+        .order('data_emissao', { ascending: false }).limit(500);
+      if (error) return json({ error: error.message }, 400);
+      const { data: sinc } = await admin.from('sincronizacao_nfe_recebidas').select('ultima_consulta').eq('organization_id', orgId).maybeSingle();
+      return json({ notas: (linhas || []).map(paraTela), novas: res.novas, ultima_sincronizacao: sinc?.ultima_consulta ?? null });
+    }
+
     if (parsed.data.action === 'sincronizar') {
       const res = await sincronizar();
       if (res.error) return json({ error: res.error }, 400);
@@ -96,17 +131,16 @@ Deno.serve(async (req) => {
     }
 
     // Busca por chave: usa o registro salvo ou consulta a Focus e grava a nota recebida
-    const campos = 'chave_acesso,numero,nome_emitente,cnpj_emitente,data_emissao,valor_total,situacao_sefaz,manifestacao_destinatario,tem_xml,importada,nota_compra_id';
     if (parsed.data.action === 'buscar_chave') {
       const chaveBusca = parsed.data.chave;
-      const { data: salva } = await admin.from('notas_recebidas').select(campos).eq('organization_id', orgId).eq('chave_acesso', chaveBusca).maybeSingle();
-      if (salva) return json({ nota: salva });
+      const { data: salva } = await admin.from('notas_recebidas').select(CAMPOS).eq('organization_id', orgId).eq('chave', chaveBusca).maybeSingle();
+      if (salva) return json({ nota: paraTela(salva) });
       const r = await focusRequest(config, 'GET', `/v2/nfes_recebidas/${chaveBusca}.json`);
       if (r.status === 404) {
         // A Focus só conhece a nota depois de receber da SEFAZ: sincroniza e procura de novo
         const res = await sincronizar();
-        const { data: aposSinc } = await admin.from('notas_recebidas').select(campos).eq('organization_id', orgId).eq('chave_acesso', chaveBusca).maybeSingle();
-        if (aposSinc) return json({ nota: aposSinc });
+        const { data: aposSinc } = await admin.from('notas_recebidas').select(CAMPOS).eq('organization_id', orgId).eq('chave', chaveBusca).maybeSingle();
+        if (aposSinc) return json({ nota: paraTela(aposSinc) });
         const homolog = String(config.ambiente || '').toLowerCase().startsWith('homolog') || String(config.ambiente) === '2';
         const motivo = homolog
           ? 'A configuração NF-e está em ambiente de homologação; notas reais só aparecem em produção.'
@@ -117,24 +151,17 @@ Deno.serve(async (req) => {
       const n: any = r.data || {};
       const dest = onlyDigits(n.documento_destinatario || n.cnpj_destinatario || '');
       if (dest && dest !== cnpj) return json({ error: 'Esta nota não foi emitida para o CNPJ da sua empresa.' }, 403);
-      const row = {
-        organization_id: orgId, chave_acesso: chaveBusca, numero: String(n.numero ?? chaveBusca.slice(25, 34)),
-        serie: n.serie ? String(n.serie) : null, data_emissao: n.data_emissao || null,
-        cnpj_emitente: onlyDigits(n.documento_emitente || n.cnpj_emitente || '').slice(0, 14) || null, nome_emitente: n.nome_emitente || null,
-        valor_total: Number(n.valor_total) || 0, situacao_sefaz: n.situacao || null,
-        manifestacao_destinatario: n.manifestacao_destinatario || 'sem_manifestacao',
-        tem_xml: n.nfe_completa === true || n.nfe_completa === 'true', updated_at: new Date().toISOString(),
-      };
-      const { data: gravada, error } = await admin.from('notas_recebidas').upsert(row, { onConflict: 'organization_id,chave_acesso' }).select(campos).single();
+      const row = paraLinha({ ...n, chave_nfe: chaveBusca }, orgId);
+      if (!row) return json({ error: 'A Focus devolveu uma chave de acesso inválida para esta nota.' }, 400);
+      const { data: gravada, error } = await admin.from('notas_recebidas').upsert(row, { onConflict: 'organization_id,chave' }).select(CAMPOS).single();
       if (error) return json({ error: error.message }, 400);
-      return json({ nota: gravada });
+      return json({ nota: paraTela(gravada) });
     }
 
     // Baixar XML: só registra ciência se o usuário confirmar
     const { chave, confirmar_ciencia } = parsed.data;
-    const { data: registro } = await admin.from('notas_recebidas').select('id,xml_conteudo').eq('organization_id', orgId).eq('chave_acesso', chave).maybeSingle();
+    const { data: registro } = await admin.from('notas_recebidas').select('id').eq('organization_id', orgId).eq('chave', chave).maybeSingle();
     if (!registro) return json({ error: 'Esta nota não consta entre as NF-e recebidas pela sua empresa. Sincronize com a SEFAZ.' }, 403);
-    if (registro.xml_conteudo?.includes('<det')) return json({ xml: registro.xml_conteudo });
 
     const fetchXml = () => fetch(`${focusBaseUrl(config.ambiente)}/v2/nfes_recebidas/${chave}.xml`, { headers: { Authorization: `Basic ${btoa(`${token}:`)}` } });
     let res = await fetchXml();
@@ -143,12 +170,12 @@ Deno.serve(async (req) => {
       if (!confirmar_ciencia) return json({ precisa_ciencia: true, error: 'A SEFAZ exige registrar Ciência da Operação para liberar o XML completo.' });
       const m = await focusRequest(config, 'POST', `/v2/nfes_recebidas/${chave}/manifesto`, { tipo: 'ciencia' });
       if (!m.ok && m.status !== 422) return json({ error: `Não foi possível registrar a ciência: ${focusErrorMessage(m.data)}` }, 400);
-      await admin.from('notas_recebidas').update({ manifestacao_destinatario: 'ciencia', updated_at: new Date().toISOString() }).eq('id', registro.id);
+      await admin.from('notas_recebidas').update({ manifestacao: 'ciencia', atualizado_em: new Date().toISOString() }).eq('id', registro.id);
       res = await fetchXml();
       xml = res.ok ? await res.text() : '';
       if (!xml.includes('<det')) return json({ pendente: true, error: 'Ciência registrada. A SEFAZ ainda está liberando o XML completo; tente novamente em alguns minutos.' });
     }
-    await admin.from('notas_recebidas').update({ xml_conteudo: xml, tem_xml: true, updated_at: new Date().toISOString() }).eq('id', registro.id);
+    await admin.from('notas_recebidas').update({ nfe_completa: true, atualizado_em: new Date().toISOString() }).eq('id', registro.id);
     return json({ xml });
   } catch (e) {
     return json({ error: (e as Error).message }, 500);

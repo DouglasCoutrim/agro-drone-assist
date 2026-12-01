@@ -172,6 +172,25 @@ automaticamente ao salvar.
 - Contas ligadas à OS têm o **valor travado** no formulário (vem da OS). Não há exclusão:
   correções são `status = 'cancelado'` (com "Reabrir"), para não apagar registro financeiro.
 
+## NF-e recebidas (Focus NFe / MDe)
+
+- Tabela `public.notas_recebidas` — colunas reais: `chave` (44 dígitos, com CHECK),
+  `nome_emitente`, `documento_emitente`, `valor_total`, `data_emissao`, `situacao`,
+  `manifestacao`, `nfe_completa`, `versao`, `digest_value`, `tipo_nfe`, `payload`,
+  `recebido_em`, `atualizado_em` e `nota_compra_id`. Única por (`organization_id`, `chave`).
+  **Não existem** `chave_acesso`, `numero`, `serie`, `cnpj_emitente`, `situacao_sefaz`,
+  `manifestacao_destinatario`, `tem_xml`, `importada` nem `xml_conteudo`. Conferir o
+  esquema antes de mexer aqui: o erro `column notas_recebidas.chave_acesso does not exist`
+  nasceu de código escrito contra um esquema que nunca existiu no banco.
+- A Edge Function `nfes-recebidas` é a fronteira: grava as colunas reais e devolve para a
+  tela `numero` (nNF, dígitos 26 a 34 da chave) e `importada` (`nota_compra_id != null`)
+  **derivados**, porque não são colunas. A tela `ImportarXmlNfe` não deve consultar
+  `notas_recebidas` com nomes inventados.
+- O XML não é guardado no banco: cada download é lido da Focus; ao obter o XML completo a
+  função marca `nfe_completa` e, quando registra Ciência da Operação, `manifestacao`.
+- O cursor da sincronização incremental vive em `public.sincronizacao_nfe_recebidas`
+  (`ultima_versao`, `ultima_consulta`, `status`), uma linha por organização.
+
 ## Menu de navegação
 
 - Fonte única: `src/components/layout/navConfig.ts` (`navSections`). `Sidebar.tsx`,

@@ -469,6 +469,7 @@ conferir a prévia "Como será aplicado" (cascata) e confirmar com valor menor q
 somado: as mais antigas quitam, a última fica "Parcial" e a soma dos lançamentos fecha o valor
 informado.
 
+<<<<<<< HEAD
 
 ## 16. Sessão 2026-12-01 — Correção visual do padrão de listagens após comparação com a referência
 
@@ -526,3 +527,41 @@ verde claro com texto verde para os status de espera (`aguardando_diagnostico`,
 da lista de OS, no título do detalhe da OS e na lista do diálogo "Orçamento de OS". O antigo
 `STATUS_CONFIG` (com variantes de `Badge`) e o helper morto `getStatusBadge` foram removidos.
 Os selos "Pago"/"Parcial"/"Atrasada" continuam como selos curtos ao lado da pílula.
+=======
+
+## 16. Sessão 2026-12-01 — Correção visual do padrão de listagens após comparação com a referência
+
+**Problema confirmado.** A tela real de Ordens de Serviço continuava com cabeçalho cinza (`bg-muted`), enquanto o mockup aprovado usava um cabeçalho verde-claro com separação visual mais forte. O botão de ações também usava o ícone de configurações, diferente do menu de três pontos da referência.
+
+**Correções aplicadas.**
+
+- `src/index.css`: o cabeçalho das tabelas semânticas passou de `bg-muted` para `bg-secondary`, com texto `text-secondary-foreground` e borda inferior `border-primary/20`; `.data-table-header-row` recebeu os mesmos tokens.
+- `src/components/premium/PremiumTable.tsx`: altura do cabeçalho ajustada de `h-11` para `h-12`, com texto em verde escuro semântico. A alteração permanece no componente compartilhado e se aplica às telas que usam `PremiumTable`.
+- `src/pages/OrdensServico.tsx`: ação lateral da OS passou de `Settings2` para `MoreHorizontal`, mantendo o dropdown e todos os comportamentos existentes.
+
+**Verificado.** `npx tsc --noEmit` aprovado. `npm run build` aprovado; permaneceu apenas o aviso já existente de chunks maiores que 500 kB. Nenhum arquivo do patch preexistente `0001-cortesia-piloto.patch` foi incluído.
+
+## 17. Sessão 2026-12-01 — NF-e recebidas da Focus NFe não apareciam
+
+**Diagnóstico.** A documentação oficial da Focus informa que `GET /v2/nfes_recebidas` exige o CNPJ recebedor, devolve até 100 registros por chamada e fornece `X-Max-Version` para o cursor incremental. A implementação antiga só lia `notas_recebidas` no fluxo de listagem; a Focus só era chamada pelo botão separado "Atualizar da SEFAZ". Além disso, a primeira chamada sempre enviava `versao=0` e o cursor podia avançar sem haver notas persistidas.
+
+**Correções aplicadas.**
+
+- `supabase/functions/nfes-recebidas/index.ts`: a ação `listar` agora sincroniza com a Focus antes de consultar o banco local; a busca inicial omite `versao` e as seguintes usam o cursor salvo; quando o cursor antigo existe mas a organização não tem notas salvas, a carga inicial é refeita; o cursor usa também o cabeçalho oficial `X-Max-Version`; o retorno inclui a quantidade de notas novas.
+- `supabase/functions/_shared/focus-nfe.ts`: `focusRequest` passou a devolver `X-Total-Count` e `X-Max-Version` de forma estruturada.
+- `src/pages/ImportarXmlNfe.tsx`: a tela carrega automaticamente ao ser aberta e não exibe "Ciência registrada" para o valor oficial `nulo`. (O vínculo da nota importada foi corrigido depois, na sessão 18.)
+
+**Limitação operacional importante.** O endpoint da Focus só retornará notas se o CNPJ estiver autorizado/configurado para recepção de NF-e/MDe no ambiente de produção da Focus. Homologação não representa notas reais. O repositório possui `.github/workflows/deploy-functions.yml`, que publica as Edge Functions no Supabase externo após o push para `main`; o ambiente local não possui Deno nem credenciais para executar esse deploy diretamente.
+
+**Verificado.** `npx tsc --noEmit` aprovado. `npm run build` aprovado, com apenas o aviso preexistente de chunks maiores que 500 kB. Não foi possível executar a Edge Function contra a Focus neste sandbox sem o token da empresa; o teste real depende do workflow de deploy e da configuração do CNPJ/token.
+
+## 18. Sessão 2026-12-01 — erro `column notas_recebidas.chave_acesso does not exist`
+
+**Causa.** A Edge Function `nfes-recebidas` e a tela `ImportarXmlNfe` consultavam `notas_recebidas` com nomes de coluna de um esquema que não existe no banco. A tabela real tem `chave`, `nome_emitente`, `documento_emitente`, `valor_total`, `data_emissao`, `situacao`, `manifestacao`, `nfe_completa`, `versao`, `digest_value`, `tipo_nfe`, `payload`, `recebido_em`, `atualizado_em` e `nota_compra_id` — não existem `chave_acesso`, `numero`, `serie`, `cnpj_emitente`, `situacao_sefaz`, `manifestacao_destinatario`, `tem_xml`, `importada` nem `xml_conteudo`. O erro aparecia em qualquer ação (listar, buscar por chave, baixar XML).
+
+**Correção (só código; nenhuma alteração de banco).**
+
+- `supabase/functions/nfes-recebidas/index.ts`: passa a ler e gravar as colunas reais; o `upsert` usa `onConflict: 'organization_id,chave'`; `numero` (nNF, dígitos 26 a 34 da chave) e `importada` (`nota_compra_id != null`) são derivados no retorno para a tela; linhas com chave fora do padrão de 44 dígitos são descartadas antes da gravação, porque o CHECK da tabela rejeitaria o lote inteiro; o `atualizado_em` passou a ser gravado explicitamente; o XML deixou de ser cacheado em `xml_conteudo` (coluna inexistente) e é sempre lido da Focus, marcando `nfe_completa` e `manifestacao` após o download.
+- `src/pages/ImportarXmlNfe.tsx`: as duas consultas diretas (checagem de "já importada" e vínculo do `nota_compra_id`) e a listagem usam `chave`, `documento_emitente`, `situacao`, `manifestacao` e `nfe_completa`.
+
+**Verificado.** `npm run build` aprovado, com apenas o aviso preexistente de chunks maiores que 500 kB. Sem alteração de banco, RLS ou permissões.

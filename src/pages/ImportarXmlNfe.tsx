@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -69,6 +69,13 @@ export default function ImportarXmlNfe() {
     setRecebidas(data.notas || []);
     setUltimaSinc(data.ultima_sincronizacao ?? null);
   };
+
+  useEffect(() => {
+    if (!org) return;
+    void buscarNotas();
+    // A busca inicial depende apenas da organização; o usuário pode alterar o período manualmente.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [org]);
 
   const sincronizar = async () => {
     setSincronizando(true);
@@ -204,7 +211,7 @@ export default function ImportarXmlNfe() {
           .eq("organization_id", org)
           .eq("chave", nota.chave);
         if (vincErr) log.push(`Atenção: a nota foi importada, mas o vínculo com a NF-e não foi salvo (${vincErr.message}).`);
-        setRecebidas((rs) => rs?.map((r) => r.chave_acesso === nota.chave ? { ...r, importada: true, nota_compra_id: nc.id } : r) ?? rs);
+        setRecebidas((rs) => rs?.map((r) => r.chave === nota.chave ? { ...r, importada: true, nota_compra_id: nc.id } : r) ?? rs);
       }
       log.push(`Nota de compra nº ${nota.numero} registrada.`);
       setDone(log); setNota(null);
@@ -263,25 +270,25 @@ export default function ImportarXmlNfe() {
             {ultimaSinc && <p className="text-xs text-muted-foreground">Última atualização da SEFAZ: {new Date(ultimaSinc).toLocaleString("pt-BR")}</p>}
             {recebidas && (recebidas.length === 0 ? <p className="text-sm text-muted-foreground">Nenhuma nota no período. Use "Atualizar da SEFAZ" para trazer notas novas.</p> : (
               <div className="space-y-2">{recebidas.map((n) => (
-                <div key={n.chave_acesso} className="flex flex-col md:flex-row md:items-center gap-2 border rounded-md p-3">
+                <div key={n.chave} className="flex flex-col md:flex-row md:items-center gap-2 border rounded-md p-3">
                   <div className="flex-1 min-w-0">
                     <p className="font-medium truncate">{n.nome_emitente || "Emitente"}</p>
-                    <p className="text-xs text-muted-foreground font-mono">NF {n.numero} · {n.cnpj_emitente} · {n.data_emissao ? new Date(n.data_emissao).toLocaleDateString("pt-BR") : "—"}</p>
+                    <p className="text-xs text-muted-foreground font-mono">NF {n.numero || "—"} · {n.documento_emitente || "—"} · {n.data_emissao ? new Date(n.data_emissao).toLocaleDateString("pt-BR") : "—"}</p>
                     <div className="flex flex-wrap gap-1 mt-1">
                       {n.importada && <Badge variant="secondary">Importada</Badge>}
-                      <Badge variant="outline">{n.tem_xml ? "XML disponível" : "Sem XML"}</Badge>
-                      {n.manifestacao_destinatario && n.manifestacao_destinatario !== "sem_manifestacao" && <Badge variant="outline">Ciência registrada</Badge>}
+                      <Badge variant="outline">{n.nfe_completa ? "XML disponível" : "Sem XML"}</Badge>
+                      {n.manifestacao && !["sem_manifestacao", "nulo"].includes(n.manifestacao) && <Badge variant="outline">Manifestação: {n.manifestacao}</Badge>}
                     </div>
                   </div>
                   <span className="font-semibold">{brl(Number(n.valor_total) || 0)}</span>
                   {n.importada && n.nota_compra_id && <Button size="sm" variant="outline" onClick={() => setDevolverId(n.nota_compra_id)}>Devolver</Button>}
-                  {n.situacao_sefaz !== "cancelada" && (
-                    <Button size="sm" variant="outline" disabled={!!baixando || busy} onClick={() => importarChave(n.chave_acesso, false, "baixar")}>
+                  {n.situacao !== "cancelada" && (
+                    <Button size="sm" variant="outline" disabled={!!baixando || busy} onClick={() => importarChave(n.chave, false, "baixar")}>
                       <Download className="h-4 w-4 mr-2" />Baixar XML
                     </Button>)}
-                  {n.situacao_sefaz === "cancelada" ? <Badge variant="destructive">Cancelada</Badge> : (
-                    <Button size="sm" variant="outline" disabled={!!baixando || busy} onClick={() => importarChave(n.chave_acesso)}>
-                      {baixando === n.chave_acesso ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Download className="h-4 w-4 mr-2" />}{n.importada ? "Reimportar" : "Importar"}
+                  {n.situacao === "cancelada" ? <Badge variant="destructive">Cancelada</Badge> : (
+                    <Button size="sm" variant="outline" disabled={!!baixando || busy} onClick={() => importarChave(n.chave)}>
+                      {baixando === n.chave ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Download className="h-4 w-4 mr-2" />}{n.importada ? "Reimportar" : "Importar"}
                     </Button>)}
                 </div>))}</div>))}
           </CardContent></Card>
