@@ -1259,11 +1259,11 @@ export default function OrdensServico() {
           <PremiumTable
             columns={[
               { key: "numero", label: "OS", width: "w-[100px]" },
-              { key: "status", label: "Status", width: "w-[140px]" },
-              { key: "cliente", label: "Cliente" },
-              { key: "equipamento", label: "Equipamento" },
+              { key: "status", label: "Status", width: "w-[150px]" },
+              { key: "cliente", label: "Cliente", width: "w-[240px]" },
+              { key: "equipamento", label: "Equipamento", width: "w-[200px]" },
               { key: "prioridade", label: "Prioridade", width: "w-[80px]" },
-              { key: "valor", label: "Valor", width: "w-[100px]", align: "right" },
+              { key: "valor", label: "Valor", width: "w-[110px]", align: "right" },
               { key: "actions", label: "", width: "w-[100px]" },
             ]}
             data={filteredOrdens}
@@ -1310,19 +1310,18 @@ export default function OrdensServico() {
                 case "cliente":
                   return (
                     <div>
-                      <p className="font-medium text-sm">{os.clientes?.nome || "—"}</p>
-                      <p className="text-xs text-muted-foreground truncate max-w-xs">{formatDate(os.data_entrada)}</p>
+                      <p className="font-medium text-sm truncate" title={os.clientes?.nome || "—"}>{os.clientes?.nome || "—"}</p>
+                      <p className="text-xs text-muted-foreground truncate">{formatDate(os.data_entrada)}</p>
                     </div>
                   );
-                case "equipamento":
+                case "equipamento": {
+                  const equipamento = `${getTypeDisplayLabel(os, orgSegmentos, orgCustomTypes)}${os.modelo_equipamento ? ` · ${os.modelo_equipamento}` : ""}`;
                   return (
-                    <div>
-                      <p className="text-sm text-muted-foreground truncate max-w-xs">
-                        {getTypeDisplayLabel(os, orgSegmentos, orgCustomTypes)}
-                        {os.modelo_equipamento ? ` · ${os.modelo_equipamento}` : ""}
-                      </p>
-                    </div>
+                    <p className="text-sm text-muted-foreground truncate max-w-[160px]" title={equipamento}>
+                      {equipamento}
+                    </p>
                   );
+                }
                 case "prioridade":
                   if (os.prioridade === "alta") {
                     return <Badge variant="destructive" className="text-[9px]">Alta</Badge>;
