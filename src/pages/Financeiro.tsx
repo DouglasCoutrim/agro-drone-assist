@@ -24,6 +24,7 @@ import { fetchOsComValores, registrarRecebimentoOS, OsCobranca } from "@/lib/os-
 import { PremiumCard } from "@/components/premium/PremiumCard";
 import { KpiCard } from "@/components/premium/KpiCard";
 import { PremiumTable } from "@/components/premium/PremiumTable";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { SearchableInput } from "@/components/ui/searchable-input";
 import { EstadoErro } from "@/components/listagem/EstadoErro";
 
@@ -225,14 +226,11 @@ export default function Financeiro() {
     <MainLayout>
       <div className="space-y-4" data-tour="financeiro-page">
         {/* Header */}
-        <PremiumCard delay={0} rotulo="Financeiro">
-          <div>
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 w-full">
-              <div>
-                <h1 className="text-lg font-bold flex items-center gap-2"><DollarSign className="h-5 w-5 text-primary" />Financeiro</h1>
-                <p className="text-xs text-muted-foreground">Controle de receitas, despesas e cobranças</p>
-              </div>
-              <div className="flex gap-2 w-full sm:w-auto">
+        <PageHeader
+          title="Financeiro"
+          subtitle="Controle de receitas, despesas e cobranças"
+          actions={
+            <div className="flex gap-2 w-full sm:w-auto">
                 <Button data-tour="financeiro-cobrar" size="sm" variant="outline" className="flex-1 sm:flex-none" onClick={() => abrirCobranca()}>
                   <MessageCircle className="mr-1.5 h-3.5 w-3.5" />Cobrar Cliente
                 </Button>
@@ -282,9 +280,8 @@ export default function Financeiro() {
                   </DialogContent>
                 </Dialog>
               </div>
-            </div>
-          </div>
-        </PremiumCard>
+          }
+        />
 
         <PainelOrdenavel tela="financeiro">
 

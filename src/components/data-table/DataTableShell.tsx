@@ -30,9 +30,9 @@ export function DataTableToolbar({ title, count, description, children, actions,
         <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             {title && (
-              <h2 className="text-base font-semibold tracking-tight text-foreground">
+              <h2 className="text-base font-semibold tracking-tight text-foreground sm:text-lg">
                 {title}
-                {typeof count === "number" && <span className="ml-2 text-xs font-normal text-muted-foreground">{count} registros</span>}
+                {typeof count === "number" && <span className="ml-2 text-xs font-normal text-muted-foreground sm:text-sm">{count} registros</span>}
               </h2>
             )}
             {description && <p className="mt-1 text-xs text-muted-foreground">{description}</p>}

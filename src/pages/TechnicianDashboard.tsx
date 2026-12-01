@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback, useMemo } from "react";
 import { MainLayout } from "@/components/layout/MainLayout";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { PainelOrdenavel } from "@/components/layout/PainelOrdenavel";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -223,10 +224,10 @@ export default function TechnicianDashboard() {
     <MainLayout>
       <div className="space-y-6">
         <div data-tour="tecnico-topo" className="flex items-start justify-between gap-4 flex-wrap">
-          <div>
-            <h1 className="font-display text-2xl font-bold">Meu Painel</h1>
-            <p className="text-sm text-muted-foreground">Acompanhe suas ordens de serviço e comissões</p>
-          </div>
+          <PageHeader
+            title="Meu Painel"
+            subtitle="Acompanhe suas ordens de serviço e comissões"
+          />
           {/* O item "Meu Financeiro" saiu do menu lateral; o técnico chega ao
               financeiro por aqui. Mesmas regras de antes: só o perfil tecnico e
               respeitando o bloqueio por usuário definido na tela Equipe. */}

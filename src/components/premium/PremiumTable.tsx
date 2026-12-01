@@ -73,7 +73,7 @@ export function PremiumTable({
                     <TableHead
                       key={column.key}
                       className={cn(
-                        "h-12 px-4 text-[11px] font-semibold uppercase tracking-wide text-secondary-foreground",
+                        "h-12 px-4 text-[11px] font-bold uppercase tracking-wide text-secondary-foreground",
                         column.width,
                         alignment(column),
                       )}

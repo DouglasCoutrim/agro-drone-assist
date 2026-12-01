@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import { usePagination } from "@/hooks/usePagination";
 import { RecordPagination } from "@/components/RecordPagination";
 import { MainLayout } from "@/components/layout/MainLayout";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -305,12 +306,11 @@ export default function Equipe() {
     <MainLayout>
       <div className="space-y-6">
         <div className="flex items-center justify-between flex-wrap gap-4">
-          <div>
-            <h1 data-tour="equipe-page" className="text-3xl font-bold flex items-center gap-2">
-              <Users className="h-8 w-8 text-primary" />Gerenciamento de Equipe
-            </h1>
-            <p className="text-muted-foreground">Gerencie membros da equipe e suas permissões de acesso</p>
-          </div>
+          <PageHeader
+            dataTour="equipe-page"
+            title="Gerenciamento de Equipe"
+            subtitle="Gerencie membros da equipe e suas permissões de acesso"
+          />
 
           {isAdmin && (
             <div className="flex flex-col items-end gap-1">

@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef } from "react";
 import { MainLayout } from "@/components/layout/MainLayout";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -8,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { Loader2, Plus, LifeBuoy, Send, MessageSquare } from "lucide-react";
+import { Loader2, Plus, Send, MessageSquare } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useOrganization } from "@/hooks/useOrganization";
@@ -149,12 +150,11 @@ export default function Suporte() {
     <MainLayout>
       <div className="p-4 lg:p-6 max-w-[1400px] mx-auto">
         <div className="flex items-center justify-between mb-6">
-          <div>
-            <h1 data-tour="suporte-page" className="text-2xl font-bold flex items-center gap-2">
-              <LifeBuoy className="h-6 w-6 text-primary" /> Suporte
-            </h1>
-            <p className="text-sm text-muted-foreground">Abra tickets e converse com nossa equipe</p>
-          </div>
+          <PageHeader
+            dataTour="suporte-page"
+            title="Suporte"
+            subtitle="Abra tickets e converse com nossa equipe"
+          />
           <Dialog open={openNew} onOpenChange={setOpenNew}>
             <DialogTrigger asChild>
               <Button data-tour="suporte-novo-ticket"><Plus className="h-4 w-4 mr-2" />Novo Ticket</Button>

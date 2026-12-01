@@ -988,7 +988,7 @@ select:focus-visible,
   }
 
   table:not(.unstyled-table) thead tr {
-    @apply border-b-2 border-primary/20;
+    @apply border-b border-border;
   }
 
   table:not(.unstyled-table) thead th {
@@ -1000,7 +1000,7 @@ select:focus-visible,
   }
 
   .data-table-header-row {
-    @apply border-b-2 border-primary/20 bg-secondary;
+    @apply border-b border-border bg-secondary;
   }
 
   .data-table-grid-header {

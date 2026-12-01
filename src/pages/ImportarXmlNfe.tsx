@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { MainLayout } from "@/components/layout/MainLayout";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -229,10 +230,11 @@ export default function ImportarXmlNfe() {
     <MainLayout>
       <div className="space-y-6 py-8">
         <div className="flex items-center justify-between gap-4 flex-wrap">
-          <div>
-            <h1 data-tour="importar-xml-page" className="text-2xl font-bold">Importar XML de NF-e</h1>
-            <p className="text-muted-foreground text-sm">Cadastra fornecedor, transportadora e produtos, e dá entrada no estoque.</p>
-          </div>
+          <PageHeader
+            dataTour="importar-xml-page"
+            title="Importar XML de NF-e"
+            subtitle="Cadastra fornecedor, transportadora e produtos, e dá entrada no estoque."
+          />
           <Button variant="outline" onClick={() => navigate("/estoque")}><ArrowLeft className="h-4 w-4 mr-2" />Estoque</Button>
         </div>
 

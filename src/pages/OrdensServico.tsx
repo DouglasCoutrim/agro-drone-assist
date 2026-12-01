@@ -59,6 +59,7 @@ import { useNfseAliquota } from "@/hooks/useNfseAliquota";
 import { ReceberOSDialog } from "@/components/os/ReceberOSDialog";
 import { classificarRecebimentoOS, valorCobradoOS } from "@/lib/os-valor";
 import { PremiumCard, KpiCard, PremiumTable, AlertBox } from "@/components/premium";
+import { PageHeader } from "@/components/layout/PageHeader";
 
 
 type OrdemServico = Tables<"ordens_servico"> & { clientes: { nome: string; telefone?: string } | null };
@@ -1209,19 +1210,11 @@ export default function OrdensServico() {
     <MainLayout>
       <div className="space-y-4" data-tour="os-page">
         {/* Header */}
-        <PremiumCard className="p-4" delay={0} rotulo="Ordens de Serviço">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              {empresa.logo_url && (
-                <img src={empresa.logo_url} alt={empresa.nome_empresa} className="h-8 w-auto rounded" />
-              )}
-              <div>
-                <h1 className="text-lg font-bold font-display flex items-center gap-2"><FileText className="h-5 w-5 text-primary" />Ordens de Serviço</h1>
-                <p className="text-xs text-muted-foreground">Gestão completa de reparos e manutenção</p>
-              </div>
-            </div>
-            <div className="flex flex-col items-end gap-1">
-              <div className="flex gap-2">
+        <PageHeader
+          title="Ordens de Serviço"
+          subtitle="Gestão completa de reparos e manutenção"
+          actions={
+            <>
               <Button data-tour="os-agrupar" size="sm" variant="outline" onClick={() => setAgruparOpen(true)}>
                 <FileText className="mr-1.5 h-3.5 w-3.5" />Orçamento de OS
               </Button>
@@ -1237,7 +1230,6 @@ export default function OrdensServico() {
               }}>
                 <Plus className="mr-1.5 h-3.5 w-3.5" />Nova OS
               </Button>
-              </div>
               <AgruparOSDialog open={agruparOpen} onOpenChange={setAgruparOpen} />
               <ReceberOSDialog
                 open={receberOpen}
@@ -1253,9 +1245,9 @@ export default function OrdensServico() {
                   {osUsed}/{osLimit} OS este mês
                 </span>
               )}
-            </div>
-          </div>
-        </PremiumCard>
+            </>
+          }
+        />
         <UpgradePlanModal open={showUpgrade} onOpenChange={setShowUpgrade} reason="os" currentPlan={plan} />
 
         <PainelOrdenavel tela="ordens-servico">

@@ -4,6 +4,7 @@ import { validarProdutoFiscal } from "@/lib/fiscal-validation";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { PainelOrdenavel } from "@/components/layout/PainelOrdenavel";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -389,25 +390,23 @@ export default function Estoque() {
     <MainLayout>
       <div className="space-y-6 py-8" data-tour="estoque-page">
         {/* Page Header */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-3xl font-bold text-gray-900 font-display leading-tight flex items-center gap-2">
-              <Package className="h-7 w-7 text-primary-600" />Estoque
-            </h1>
-            <p className="text-gray-600 mt-1">Produtos e peças para venda — itens de uso interno e ferramentas ficam no Inventário</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button data-tour="estoque-fotos" variant="outline" onClick={buscarFotosLote} disabled={loteLoading}>
-              {loteLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ImageIcon className="mr-2 h-4 w-4" />}Buscar fotos
-            </Button>
-            <Button data-tour="estoque-xml" variant="outline" onClick={() => { window.location.href = "/estoque/importar-xml"; }}>
-              Importar XML (NF-e)
-            </Button>
-            <Button data-tour="estoque-novo" className="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white font-semibold" onClick={handleOpenNewDialog}>
-              <Plus className="mr-2 h-4 w-4" />Novo Item
-            </Button>
-          </div>
-        </div>
+        <PageHeader
+          title="Estoque"
+          subtitle="Produtos e peças para venda — itens de uso interno e ferramentas ficam no Inventário"
+          actions={
+            <>
+              <Button data-tour="estoque-fotos" variant="outline" onClick={buscarFotosLote} disabled={loteLoading}>
+                {loteLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ImageIcon className="mr-2 h-4 w-4" />}Buscar fotos
+              </Button>
+              <Button data-tour="estoque-xml" variant="outline" onClick={() => { window.location.href = "/estoque/importar-xml"; }}>
+                Importar XML (NF-e)
+              </Button>
+              <Button data-tour="estoque-novo" className="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white font-semibold" onClick={handleOpenNewDialog}>
+                <Plus className="mr-2 h-4 w-4" />Novo Item
+              </Button>
+            </>
+          }
+        />
 
         {/* CSV Import/Export */}
         <div data-tour="estoque-csv" className="flex items-center gap-2">

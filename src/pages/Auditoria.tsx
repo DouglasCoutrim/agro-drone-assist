@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import Papa from "papaparse";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { PainelOrdenavel } from "@/components/layout/PainelOrdenavel";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,7 +17,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { formatDate, getErrorMessage } from "@/lib/formatters";
 import { gerarDocumentoPadrao, loadImageAsDataUrl, type ColunaPDF } from "@/lib/pdf-padrao";
 import { toast } from "sonner";
-import { Download, FileText, History, Loader2, RotateCcw, Search } from "lucide-react";
+import { Download, FileText, Loader2, RotateCcw, Search } from "lucide-react";
 
 interface Trilha {
   id: string;
@@ -386,15 +387,11 @@ export default function Auditoria() {
     <MainLayout>
       <div className="space-y-6">
         <div className="flex items-center justify-between flex-wrap gap-4">
-          <div>
-            <h1 data-tour="auditoria-page" className="text-2xl font-bold flex items-center gap-2">
-              <History className="h-6 w-6 text-primary" />
-              Auditoria
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              Quem criou, alterou ou excluiu cada registro, com o que mudou antes e depois
-            </p>
-          </div>
+          <PageHeader
+            dataTour="auditoria-page"
+            title="Auditoria"
+            subtitle="Quem criou, alterou ou excluiu cada registro, com o que mudou antes e depois"
+          />
           <div className="flex items-center gap-2 flex-wrap">
             <Button variant="outline" onClick={exportar} disabled={gerandoPdf}>
               <Download className="mr-2 h-4 w-4" />

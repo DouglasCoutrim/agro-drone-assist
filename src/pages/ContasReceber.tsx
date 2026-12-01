@@ -22,6 +22,7 @@ import { calcularKpisContasReceber, estaAtrasada, estaQuitada, saldoEmAberto } f
 import { PremiumCard } from "@/components/premium/PremiumCard";
 import { KpiCard } from "@/components/premium/KpiCard";
 import { PremiumTable } from "@/components/premium/PremiumTable";
+import { PageHeader } from "@/components/layout/PageHeader";
 
 type ContaReceber = {
   id: string;
@@ -357,12 +358,11 @@ export default function ContasReceber() {
   return (
     <MainLayout>
       <div className="space-y-4">
-        <PremiumCard delay={0} rotulo="Contas a Receber">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 w-full">
-            <div>
-              <h1 data-tour="contas-receber-page" className="text-lg font-bold flex items-center gap-2"><TrendingUp className="h-5 w-5 text-primary" />Contas a Receber</h1>
-              <p className="text-xs text-muted-foreground">Valores a receber de clientes, por vencimento</p>
-            </div>
+        <PageHeader
+          dataTour="contas-receber-page"
+          title="Contas a Receber"
+          subtitle="Valores a receber de clientes, por vencimento"
+          actions={
             <Dialog open={dialogOpen} onOpenChange={(open) => { setDialogOpen(open); if (!open) resetForm(); }}>
               <DialogTrigger asChild>
                 <Button data-tour="contas-receber-nova" size="sm" className="gradient-primary shadow-soft w-full sm:w-auto"><Plus className="mr-1.5 h-3.5 w-3.5" />Nova Conta</Button>
@@ -433,8 +433,8 @@ export default function ContasReceber() {
                 </DialogFooter>
               </DialogContent>
             </Dialog>
-          </div>
-        </PremiumCard>
+          }
+        />
 
         <PainelOrdenavel tela="contas-receber">
 

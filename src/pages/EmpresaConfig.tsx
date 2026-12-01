@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { MainLayout } from "@/components/layout/MainLayout";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -182,15 +183,11 @@ export default function EmpresaConfig() {
   return (
     <MainLayout>
       <div className="space-y-6">
-        <div>
-          <h1 data-tour="empresa-page" className="text-3xl font-bold flex items-center gap-2">
-            <Building2 className="h-8 w-8 text-primary" />
-            Configurações da Empresa
-          </h1>
-          <p className="text-muted-foreground">
-            Dados exibidos no cabeçalho das Ordens de Serviço e relatórios
-          </p>
-        </div>
+        <PageHeader
+          dataTour="empresa-page"
+          title="Configurações da Empresa"
+          subtitle="Dados exibidos no cabeçalho das Ordens de Serviço e relatórios"
+        />
 
         <Card className="shadow-soft max-w-2xl">
           <CardHeader>

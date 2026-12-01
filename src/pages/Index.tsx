@@ -15,6 +15,7 @@ import { MainLayout } from "@/components/layout/MainLayout";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PremiumCard, KpiCard } from "@/components/premium";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { OSSummaryDialog } from "@/components/os/OSSummaryDialog";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -302,10 +303,10 @@ const Index = () => {
         </div>
 
         <div className="hidden flex-col gap-4 lg:flex xl:flex-row xl:items-end xl:justify-between">
-          <div className="min-w-0">
-            <h1 className="text-4xl font-bold leading-tight tracking-tight text-foreground">Visão geral</h1>
-            <p className="mt-1 text-muted-foreground">{saudacao}{nome ? `, ${nome}` : ""}! Acompanhe o desempenho e a operação da sua empresa.</p>
-          </div>
+          <PageHeader
+            title="Visão geral"
+            subtitle={`${saudacao}${nome ? `, ${nome}` : ""}! Acompanhe o desempenho e a operação da sua empresa.`}
+          />
           <div data-tour="dashboard-acoes" className="flex shrink-0 flex-nowrap items-center gap-2">
             <Select value={periodo} onValueChange={(v) => setPeriodo(v as Periodo)}>
               <SelectTrigger className="h-11 w-[170px] rounded-xl bg-card shadow-sm" aria-label="Período"><CalendarDays className="mr-2 h-4 w-4" /><SelectValue /></SelectTrigger>

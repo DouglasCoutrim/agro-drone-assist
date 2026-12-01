@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { MainLayout } from "@/components/layout/MainLayout";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -11,7 +12,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/hooks/useOrganization";
 import { Switch } from "@/components/ui/switch";
-import { Users, Shield, CheckCircle, X, Loader2, Save } from "lucide-react";
+import { Users, CheckCircle, X, Loader2, Save } from "lucide-react";
 
 type AppRole = "admin" | "tecnico" | "consulta";
 
@@ -130,14 +131,11 @@ export default function Permissoes() {
     <MainLayout>
       <div className="space-y-6">
         <div className="flex items-center justify-between">
-          <div>
-            <h1 data-tour="permissoes-page" className="text-3xl font-bold flex items-center gap-2">
-              <Shield className="h-8 w-8 text-primary" />Permissões de OS
-            </h1>
-            <p className="text-muted-foreground">
-              Configure quem pode finalizar ordens de serviço
-            </p>
-          </div>
+          <PageHeader
+            dataTour="permissoes-page"
+            title="Permissões de OS"
+            subtitle="Configure quem pode finalizar ordens de serviço"
+          />
           {isAdmin && (
             <Button
               variant="outline"

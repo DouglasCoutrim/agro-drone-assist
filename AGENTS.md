@@ -218,3 +218,23 @@ Consequências práticas:
 ## Padrão sistêmico de listagens e tabelas
 
 A partir de 2026-12-01, novas listagens devem reutilizar `src/components/data-table/` e, quando aplicável, `PremiumTable`. O cabeçalho deve diferenciar-se dos registros por meio de `bg-muted`, borda inferior reforçada e texto de maior contraste; status de negócio continuam representados por `Badge`, não pela cor integral da linha. Tabelas semânticas legadas recebem os tokens globais de listagem em `src/index.css`, enquanto grids manuais devem usar `data-table-grid-header` e `data-table-grid-row`. O padrão mobile oficial para listagens principais é resumo da linha com detalhes expansíveis. Exceções precisam ser documentadas no componente.
+
+### Padrão visual das telas (referência aprovada)
+
+As telas seguem este desenho, de cima para baixo: **cabeçalho**, **indicadores** e **cartão da lista**.
+
+- **Cabeçalho**: usar `PageHeader` (`src/components/layout/PageHeader.tsx`) — título em
+  `font-display text-2xl font-bold` + subtítulo cinza + ações à direita. Fica **direto sobre o
+  fundo** (sem cartão em volta). Passe `dataTour` para manter a âncora dos tours de ajuda.
+- **Indicadores**: `KpiCard` (premium) no formato rótulo cinza / valor grande em negrito /
+  rodapé curto colorido. **Sem ícone** e sem fundo tonal; o `color` pinta apenas o rodapé.
+  Os props `icon`/`delay` seguem aceitos por compatibilidade, mas não são renderizados.
+- **Cartão da lista**: `DataTableShell` + `DataTableToolbar` (título + `N registros` + ação
+  primária verde) e `PremiumTable`. Cabeçalho da tabela em `bg-secondary` (verde claro),
+  rótulos maiúsculos em negrito, linhas separadas por borda fina.
+- **Paginação**: `RecordPagination` com "Exibindo X–Y de Z registros", seletor de itens por
+  página e **páginas numeradas** (a atual em verde).
+- Botões primários usam `gradient-primary`; ícones são sempre `lucide-react`.
+
+Páginas com identidade própria (login, landing, PDV, Oficina ao Vivo, Central de Ajuda,
+painel do Admin Master) ficam fora deste padrão.

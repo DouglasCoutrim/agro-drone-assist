@@ -20,6 +20,7 @@ import { useOrganization } from "@/hooks/useOrganization";
 import { useConfirm } from "@/hooks/useConfirm";
 import { CsvImportExport, emptyToNull } from "@/components/CsvImportExport";
 import { PremiumCard, KpiCard, PremiumTable, AlertBox } from "@/components/premium";
+import { PageHeader } from "@/components/layout/PageHeader";
 
 const CLIENTES_CSV_COLUMNS = [
   "nome", "telefone", "email", "cpf_cnpj",
@@ -200,17 +201,10 @@ export default function Clientes() {
     <MainLayout>
       <div className="space-y-4" data-tour="clientes-page">
         {/* Header */}
-        <PremiumCard className="p-4" delay={0} rotulo="Clientes">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-xl bg-primary/10">
-                <Users className="h-5 w-5 text-primary" />
-              </div>
-              <div>
-                <h1 className="text-lg font-bold font-display flex items-center gap-2">Clientes</h1>
-                <p className="text-xs text-muted-foreground">Cadastro e gestão de clientes</p>
-              </div>
-            </div>
+        <PageHeader
+          title="Clientes"
+          subtitle="Cadastro e gestão de clientes"
+          actions={
             <div data-tour="clientes-csv" className="flex items-center gap-2">
               <CsvImportExport
                 tableName="clientes"
@@ -333,8 +327,8 @@ export default function Clientes() {
                 </DialogContent>
               </Dialog>
             </div>
-          </div>
-        </PremiumCard>
+          }
+        />
 
         <PainelOrdenavel tela="clientes">
 

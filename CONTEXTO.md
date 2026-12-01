@@ -481,3 +481,40 @@ informado.
 - `src/pages/OrdensServico.tsx`: ação lateral da OS passou de `Settings2` para `MoreHorizontal`, mantendo o dropdown e todos os comportamentos existentes.
 
 **Verificado.** `npx tsc --noEmit` aprovado. `npm run build` aprovado; permaneceu apenas o aviso já existente de chunks maiores que 500 kB. Nenhum arquivo do patch preexistente `0001-cortesia-piloto.patch` foi incluído.
+
+## 17. Sessão 2026-12-01 (2) — Padrão visual das telas aplicado ao sistema
+
+**Pedido.** "Gostei muito mais desse modelo do que o que está atualmente no sistema; consegue
+editar todo o sistema para ficar com esse padrão?" (com a referência da tela de Ordens de
+Serviço: cabeçalho título + subtítulo, indicadores sem ícone, cartão da lista com contador e
+botão verde, tabela com cabeçalho verde-claro e paginação com páginas numeradas).
+
+**Componentes compartilhados (maior alcance, uma vez só).**
+
+- Novo `src/components/layout/PageHeader.tsx`: título + subtítulo + ações, direto sobre o fundo
+  (sem cartão), com `dataTour` para preservar as âncoras dos tours de ajuda.
+- `src/components/premium/KpiCard.tsx`: passou ao formato rótulo cinza / valor grande / rodapé
+  colorido, **sem ícone**. `icon` e `delay` continuam aceitos (compatibilidade) e não são
+  renderizados; `color` agora pinta o rodapé.
+- `src/components/RecordPagination.tsx`: "Exibindo X–Y de Z registros" + seletor "N por página"
+  + **páginas numeradas** (com reticências) e a atual em verde.
+- `src/components/data-table/DataTableShell.tsx`: título do `DataTableToolbar` um pouco maior e
+  contador de registros mais visível.
+- `src/index.css`: borda inferior do cabeçalho das tabelas passou de `border-b-2
+  border-primary/20` para `border-b border-border`; `PremiumTable` com rótulos em negrito.
+
+**Páginas ajustadas para `PageHeader`** (título/subtítulo padronizados, ícones do título
+removidos): Ordens de Serviço, Clientes, Vendas, Estoque, Financeiro, Orçamentos, Contas a
+Pagar, Contas a Receber, Serviços, Cobranças, Comissões, Relatórios, Notificações, Equipe,
+Configurações, Auditoria, Nova NFS-e, Importar XML, Suporte, Permissões, Configuração de OS,
+Assinatura, Meu Painel (técnico), Painel Financeiro (técnico), Ferramentas/Meu Estoque,
+Itens para Demonstração, Pedidos de Compra, Configurações da Empresa, Fornecedores e
+Transportadoras (`ParceirosPage`) e a Visão geral do início. Ícones que ficaram sem uso foram
+removidos dos imports.
+
+**Fora do padrão (identidade própria, mantidos).** Login, landing, cadastro público, PDV,
+Oficina ao Vivo, Central de Ajuda, painel do Admin Master e a capa do início no celular.
+
+**Observação.** Nada mudou em regras de negócio, cálculo de valor de OS, RLS, permissões ou
+SQL; foi só apresentação. A lista de indicadores do início mantém os gráficos de faísca
+(sparkline) do painel.

@@ -29,6 +29,7 @@ import { formatCurrency, formatDate, todayDateInput } from "@/lib/formatters";
 import { PayButton } from "@/components/PayButton";
 import { useConfirm } from "@/hooks/useConfirm";
 import { PremiumCard, PremiumCardHeader, PremiumCardContent } from "@/components/premium/PremiumCard";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { KpiCard } from "@/components/premium/KpiCard";
 import { PremiumTable } from "@/components/premium/PremiumTable";
 import { canConvertOrcamento } from "@/lib/orcamento-conversion";
@@ -283,11 +284,10 @@ export default function Orcamentos() {
   return (
     <MainLayout>
       <div className="space-y-6">
-        <PremiumCard bordered={true} padding="lg" delay={0} rotulo="Orçamentos">
-          <PremiumCardHeader
-            title="Orçamentos"
-            subtitle="Orçamentos rápidos com peças, serviços e desconto"
-            action={
+        <PageHeader
+          title="Orçamentos"
+          subtitle="Orçamentos rápidos com peças, serviços e desconto"
+          actions={
               <Dialog open={dialogOpen} onOpenChange={(open) => { setDialogOpen(open); if (!open) resetForm(); }}>
                 <DialogTrigger asChild>
                   <Button data-tour="orcamentos-novo" className="gradient-primary shadow-medium">
@@ -381,9 +381,8 @@ export default function Orcamentos() {
                   </DialogFooter>
                 </DialogContent>
               </Dialog>
-            }
-          />
-        </PremiumCard>
+          }
+        />
 
         <PainelOrdenavel tela="orcamentos">
 

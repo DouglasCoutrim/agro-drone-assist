@@ -3,6 +3,7 @@ import { usePagination } from "@/hooks/usePagination";
 import { RecordPagination } from "@/components/RecordPagination";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { PainelOrdenavel } from "@/components/layout/PainelOrdenavel";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -167,15 +168,11 @@ export default function Servicos() {
     <MainLayout>
       <div className="space-y-4">
         <div className="flex items-center justify-between flex-wrap gap-3">
-          <div>
-            <h1 data-tour="servicos-page" className="text-lg font-bold font-display flex items-center gap-2">
-              <Wrench className="h-5 w-5 text-primary" />
-              Serviços
-            </h1>
-            <p className="text-xs text-muted-foreground">
-              Catálogo de serviços oferecidos
-            </p>
-          </div>
+          <PageHeader
+            dataTour="servicos-page"
+            title="Serviços"
+            subtitle="Catálogo de serviços oferecidos"
+          />
           <div className="flex items-center gap-2">
             <CsvImportExport
               tableName="servicos"
