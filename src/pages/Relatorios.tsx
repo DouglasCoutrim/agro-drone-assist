@@ -273,7 +273,7 @@ export default function Relatorios() {
                   ) : (
                     <>
                       <Table>
-                        <TableHeader><TableRow><TableHead className="h-8 px-3 text-xs">Item</TableHead><TableHead className="h-8 px-3 text-xs text-center">Atual</TableHead><TableHead className="h-8 px-3 text-xs text-center">Mínimo</TableHead></TableRow></TableHeader>
+                        <TableHeader className="data-table-header-row"><TableRow><TableHead className="h-8 px-3 text-xs">Item</TableHead><TableHead className="h-8 px-3 text-xs text-center">Atual</TableHead><TableHead className="h-8 px-3 text-xs text-center">Mínimo</TableHead></TableRow></TableHeader>
                         <TableBody>
                           {lowStockPagination.items.map((i, idx) => (
                             <TableRow key={idx}>
@@ -298,7 +298,7 @@ export default function Relatorios() {
                     <p className="text-center text-sm text-muted-foreground py-4">Nenhuma OS no período</p>
                   ) : (
                     <Table>
-                      <TableHeader><TableRow><TableHead className="h-8 px-3 text-xs">Cliente</TableHead><TableHead className="h-8 px-3 text-xs text-center">Total OS</TableHead></TableRow></TableHeader>
+                      <TableHeader className="data-table-header-row"><TableRow><TableHead className="h-8 px-3 text-xs">Cliente</TableHead><TableHead className="h-8 px-3 text-xs text-center">Total OS</TableHead></TableRow></TableHeader>
                       <TableBody>
                         {topClientes.map((c, idx) => (
                           <TableRow key={idx}>

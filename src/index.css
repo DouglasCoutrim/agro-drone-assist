@@ -981,3 +981,33 @@ select:focus-visible,
     display: none;
   }
 }
+/* Padrão global de listagens: aplicado pelos componentes compartilhados e pelas tabelas legadas. */
+@layer components {
+  table:not(.unstyled-table) thead {
+    @apply bg-muted;
+  }
+
+  table:not(.unstyled-table) thead tr {
+    @apply border-b-2 border-border;
+  }
+
+  table:not(.unstyled-table) thead th {
+    @apply text-foreground;
+  }
+
+  table:not(.unstyled-table) tbody tr {
+    @apply border-border/70 transition-colors;
+  }
+
+  .data-table-header-row {
+    @apply bg-muted;
+  }
+
+  .data-table-grid-header {
+    @apply rounded-t-lg border-b-2 border-border bg-muted px-4 py-3 text-[11px] font-semibold uppercase tracking-wide text-foreground;
+  }
+
+  .data-table-grid-row {
+    @apply border-b border-border/70 transition-colors hover:bg-primary/[0.035];
+  }
+}

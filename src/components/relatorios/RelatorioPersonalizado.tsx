@@ -587,7 +587,7 @@ export function RelatorioPersonalizado() {
                 ) : (
                   <div className="overflow-x-auto border rounded-lg">
                     <Table>
-                      <TableHeader>
+                      <TableHeader className="data-table-header-row">
                         <TableRow>
                           {resultado.colunas.map((col) => (
                             <TableHead key={col.nome} className="whitespace-nowrap px-3 py-2 text-xs">

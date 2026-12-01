@@ -509,7 +509,7 @@ export default function Auditoria() {
             ) : (
               <div className="overflow-x-auto">
                 <Table>
-                  <TableHeader>
+                  <TableHeader className="data-table-header-row">
                     <TableRow>
                       <TableHead className="w-40">Quando</TableHead>
                                             <TableHead className="w-48">Quem</TableHead>
@@ -630,7 +630,7 @@ export default function Auditoria() {
           ) : (
             <div className="overflow-x-auto border rounded-lg">
               <Table>
-                <TableHeader>
+                <TableHeader className="data-table-header-row">
                   <TableRow>
                     <TableHead className="w-48">Campo</TableHead>
                     <TableHead>Antes</TableHead>

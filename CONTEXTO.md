@@ -389,3 +389,8 @@ Pedido: criar a função `public-checkout` aproveitando a tabela `checkout_sessi
 **Pendência de configuração.** A função usa `PLATFORM_ASAAS_API_KEY` (ou `ASAAS_API_KEY`), que **não está configurada** no projeto conectado — sem ela o link responde 503 "Pagamento indisponível no momento. Fale com o suporte.". O ambiente é deduzido pela chave (`$aact_hmlg...` = sandbox, restante = produção).
 
 **Detalhes em** `docs/commits/checkout-publico-assinatura.md`.
+
+
+## Atualização — padronização sistêmica de listagens (2026-12-01)
+
+Foi implementada a fundação visual do padrão de listagens descrito em `PROJETO_PADRAO_LISTAGENS_TABELAS.md`. A nova camada `src/components/data-table/` centraliza shell, toolbar e estados; `PremiumTable` passou a usar cabeçalho contrastante, skeleton, vazio e experiência mobile expansível; tabelas semânticas recebem tokens globais em `src/index.css`; e os grids principais de Equipe e PDV foram alinhados ao mesmo contrato visual. A alteração é de apresentação e não muda consultas, regras de negócio, permissões ou modelo de dados. O build de produção foi validado; o lint global ainda possui falhas preexistentes espalhadas pelo repositório. O Vitest executou 76 testes compatíveis com sucesso, mas encontrou 14 arquivos preexistentes incompatíveis com a configuração atual (suites Playwright/Bun ou arquivos sem suite Vitest).

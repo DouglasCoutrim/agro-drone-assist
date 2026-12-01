@@ -178,3 +178,8 @@ Consequências práticas:
 - A migration `supabase/migrations/20260618123536_...sql` tem `TRUNCATE` de 23 tabelas e
   `DELETE FROM auth.users`, mas é **opt-in**: só executa com `platform_config.allow_full_reset`
   ligado, e essa tabela não existe no banco. Rodá-la hoje não apaga nada.
+
+
+## Padrão sistêmico de listagens e tabelas
+
+A partir de 2026-12-01, novas listagens devem reutilizar `src/components/data-table/` e, quando aplicável, `PremiumTable`. O cabeçalho deve diferenciar-se dos registros por meio de `bg-muted`, borda inferior reforçada e texto de maior contraste; status de negócio continuam representados por `Badge`, não pela cor integral da linha. Tabelas semânticas legadas recebem os tokens globais de listagem em `src/index.css`, enquanto grids manuais devem usar `data-table-grid-header` e `data-table-grid-row`. O padrão mobile oficial para listagens principais é resumo da linha com detalhes expansíveis. Exceções precisam ser documentadas no componente.
