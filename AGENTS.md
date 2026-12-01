@@ -197,10 +197,12 @@ automaticamente ao salvar.
   `public.os_commission_core(_os_id, _force)` (grava). Nenhuma tela calcula o valor por conta
   própria: `src/lib/commission.ts` é só o espelho da tela, travado nos mesmos exemplos por
   `src/lib/commission.test.ts`. Mudou a regra? Mude os dois lados e os testes.
-- **Fórmula:** base = parcela de serviço do valor cobrado (desconto do cabeçalho rateado por
-  proporção); imposto = `nfe_config.nfse_aliquota` sobre a base, **só quando a OS tem nota
-  emitida**; saldo = base − imposto − `itens_os.custo_servico` (nunca negativo); loja = metade
-  do saldo; comissão = o resto.
+- **Fórmula:** base = **soma dos serviços** — as peças não entram e o desconto do cabeçalho
+  **não** reduz a base (é concessão da loja, não do técnico); imposto =
+  `nfe_config.nfse_aliquota` sobre a base, **só quando a OS tem nota emitida** e descontado
+  antes da divisão, então cada lado absorve metade do ISS; saldo = base − imposto −
+  `itens_os.custo_servico` (nunca negativo); loja = metade do saldo; comissão = o resto.
+  `valor_os` continua no retorno só para a tela mostrar quanto o cliente pagou.
 - **Não existe taxa sobre OS sem nota** (retirada em 2026-12, `drizzle/migrations/0034`): sem
   nota, o técnico fica com a metade exata do saldo. `empresa_config.commission_no_note_fee` e
   `ordens_servico.commission_no_note_fee` continuam no banco só como histórico das OS

@@ -175,7 +175,12 @@ export function CommissionBreakdown({ data, className }: { data: CommissionBreak
         </div>
       </div>
 
-      {d.valorOs != null && <Linha rotulo="Valor cobrado da OS" valor={d.valorOs} />}
+      {/* Valor cobrado só aparece quando difere da base: com desconto no cabeçalho ou
+          peça na OS, o cliente paga um valor e a comissão sai dos serviços. */}
+      {d.valorOs != null && Math.abs(Number(d.valorOs) - d.base) >= 0.005 && (
+        <Linha rotulo="Valor cobrado da OS" valor={d.valorOs} />
+      )}
+      <Linha rotulo="Valor dos serviços" valor={d.base} />
       {/* Sem nota emitida não há imposto a descontar: a linha só aparece quando
           existe de fato um valor saindo da base. */}
       {d.imposto > 0 && (
@@ -188,6 +193,11 @@ export function CommissionBreakdown({ data, className }: { data: CommissionBreak
       )}
       <Linha rotulo="Custo do serviço" valor={d.custo} sinal="−" />
       <Linha rotulo="Saldo a dividir" valor={d.saldo} sinal="=" destaque />
+      {d.imposto > 0 && (
+        <p className="text-[11px] text-muted-foreground">
+          Metade do imposto sai da loja e metade da sua comissão.
+        </p>
+      )}
       <div className="pl-4 space-y-1 text-xs text-muted-foreground">
         <div className="flex items-center justify-between gap-2">
           <span>{ajustado ? "Loja (absorve o ajuste)" : "Loja (50%)"}</span>

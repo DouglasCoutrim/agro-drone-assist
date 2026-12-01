@@ -5,15 +5,16 @@
  * os dois lados nos mesmos exemplos: se um divergir, o teste quebra.
  *
  * Regra (por OS):
+ *   base           = soma dos serviços — as peças não entram na comissão
  *   valor_cobrado  = valor_final, ou (total dos itens - desconto) quando valor_final é 0
- *   base           = valor_cobrado (valor final da OS, após desconto)
+ *                    É informativo: o desconto do cabeçalho não reduz a base.
  *   imposto        = com nota ? base x aliquota/100 : 0
+ *                    O ISS é dividido: metade sai da parte do técnico, metade da loja.
  *   saldo          = max(base - imposto - custo do serviço, 0)
  *   loja           = saldo / 2            (a parte do técnico é o resto, para somar exato)
  *   comissão       = parte do técnico
  *
- * Não existe taxa sobre OS sem nota: o ISS só é descontado quando a OS tem nota emitida
- * e, sem nota, a parte do técnico é a metade exata do saldo.
+ * Não existe taxa sobre OS sem nota: sem nota, o técnico fica com a metade exata do saldo.
  *
  * A aritmética roda em centavos inteiros com arredondamento "meio para cima", igual ao
  * ROUND(numeric, 2) do Postgres.
@@ -26,7 +27,7 @@ export interface RateioItemInput {
 }
 
 export interface RateioInput {
-  /** `ordens_servico.valor_final` (0 ou nulo usa itens - desconto). */
+  /** `ordens_servico.valor_final` (0 ou nulo usa itens - desconto). Informativo. */
   valorOs?: number | null;
   desconto?: number | null;
   itens: RateioItemInput[];
@@ -95,15 +96,18 @@ export function calcularRateio(input: RateioInput): Rateio {
   const valorFinalC = centavos(input.valorOs);
   const descontoC = centavos(input.desconto);
 
-  // Base = valor final da OS (após desconto). Se valor_final for nulo/zero, usar itens - desconto.
+  // Valor cobrado da OS: valor_final; se ele for nulo/zero, itens - desconto. Serve para a
+  // tela mostrar quanto o cliente pagou — não entra mais no cálculo da base.
   let cobradoC = valorFinalC !== 0 ? valorFinalC : totalItensC - descontoC;
   if (cobradoC < 0) cobradoC = 0;
 
-  // Base da comissão = valor cobrado (valor final da OS)
-  let baseC = cobradoC;
+  // Base da comissão = soma dos serviços. Peças não entram, e o desconto do cabeçalho é uma
+  // concessão da loja: ele não reduz a comissão do técnico.
+  let baseC = totalServicosC;
   if (baseC < 0) baseC = 0;
 
-  // Imposto só entra com nota emitida.
+  // Imposto só entra com nota emitida. Como ele é descontado antes da divisão, cada lado
+  // absorve metade do ISS.
   const nfeEmitida = !!input.nfeEmitida;
   const aliquota = nfeEmitida ? Math.max(0, Number(input.aliquota) || 0) : 0;
   const impostoC = aliquota > 0 ? arredonda((baseC * aliquota) / 100) : 0;

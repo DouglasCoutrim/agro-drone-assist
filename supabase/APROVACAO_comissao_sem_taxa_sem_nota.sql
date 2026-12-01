@@ -1,10 +1,15 @@
 -- ===========================================================================
--- APROVACAO — comissao SEM taxa sobre OS sem nota fiscal
+-- APROVACAO — comissao da OS: base so de servicos, sem taxa sobre OS sem nota
 --
--- Pedido: "quando houver nota o ISS deve continuar; quando nao houver, nao tem
---          nenhuma taxa."
+-- Pedido (duas partes):
+--   1) "quando houver nota o ISS deve continuar; quando nao houver, nao tem
+--       nenhuma taxa";
+--   2) "so pega o valor dos servicos e divide ao meio, se houver nota abate
+--       metade do ISS da comissao do tecnico e metade da loja".
 --
 -- Regra HOJE (public.os_commission_calc):
+--   base     = servicos x (valor cobrado / total dos itens)
+--              (o desconto do cabecalho reduzia a base na mesma proporcao)
 --   com nota : imposto  = base x nfe_config.nfse_aliquota / 100
 --              comissao = parte do tecnico
 --   sem nota : imposto  = 0
@@ -12,8 +17,20 @@
 --              a diferenca ia para ordens_servico.commission_no_note_fee (padrao 3,5%)
 --
 -- Regra NOVA:
---   com nota : imposto  = base x nfe_config.nfse_aliquota / 100   (inalterado)
---   sem nota : imposto  = 0 e comissao = parte do tecnico          (nenhuma taxa)
+--   base     = soma dos servicos, sem rateio (pecas nao entram e o desconto do
+--              cabecalho NAO reduz a base — ele e uma concessao da loja)
+--   com nota : imposto  = base x nfe_config.nfse_aliquota / 100, descontado antes da
+--              divisao, entao metade do ISS sai do tecnico e metade da loja
+--   sem nota : imposto  = 0 e comissao = metade exata da base
+--   loja = saldo / 2 · comissao = o resto (garante saldo = loja + comissao)
+--
+-- Impacto medido no banco antes de escrever (49 OS):
+--   0 OS com custo de servico lancado  -> o abatimento do custo segue na regra sem
+--                                          alterar nenhum valor hoje;
+--   10 OS com desconto no cabecalho     -> a base deixa de encolher com o desconto;
+--   16 OS com peca e servico na mesma OS -> a base deixa de incluir a peca;
+--   42 OS com taxa sem nota gravada (R$ 793,25 no total) -> ficam como estao ate o
+--                                          recalculo em lote (bloco 4).
 --
 -- Escopo: vale para todas as organizacoes. So `os_commission_calc` muda:
 --   - `os_commission_core` apenas grava o que ela devolve
@@ -25,7 +42,8 @@
 -- OS JA CONCLUIDAS: nada muda sozinho. O rateio continua congelado em
 --   ordens_servico.commission_* ate alguem rodar o recalculo em lote
 --   (Comissoes -> Conferencia da comissao). O comando esta no bloco 4, comentado,
---   porque reprocessar comissao ja paga e decisao de negocio.
+--   porque reprocessar comissao ja paga e decisao de negocio. A tela "Conferencia da
+--   comissao" (`relatorio_impacto_comissao`) ja mostra a diferenca exata por OS.
 --
 -- Nao apaga lancamento financeiro, nao altera valor recebido e nao mexe em RLS.
 -- ===========================================================================
@@ -45,7 +63,12 @@ select
   (select count(*) from public.ordens_servico
     where coalesce(commission_no_note_fee, 0) > 0) as os_com_taxa_gravada,
   (select coalesce(sum(commission_no_note_fee), 0) from public.ordens_servico
-    where coalesce(commission_no_note_fee, 0) > 0) as total_taxa_gravada;
+    where coalesce(commission_no_note_fee, 0) > 0) as total_taxa_gravada,
+  -- OS em que a base muda com a regra nova (peca junto de servico, ou desconto)
+  (select count(*) from public.ordens_servico o
+    where coalesce(o.desconto, 0) > 0) as os_com_desconto,
+  (select count(distinct o.id) from public.ordens_servico o
+     join public.itens_os i on i.ordem_servico_id = o.id and i.tipo = 'produto') as os_com_peca;
 
 -- ACL atual da funcao (o CREATE OR REPLACE preserva os privilegios; confira que
 -- nao ha anon/public executando):
@@ -59,7 +82,7 @@ select
 
 
 -- ---------------------------------------------------------------------------
--- 2) ATUALIZACAO — os_commission_calc sem a taxa sem nota
+-- 2) ATUALIZACAO — os_commission_calc com base de servicos e sem taxa sem nota
 -- ---------------------------------------------------------------------------
 create or replace function public.os_commission_calc(_os_id uuid)
  returns jsonb
@@ -119,12 +142,14 @@ begin
     from public.itens_os i
    where i.ordem_servico_id = _os_id;
 
+  -- Valor cobrado da OS: sai no retorno como 'valor_os' e serve para a tela mostrar
+  -- quanto o cliente pagou. Nao entra mais no calculo da base.
   v_cobrado := coalesce(nullif(v_os.valor_final, 0), v_itens - v_os.desconto);
   if v_cobrado < 0 then v_cobrado := 0; end if;
 
-  if v_itens > 0 then
-    v_base := round(v_servicos * (v_cobrado / v_itens), 2);
-  end if;
+  -- Base da comissao = soma dos servicos. Pecas nao entram e o desconto do cabecalho
+  -- nao reduz a base: ele e uma concessao da loja, nao do tecnico.
+  v_base := coalesce(v_servicos, 0);
   if v_base < 0 then v_base := 0; end if;
 
   -- Imposto: ISS configurado, somente com nota emitida. Sem nota nao ha imposto.
@@ -136,6 +161,7 @@ begin
     v_aliquota := coalesce(v_aliquota, 0);
   end if;
 
+  -- O imposto sai antes da divisao, entao cada lado absorve metade do ISS.
   v_imposto := case when v_aliquota > 0 then round(v_base * v_aliquota / 100, 2) else 0 end;
   v_saldo := greatest(round(v_base - v_imposto - v_custo, 2), 0);
   v_loja := round(v_saldo / 2, 2);
@@ -193,6 +219,13 @@ end $function$;
 --   from public.ordens_servico
 --  where coalesce(nfe_emitida, false) = true
 --  order by created_at desc limit 1;
+--
+-- Numa OS com peca, base deve ser igual a total_servicos (e nao ao valor cobrado):
+-- select public.os_commission_calc(o.id)
+--   from public.ordens_servico o
+--  where exists (select 1 from public.itens_os i
+--                 where i.ordem_servico_id = o.id and i.tipo = 'produto')
+--  limit 3;
 
 
 -- ---------------------------------------------------------------------------
@@ -200,6 +233,9 @@ end $function$;
 -- ---------------------------------------------------------------------------
 -- Deixado comentado: refaz a comissao de OS ja congeladas e pode alterar valor
 -- ja pago ao tecnico. So rode depois de decidir, e confira o total antes/depois.
+-- Pela tela: Comissoes -> Conferencia da comissao -> "Recalcular em lote"
+-- (`relatorio_impacto_comissao` mostra a diferenca por OS e
+-- `recalcular_comissoes_em_lote` lanca ajuste nas ja pagas).
 --
 -- select count(*), coalesce(sum(commission_total), 0) as comissao_hoje
 --   from public.ordens_servico

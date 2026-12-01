@@ -5,10 +5,12 @@ import { AlertTriangle, BadgeDollarSign, Info } from "lucide-react";
 import { useNfseAliquota } from "@/hooks/useNfseAliquota";
 
 /**
- * Regra da comissão: o imposto vem de `nfe_config.nfse_aliquota` (aba fiscal) e só é
- * aplicado em OS com nota emitida. A antiga "taxa sem nota" (empresa_config.
- * commission_no_note_fee, padrão 3,5%) foi retirada da regra — não há mais campo para
- * configurar, porque não existe mais desconto em OS sem nota.
+ * Regra da comissão: a base é o valor dos serviços da OS (peças e desconto do cabeçalho não
+ * entram) e o imposto vem de `nfe_config.nfse_aliquota` (aba fiscal), aplicado só em OS com
+ * nota emitida — como ele sai antes da divisão, metade é absorvida pela loja e metade pelo
+ * técnico. A antiga "taxa sem nota" (empresa_config.commission_no_note_fee, padrão 3,5%) foi
+ * retirada da regra: não há mais campo para configurar, porque não existe mais desconto em OS
+ * sem nota.
  */
 export function CommissionConfigCard() {
   const aliquota = useNfseAliquota();
@@ -21,8 +23,8 @@ export function CommissionConfigCard() {
           Comissão dos técnicos
         </CardTitle>
         <p className="text-xs text-muted-foreground">
-          A comissão é: valor cobrado da OS − imposto da nota − custo do serviço repassado, dividido 50% entre
-          empresa e técnico.
+          A comissão é: valor dos serviços − imposto da nota − custo do serviço repassado, dividido 50% entre
+          empresa e técnico. As peças e o desconto dado no cabeçalho da OS não entram nessa conta.
         </p>
       </CardHeader>
       <CardContent className="space-y-4">
