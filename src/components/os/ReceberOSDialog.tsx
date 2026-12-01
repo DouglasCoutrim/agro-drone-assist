@@ -31,13 +31,30 @@ const round2 = (valor: number) => Math.round((Number(valor) || 0) * 100) / 100;
 type Modo = "total" | "parcial";
 
 /**
- * Recebimento de OS em lote.
+ * Distribui um valor recebido entre as OS selecionadas, em cascata (cada OS é quitada
+ * pelo próprio saldo, na ordem recebida — mais antigas primeiro). A sobra fica na última.
+ * O resultado sempre soma o valor informado (arredondado a 2 casas).
+ */
+function alocarValor(valor: number, contas: OsCobranca[]): Record<string, number> {
+  let restante = round2(valor);
+  const mapa: Record<string, number> = {};
+  for (const conta of contas) {
+    if (restante <= TOLERANCIA) { mapa[conta.id] = 0; continue; }
+    const aplicado = round2(Math.min(round2(conta.saldo), restante));
+    mapa[conta.id] = aplicado;
+    restante = round2(restante - aplicado);
+  }
+  return mapa;
+}
+
+/**
+ * Recebimento de OS, total ou parcial, em lote.
  *
  * Lista as OS com saldo em aberto (fonte: `fetchOsComValores`) e permite escolher uma ou
- * mais OS. No modo "total" cada OS selecionada é quitada pelo próprio saldo; no modo
- * "parcial" só cabe uma OS e o valor recebido é informado. Todo lançamento passa pelo RPC
- * `registrar_recebimento_os` (fonte única do valor da OS): cria a receita no Financeiro e
- * atualiza a conta a receber.
+ * mais OS. No modo "total" cada OS é quitada pelo próprio saldo; no modo "parcial" o valor
+ * informado é aplicado às OS selecionadas em cascata (mais antigas primeiro). Todo
+ * lançamento passa pelo RPC `registrar_recebimento_os`, sempre por OS — é ele que lança a
+ * receita no Financeiro e atualiza a conta a receber de cada uma.
  */
 export function ReceberOSDialog({
   open,
@@ -99,61 +116,67 @@ export function ReceberOSDialog({
   }, [osList, busca]);
 
   const selecionadas = useMemo(() => osList.filter((o) => selected.has(o.id)), [osList, selected]);
-  const primeira = selecionadas[0];
+  const totalSelecionado = round2(selecionadas.reduce((s, o) => s + o.saldo, 0));
 
-  // No modo parcial só cabe uma OS: mantém apenas a primeira selecionada.
-  useEffect(() => {
-    if (modo === "parcial" && selected.size > 1) {
-      setSelected(new Set([[...selected][0]]));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [modo, selected]);
+  /** Ordem da cascata: OS mais antigas primeiro (sem data de entrada vão para o fim). */
+  const ordenadas = useMemo(() => {
+    return [...selecionadas].sort((a, b) => {
+      if (!a.data_entrada) return 1;
+      if (!b.data_entrada) return -1;
+      return a.data_entrada.localeCompare(b.data_entrada);
+    });
+  }, [selecionadas]);
 
-  // Pré-preenche o valor parcial com o saldo da OS escolhida.
+  const chaveSelecao = useMemo(() => [...selected].sort().join("|"), [selected]);
+
+  // No modo parcial o valor começa cheio (soma dos saldos); o usuário diminui para deixar
+  // saldo em aberto. Recalcula sempre que muda a seleção.
   useEffect(() => {
-    if (modo === "parcial" && primeira) setParcialValor(round2(primeira.saldo));
+    if (modo === "parcial") setParcialValor(totalSelecionado);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [modo, primeira?.id]);
+  }, [modo, chaveSelecao]);
 
   const toggle = (os: OsCobranca) => {
     setSelected((prev) => {
       const proximo = new Set(prev);
-      if (proximo.has(os.id)) {
-        proximo.delete(os.id);
-        return proximo;
-      }
-      if (modo === "parcial") return new Set([os.id]);
-      proximo.add(os.id);
+      if (proximo.has(os.id)) proximo.delete(os.id);
+      else proximo.add(os.id);
       return proximo;
     });
   };
 
-  const totalSelecionado = round2(selecionadas.reduce((s, o) => s + o.saldo, 0));
   const valorParcial = round2(Number(parcialValor) || 0);
   const totalAReceber = modo === "total" ? totalSelecionado : valorParcial;
-  const saldoRestanteParcial = round2((primeira?.saldo || 0) - valorParcial);
-  const parcialExcede = modo === "parcial" && valorParcial > round2(primeira?.saldo || 0) + TOLERANCIA;
+  const restanteGrupo = round2(totalSelecionado - valorParcial);
+  const parcialExcede = modo === "parcial" && valorParcial > totalSelecionado + TOLERANCIA;
+
+  // Quanto cada OS vai receber (só usado no modo parcial).
+  const alocacao = useMemo(
+    () => (modo === "parcial" ? alocarValor(valorParcial, ordenadas) : {}),
+    [modo, valorParcial, ordenadas],
+  );
 
   const podeConfirmar =
     !busy &&
     selecionadas.length > 0 &&
     totalAReceber > 0 &&
-    (modo === "total" || (selecionadas.length === 1 && !parcialExcede));
+    (modo === "total" || !parcialExcede);
 
   const confirmar = async () => {
     if (selecionadas.length === 0) { toast.error("Selecione ao menos uma OS."); return; }
     if (modo === "parcial") {
-      if (selecionadas.length !== 1) { toast.error("O recebimento parcial aceita apenas uma OS."); return; }
       if (valorParcial <= 0) { toast.error("Informe um valor recebido maior que zero."); return; }
-      if (parcialExcede) { toast.error(`O valor informado é maior que o saldo em aberto (${formatCurrency(primeira.saldo)}).`); return; }
+      if (parcialExcede) { toast.error(`O valor informado é maior que o saldo somado (${formatCurrency(totalSelecionado)}).`); return; }
     }
 
     setBusy(true);
     let ok = 0;
+    let totalLancado = 0;
     const falhas: string[] = [];
     try {
       for (const os of selecionadas) {
-        const valor = modo === "total" ? round2(os.saldo) : valorParcial;
+        const valor = modo === "total" ? round2(os.saldo) : round2(alocacao[os.id] || 0);
+        if (valor <= 0) continue;
         try {
           await registrarRecebimentoOS({
             osId: os.id,
@@ -163,12 +186,13 @@ export function ReceberOSDialog({
             observacoes: obs.trim() || undefined,
           });
           ok++;
+          totalLancado = round2(totalLancado + valor);
         } catch (e) {
           falhas.push(`${os.numero}: ${getErrorMessage(e)}`);
         }
       }
 
-      if (ok > 0) toast.success(`${ok} recebimento(s) registrado(s) no Financeiro!`);
+      if (ok > 0) toast.success(`${ok} recebimento(s) registrado(s) no Financeiro — ${formatCurrency(totalLancado)}!`);
       if (falhas.length > 0) {
         toast.error(`Falha em ${falhas.length} OS: ${falhas.slice(0, 3).join(" | ")}${falhas.length > 3 ? "…" : ""}`);
       }
@@ -187,7 +211,7 @@ export function ReceberOSDialog({
         <DialogHeader className="shrink-0">
           <DialogTitle className="flex items-center gap-2"><CreditCard className="h-5 w-5 text-primary" />Receber OS</DialogTitle>
           <DialogDescription>
-            Selecione uma ou mais OS com saldo em aberto. O valor total quita cada OS pelo próprio saldo; o parcial recebe só uma parte de uma OS.
+            Selecione uma ou mais OS. No total cada OS é quitada pelo próprio saldo; no parcial, o valor informado é aplicado às OS selecionadas em cascata (mais antigas primeiro).
           </DialogDescription>
         </DialogHeader>
 
@@ -199,7 +223,7 @@ export function ReceberOSDialog({
                 <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="total">Valor total (quita o saldo)</SelectItem>
-                  <SelectItem value="parcial">Parcial (uma OS)</SelectItem>
+                  <SelectItem value="parcial">Parcial (valor informado)</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -214,22 +238,43 @@ export function ReceberOSDialog({
             </div>
           </div>
 
-          {modo === "parcial" && primeira && (
+          {modo === "parcial" && selecionadas.length > 0 && (
             <div className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 space-y-3">
               <div className="flex items-center justify-between text-sm">
-                <span className="text-muted-foreground">OS {primeira.numero} — saldo em aberto</span>
-                <span className="font-semibold text-amber-600">{formatCurrency(primeira.saldo)}</span>
+                <span className="text-muted-foreground">Saldo somado ({selecionadas.length} OS)</span>
+                <span className="font-semibold text-amber-600">{formatCurrency(totalSelecionado)}</span>
               </div>
               <div className="space-y-1.5">
                 <Label className="text-xs">Valor recebido (R$)</Label>
                 <NumberInput value={parcialValor} onChange={(v) => setParcialValor(v)} />
+                <p className="text-[11px] text-muted-foreground">Diminua o valor para deixar saldo em aberto.</p>
               </div>
               <div className="flex items-center justify-between text-sm border-t pt-2">
-                <span className="text-muted-foreground">Saldo restante</span>
+                <span className="text-muted-foreground">Sobra no grupo</span>
                 <span className={`font-semibold ${parcialExcede ? "text-destructive" : "text-foreground"}`}>
-                  {parcialExcede ? "Valor acima do saldo" : formatCurrency(saldoRestanteParcial)}
+                  {parcialExcede ? "Valor acima do saldo" : formatCurrency(restanteGrupo)}
                 </span>
               </div>
+
+              {!parcialExcede && valorParcial > 0 && (
+                <div className="rounded-md border bg-background/60 p-2 space-y-1">
+                  <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Como será aplicado</p>
+                  {ordenadas.map((os) => {
+                    const aplicado = round2(alocacao[os.id] || 0);
+                    const fica = round2(os.saldo - aplicado);
+                    return (
+                      <div key={os.id} className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-mono shrink-0">{os.numero}</span>
+                        <span className="min-w-0 truncate text-muted-foreground">{os.cliente_nome}</span>
+                        <span className="shrink-0 tabular-nums">{formatCurrency(aplicado)}</span>
+                        <span className={`shrink-0 tabular-nums ${fica > TOLERANCIA ? "text-amber-600" : "text-success"}`}>
+                          {fica > TOLERANCIA ? `resta ${formatCurrency(fica)}` : "quita"}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
 

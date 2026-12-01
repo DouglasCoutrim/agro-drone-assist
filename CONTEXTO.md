@@ -430,8 +430,17 @@ recebimento do menu da OS; para registrar um recebimento só indo na nova págin
 **Front.** Novo diálogo `src/components/os/ReceberOSDialog.tsx` (botão **"Receber OS"** ao
 lado de "Agrupar em orçamento" em `OrdensServico.tsx`). Ele lista as OS com saldo em aberto
 (`fetchOsComValores`), permite marcar uma ou mais e escolhe o modo: **total** (quita cada
-selecionada pelo próprio saldo) ou **parcial** (uma OS, valor informado). Cada lançamento
+selecionada pelo próprio saldo) ou **parcial** (valor informado). Cada lançamento
 usa o RPC `registrar_recebimento_os` — mesmo caminho de antes, sem cálculo novo no front.
+
+**Parcial em lote (rateio).** O modo parcial também aceita várias OS: o valor informado é
+somado ao saldo do grupo e distribuído **em cascata pelas OS mais antigas** (`data_entrada`),
+quitando as primeiras e deixando saldo na última; o diálogo mostra a prévia "Como será
+aplicado" (quanto vai para cada OS e o que resta). A soma dos rateios sempre fecha o valor
+informado (arredondado a 2 casas) e o RPC continua sendo chamado **uma vez por OS** — não há
+lançamento agrupado, porque badge Pago/Parcial, "cliente pagou" da comissão e `contas_receber`
+são todos por OS. Alternativa proporcional não foi adotada (cascata é a regra padrão de contas
+a receber); trocar é só ajustar `alocarValor` em `ReceberOSDialog.tsx`.
 
 **Remoções.** Tirou-se a opção "Registrar Recebimento" do menu da OS e o botão "Receber
 saldo" do detalhe. Com isso, o componente `PaymentConfirmDialog` (e os handlers
@@ -444,6 +453,8 @@ pagamento" (não foi pedido removê-lo). Nada mudou em cálculo de comissão/imp
 RLS, permissões ou SQL.
 
 **Teste sugerido.** Abrir "Receber OS", escolher 2+ OS no modo total e confirmar: cada uma
-fica "Pago" (badge) e o Financeiro recebe as receitas. Depois testar o modo parcial em uma OS
-(conferir saldo restante e badge "Parcial").
+fica "Pago" (badge) e o Financeiro recebe as receitas. Depois, no modo parcial, marcar 2+ OS,
+conferir a prévia "Como será aplicado" (cascata) e confirmar com valor menor que o saldo
+somado: as mais antigas quitam, a última fica "Parcial" e a soma dos lançamentos fecha o valor
+informado.
 

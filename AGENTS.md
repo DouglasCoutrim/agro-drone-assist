@@ -125,8 +125,11 @@ automaticamente ao salvar.
 - **Ponto único de recebimento na tela de OS**: o botão **"Receber OS"** (ao lado de
   "Agrupar em orçamento") abre `src/components/os/ReceberOSDialog.tsx`, que lista as OS com
   saldo em aberto (fonte: `fetchOsComValores`) e permite selecionar **uma ou mais**. No modo
-  "total" cada OS é quitada pelo próprio saldo; no modo "parcial" só cabe uma OS e o valor
-  recebido é informado. Cada lançamento chama `registrarRecebimentoOS` (mesmo RPC).
+  "total" cada OS é quitada pelo próprio saldo; no modo "parcial" o valor informado é
+  **rateado entre as OS selecionadas em cascata** (mais antigas primeiro, cada uma quitada
+  pelo próprio saldo), com prévia "Como será aplicado". Cada lançamento chama
+  `registrarRecebimentoOS` (mesmo RPC) **sempre por OS** — não existe recebimento em grupo,
+  pois é o `ordem_servico_id` do lançamento que alimenta badge, comissão e `contas_receber`.
   A opção "Registrar Recebimento" foi **removida** do menu de ações da OS e do detalhe da OS
   (e o antigo `PaymentConfirmDialog`, que ficou sem uso, foi apagado).
 
