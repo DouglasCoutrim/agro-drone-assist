@@ -565,3 +565,21 @@ Os selos "Pago"/"Parcial"/"Atrasada" continuam como selos curtos ao lado da píl
 - `src/pages/ImportarXmlNfe.tsx`: as duas consultas diretas (checagem de "já importada" e vínculo do `nota_compra_id`) e a listagem usam `chave`, `documento_emitente`, `situacao`, `manifestacao` e `nfe_completa`.
 
 **Verificado.** `npm run build` aprovado, com apenas o aviso preexistente de chunks maiores que 500 kB. Sem alteração de banco, RLS ou permissões.
+
+## 19. Sessão 2026-12-01 — Comissão sem taxa sobre OS sem nota
+
+**Pedido.** "Quando houver nota o ISS deve continuar; quando não houver, não tem nenhuma taxa." O usuário escolheu mudar a regra do sistema (opção 2), não apenas o que a tela mostra.
+
+**Regra antes.** Com nota: ISS (`nfe_config.nfse_aliquota`) sobre a base, comissão = metade do saldo. Sem nota: imposto 0, mas `empresa_config.commission_no_note_fee` (padrão 3,5%) era descontado da parte do técnico e a diferença ia para `ordens_servico.commission_no_note_fee`.
+
+**Regra agora.** Sem nota não há taxa nenhuma: o técnico fica com a metade exata do saldo. Com nota nada mudou — o ISS continua entrando normalmente.
+
+**Onde a regra vive.** Conferido no banco antes de escrever: `public.calcular_valores_os` **não existe** (só no arquivo antigo de aprovação); a regra é `public.os_commission_calc(uuid)` (leitura, JSON) e `public.os_commission_core(uuid, bool)` (grava). As demais funções que citam a taxa (`get_technician_os_statement`, `get_org_commissions_report`, `get_technician_commission_summary`, `create_technician_payout_invoice`) apenas leem ou copiam as colunas gravadas — nenhuma recalcula. Por isso só `os_commission_calc` mudou.
+
+**SQL (pendente de aprovação).** `supabase/APROVACAO_comissao_sem_taxa_sem_nota.sql` traz verificação, o `create or replace` e a conferência; `drizzle/migrations/0034_comissao_sem_taxa_sem_nota.sql` registra o mesmo comando. Na função: saiu o `ELSE` que lia `commission_no_note_fee`, o `IF v_os.nfe / ELSE` do desconto virou `v_comissao := v_bruta; v_taxa := 0;` e `taxa_percentual` passou a ser sempre 0. A guarda de organização (0028), o ajuste manual e o cálculo da base não foram tocados. As colunas `commission_no_note_fee` (em `empresa_config` e em `ordens_servico`) continuam existindo, só como histórico.
+
+**Front.** `src/lib/commission.ts` deixou de receber e de aplicar a taxa (saiu `TAXA_SEM_NOTA_PADRAO`, o input `taxaSemNota` e o `taxaPercentual`; a saída `taxaSemNota` continua existindo e agora é sempre 0). Ajustados os dois chamadores (`OSSummaryDialog`, `OrdensServico`), `CommissionBreakdown` (a linha "Taxa sem nota" virou "Taxa sem nota (regra anterior)" e só aparece em OS que ficaram com valor gravado) e `CommissionConfigCard`, que perdeu o campo de configuração da taxa e agora só informa a regra e a alíquota do ISS. Testes `commission.test.ts` e `os-billing.test.ts` atualizados (OS de 2.500 sem nota passou de 1.206,25 para 1.250,00).
+
+**OS já concluídas.** Nada muda sozinho: o rateio fica congelado em `ordens_servico.commission_*`. Depois de aplicar o SQL, a tela Comissões → Conferência da comissão passa a mostrar a diferença exata da remoção da taxa por OS e o botão "Recalcular em lote" aplica a regra nova (OS já pagas viram lançamento de ajuste no extrato do técnico).
+
+**Pendência encontrada, não corrigida.** O espelho do front usa `base = valor cobrado` (valor final da OS), enquanto o SQL usa a **parcela de serviço** (`v_servicos * cobrado / itens`). Os dois só divergem em OS com peças: uma OS de 900 de serviço + 150 de peça cobrada 1.050 dá base 900 no banco e 1.050 na prévia da tela. O valor que paga é o do banco; a prévia superestima. Não foi alterado para não mexer em número financeiro sem aprovação.

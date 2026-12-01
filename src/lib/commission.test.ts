@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { calcularRateio, TAXA_SEM_NOTA_PADRAO, type RateioItemInput } from "./commission";
+import { calcularRateio, type RateioItemInput } from "./commission";
 
 const servico = (valorTotal: number, custoServico = 0): RateioItemInput => ({
   tipo: "servico",
@@ -8,7 +8,7 @@ const servico = (valorTotal: number, custoServico = 0): RateioItemInput => ({
 });
 const peca = (valorTotal: number): RateioItemInput => ({ tipo: "produto", valorTotal });
 
-const base = { nfeEmitida: false, taxaSemNota: TAXA_SEM_NOTA_PADRAO };
+const base = { nfeEmitida: false };
 
 describe("rateio da comissão", () => {
   it("serviço de 800 com nota de 5% divide 760 em partes iguais", () => {
@@ -43,7 +43,7 @@ describe("rateio da comissão", () => {
     expect(r.comissao).toBe(418.5);
   });
 
-  it("sem nota aplica 3,5% sobre a parte do técnico", () => {
+  it("sem nota não há nenhuma taxa: o técnico fica com a metade exata", () => {
     const r = calcularRateio({
       ...base,
       itens: [servico(900, 150), peca(150)],
@@ -53,9 +53,9 @@ describe("rateio da comissão", () => {
     expect(r.imposto).toBe(0);
     expect(r.saldo).toBe(900);
     expect(r.loja).toBe(450);
-    expect(r.comissao).toBe(434.25);
-    expect(r.taxaSemNota).toBe(15.75);
-    expect(r.loja + r.taxaSemNota + r.comissao).toBe(900);
+    expect(r.comissao).toBe(450);
+    expect(r.taxaSemNota).toBe(0);
+    expect(r.loja + r.comissao).toBe(900);
   });
 
   it("desconto do cabeçalho cai proporcionalmente sobre os serviços", () => {
@@ -63,12 +63,12 @@ describe("rateio da comissão", () => {
     const pago = calcularRateio({ ...base, itens: [servico(2500)], desconto: 750, valorOs: 2500 });
     expect(pago.base).toBe(2500);
     expect(pago.loja).toBe(1250);
-    expect(pago.comissao).toBe(1206.25);
+    expect(pago.comissao).toBe(1250);
 
     const semValorFinal = calcularRateio({ ...base, itens: [servico(2500)], desconto: 750 });
     expect(semValorFinal.valorOs).toBe(1750);
     expect(semValorFinal.base).toBe(1750);
-    expect(semValorFinal.comissao).toBe(844.38);
+    expect(semValorFinal.comissao).toBe(875);
   });
 
   it("base é o valor cobrado (itens - desconto) quando valor_final é zero", () => {
@@ -77,7 +77,7 @@ describe("rateio da comissão", () => {
     expect(r.totalServicos).toBe(900);
     expect(r.valorOs).toBe(1000);
     expect(r.base).toBe(1000);
-    expect(r.comissao).toBe(482.5);
+    expect(r.comissao).toBe(500);
   });
 
   it("saldo negativo vira zero, sem dívida para o técnico", () => {
@@ -101,10 +101,15 @@ describe("rateio da comissão", () => {
     expect(r.loja).toBe(0);
   });
 
-  it("taxa sem nota é configurável", () => {
-    const r = calcularRateio({ itens: [servico(1000)], nfeEmitida: false, taxaSemNota: 10 });
-    expect(r.loja).toBe(500);
-    expect(r.comissao).toBe(450);
-    expect(r.taxaSemNota).toBe(50);
+  it("ISS só é descontado com nota emitida", () => {
+    const comNota = calcularRateio({ itens: [servico(1000)], nfeEmitida: true, aliquota: 5 });
+    expect(comNota.imposto).toBe(50);
+    expect(comNota.comissao).toBe(475);
+
+    // Sem nota, a alíquota informada é ignorada e não existe taxa nenhuma.
+    const semNota = calcularRateio({ itens: [servico(1000)], nfeEmitida: false, aliquota: 5 });
+    expect(semNota.imposto).toBe(0);
+    expect(semNota.comissao).toBe(500);
+    expect(semNota.taxaSemNota).toBe(0);
   });
 });

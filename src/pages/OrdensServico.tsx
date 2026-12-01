@@ -1943,7 +1943,6 @@ export default function OrdensServico() {
                           })),
                           aliquota: aliquotaNfse,
                           nfeEmitida: Boolean(viewingOS.nfe_emitida),
-                          taxaSemNota: empresa.commission_no_note_fee,
                         });
                         // OS antiga sem rateio gravado: mostra a regra nova como prévia, sem alterar o valor.
                         const itensCarregados = !viewOsItemsLoading;

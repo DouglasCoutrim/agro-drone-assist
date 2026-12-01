@@ -191,6 +191,27 @@ automaticamente ao salvar.
 - O cursor da sincronização incremental vive em `public.sincronizacao_nfe_recebidas`
   (`ultima_versao`, `ultima_consulta`, `status`), uma linha por organização.
 
+## Regra de comissão da OS
+
+- **Fonte única de valor:** `public.os_commission_calc(_os_id)` (leitura) e
+  `public.os_commission_core(_os_id, _force)` (grava). Nenhuma tela calcula o valor por conta
+  própria: `src/lib/commission.ts` é só o espelho da tela, travado nos mesmos exemplos por
+  `src/lib/commission.test.ts`. Mudou a regra? Mude os dois lados e os testes.
+- **Fórmula:** base = parcela de serviço do valor cobrado (desconto do cabeçalho rateado por
+  proporção); imposto = `nfe_config.nfse_aliquota` sobre a base, **só quando a OS tem nota
+  emitida**; saldo = base − imposto − `itens_os.custo_servico` (nunca negativo); loja = metade
+  do saldo; comissão = o resto.
+- **Não existe taxa sobre OS sem nota** (retirada em 2026-12, `drizzle/migrations/0034`): sem
+  nota, o técnico fica com a metade exata do saldo. `empresa_config.commission_no_note_fee` e
+  `ordens_servico.commission_no_note_fee` continuam no banco só como histórico das OS
+  calculadas pela regra antiga — a regra não lê mais esses valores.
+- **Congelamento:** OS concluída grava o rateio em `ordens_servico.commission_*` e não muda mais
+  sozinha. Reprocessar é decisão explícita do gestor: "Recalcular em lote" em `/comissoes`
+  (`relatorio_impacto_comissao` + `recalcular_comissoes_em_lote`), que lança ajuste
+  (`commission_adjustments`) para as OS já pagas em vez de corrigi-las em silêncio.
+- **Ajuste manual** (`commission_override`, só admin) substitui a comissão calculada: a loja
+  absorve a diferença e `taxa_sem_nota` fica 0.
+
 ## Menu de navegação
 
 - Fonte única: `src/components/layout/navConfig.ts` (`navSections`). `Sidebar.tsx`,

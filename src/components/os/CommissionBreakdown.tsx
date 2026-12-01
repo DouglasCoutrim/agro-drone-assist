@@ -1,7 +1,7 @@
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { formatCurrency, formatDate } from "@/lib/formatters";
-import { TAXA_SEM_NOTA_PADRAO, type Rateio } from "@/lib/commission";
+import type { Rateio } from "@/lib/commission";
 import { AlertTriangle, Lock, Shield, SlidersHorizontal } from "lucide-react";
 
 export interface CommissionBreakdownData {
@@ -12,12 +12,11 @@ export interface CommissionBreakdownData {
   custo: number;
   saldo: number;
   loja: number;
+  /** Histórico: OS calculadas antes de 2026-12 ainda podem ter taxa gravada aqui. */
   taxaSemNota: number;
   comissao: number;
   aliquota: number;
   nfeEmitida: boolean;
-  /** Taxa sem nota configurada (%), usada só para rotular a linha. */
-  taxaPercentual?: number;
   congeladoEm?: string | null;
   semTecnico?: boolean;
   /** Valor do ajuste manual (admin) gravado na OS; `null` quando a comissão segue a regra. */
@@ -58,7 +57,6 @@ export function rateioDaOS(os: Record<string, unknown> | null | undefined, valor
     taxaSemNota: numero("commission_no_note_fee"),
     comissao,
     aliquota: numero("commission_tax_rate"),
-    taxaPercentual: TAXA_SEM_NOTA_PADRAO,
     nfeEmitida: Boolean(registro?.nfe_emitida),
     congeladoEm: (registro?.commission_frozen_at as string | null) ?? null,
     semTecnico: !registro?.tecnico_id,
@@ -147,7 +145,6 @@ export function CommissionBreakdown({ data, className }: { data: CommissionBreak
         taxaSemNota: p.taxaSemNota,
         comissao: p.comissao,
         aliquota: p.aliquota,
-        taxaPercentual: p.taxaPercentual,
         nfeEmitida: data.nfeEmitida,
       }
     : data;
@@ -201,18 +198,14 @@ export function CommissionBreakdown({ data, className }: { data: CommissionBreak
           <span className="font-mono tabular-nums">{formatCurrency(d.saldo - d.loja)}</span>
         </div>
       </div>
-      {/* A taxa sem nota também só entra quando desconta algo: com a taxa em 0% na
-          configuração, a linha some e o técnico recebe a metade cheia. */}
+      {/* A regra não desconta mais nada de OS sem nota. A linha só aparece nas OS
+          que ficaram com taxa gravada por uma regra anterior, para o histórico
+          continuar visível até o recálculo. */}
       {!ajustado && d.taxaSemNota > 0 && (
         <Linha
-          rotulo="Taxa sem nota"
+          rotulo="Taxa sem nota (regra anterior)"
           valor={d.taxaSemNota}
           sinal="−"
-          sufixo={
-            !d.nfeEmitida ? (
-              <span className="text-xs">({(d.taxaPercentual ?? TAXA_SEM_NOTA_PADRAO).toLocaleString("pt-BR")}%)</span>
-            ) : null
-          }
         />
       )}
       <div className="border-t border-border pt-1.5">

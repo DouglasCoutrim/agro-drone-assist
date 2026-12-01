@@ -1,22 +1,22 @@
 /**
  * Prévia do rateio da comissão. A fórmula oficial vive no banco
- * (`public.calcular_valores_os` / `os_commission_core`) e esta função existe só para
- * mostrar o mesmo número na tela antes de salvar. `src/lib/commission.test.ts` trava os
- * dois lados nos mesmos exemplos: se um divergir, o teste quebra.
+ * (`public.os_commission_calc`, gravada por `os_commission_core`) e esta função existe só
+ * para mostrar o mesmo número na tela antes de salvar. `src/lib/commission.test.ts` trava
+ * os dois lados nos mesmos exemplos: se um divergir, o teste quebra.
  *
  * Regra (por OS):
  *   valor_cobrado  = valor_final, ou (total dos itens - desconto) quando valor_final é 0
  *   base           = valor_cobrado (valor final da OS, após desconto)
  *   imposto        = com nota ? base x aliquota/100 : 0
- *   saldo          = max(base - imposto - custo do serviço - despesas adicionais, 0)
- *   loja           = saldo / 2            (parte do técnico é o resto, para somar exato)
- *   comissão       = com nota ? parte do técnico
- *                             : parte do técnico x (100 - taxa sem nota)/100
+ *   saldo          = max(base - imposto - custo do serviço, 0)
+ *   loja           = saldo / 2            (a parte do técnico é o resto, para somar exato)
+ *   comissão       = parte do técnico
+ *
+ * Não existe taxa sobre OS sem nota: o ISS só é descontado quando a OS tem nota emitida
+ * e, sem nota, a parte do técnico é a metade exata do saldo.
  *
  * A aritmética roda em centavos inteiros com arredondamento "meio para cima", igual ao
- * ROUND(numeric, 2) do Postgres. Sem nota, a comissão é arredondada direto (e não a taxa):
- * é o que reproduz os valores combinados — 900 de serviço + 150 de custo, sem nota, dá
- * 361,88 e não 361,87.
+ * ROUND(numeric, 2) do Postgres.
  */
 
 export interface RateioItemInput {
@@ -33,8 +33,6 @@ export interface RateioInput {
   /** `nfe_config.nfse_aliquota` em %. */
   aliquota?: number | null;
   nfeEmitida?: boolean;
-  /** `empresa_config.commission_no_note_fee` em %. */
-  taxaSemNota?: number | null;
   /** OS sem técnico responsável não gera comissão. */
   semTecnico?: boolean;
 }
@@ -49,14 +47,12 @@ export interface Rateio {
   saldo: number;
   loja: number;
   parteBruta: number;
+  /** Sempre 0 desde 2026-12: a regra não desconta nada de OS sem nota. */
   taxaSemNota: number;
   comissao: number;
   aliquota: number;
-  taxaPercentual: number;
   percentualTecnico: number;
 }
-
-export const TAXA_SEM_NOTA_PADRAO = 3.5;
 
 const centavos = (valor: number | null | undefined) => {
   const n = Number(valor);
@@ -82,7 +78,6 @@ const ZERADO: Rateio = {
   taxaSemNota: 0,
   comissao: 0,
   aliquota: 0,
-  taxaPercentual: TAXA_SEM_NOTA_PADRAO,
   percentualTecnico: 50,
 };
 
@@ -108,12 +103,9 @@ export function calcularRateio(input: RateioInput): Rateio {
   let baseC = cobradoC;
   if (baseC < 0) baseC = 0;
 
+  // Imposto só entra com nota emitida.
   const nfeEmitida = !!input.nfeEmitida;
   const aliquota = nfeEmitida ? Math.max(0, Number(input.aliquota) || 0) : 0;
-  const fee = nfeEmitida
-    ? 0
-    : Math.max(0, Number(input.taxaSemNota ?? TAXA_SEM_NOTA_PADRAO) || 0);
-
   const impostoC = aliquota > 0 ? arredonda((baseC * aliquota) / 100) : 0;
 
   let saldoC = baseC - impostoC - custoC;
@@ -122,15 +114,8 @@ export function calcularRateio(input: RateioInput): Rateio {
   const lojaC = arredonda(saldoC / 2);
   const brutaC = saldoC - lojaC;
 
-  let comissaoC: number;
-  let taxC: number;
-  if (nfeEmitida) {
-    comissaoC = brutaC;
-    taxC = 0;
-  } else {
-    comissaoC = arredonda((brutaC * (100 - fee)) / 100);
-    taxC = brutaC - comissaoC;
-  }
+  // Com ou sem nota, o técnico fica com a metade exata do saldo.
+  const comissaoC = brutaC;
 
   return {
     valorOs: reais(cobradoC),
@@ -142,10 +127,9 @@ export function calcularRateio(input: RateioInput): Rateio {
     saldo: reais(saldoC),
     loja: reais(lojaC),
     parteBruta: reais(brutaC),
-    taxaSemNota: reais(taxC),
+    taxaSemNota: 0,
     comissao: reais(comissaoC),
     aliquota,
-    taxaPercentual: nfeEmitida ? 0 : fee,
     percentualTecnico: 50,
   };
 }
