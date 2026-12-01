@@ -597,3 +597,5 @@ Os selos "Pago"/"Parcial"/"Atrasada" continuam como selos curtos ao lado da píl
 **Secrets e Edge Functions.** A revisão confirmou que service role e tokens são obtidos por `Deno.env` nas Edge Functions, sem exposição no frontend; o CORS compartilhado continua sem cookies e as funções sensíveis validam JWT/segredo. A configuração real dos secrets e o novo scan da Hostinger dependem do ambiente de produção.
 
 **Observação após o push.** O GitHub reportou no push 49 vulnerabilidades agregadas (2 críticas, 15 altas, 26 moderadas e 6 baixas), embora o único lockfile versionado retorne 4 moderadas de dev e zero em produção no `npm audit --omit=dev`. A API do Dependabot retornou 403 nesta sessão; a lista detalhada precisa ser conferida em Security > Dependabot alerts antes de qualquer novo upgrade forçado.
+
+**Reprocessamento do scanner.** Depois do segundo push (`94ff080`), o GitHub reduziu o aviso agregado de 49 para 1 vulnerabilidade moderada (`security/dependabot/1`), confirmando que o primeiro número era transitório. O pacote/range do alerta restante precisa ser aberto no painel Security, pois a API retornou 403.
