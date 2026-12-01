@@ -47,6 +47,17 @@
 --
 -- Nao apaga lancamento financeiro, nao altera valor recebido e nao mexe em RLS.
 -- ===========================================================================
+-- APLICADO EM PRODUCAO em 2026-12-01:
+--   * bloco 2 — `create or replace function public.os_commission_calc` (regra nova);
+--   * recalculo das 10 OS em aberto (grupo ABERTA), uma a uma:
+--       select public.os_commission_core(id, true) from public.ordens_servico
+--        where os_status_grupo(status::text) = 'ABERTA' and payout_invoice_id is null;
+--     Resultado: base = servicos, taxa_sem_nota = 0 e comissao = metade em todas;
+--     nenhuma ficou congelada (commission_frozen_at continua nulo).
+--     Conferido: as 39 OS concluidas seguem intactas (R$ 16.531,49 de comissao e
+--     R$ 599,54 de taxa sem nota gravada, das OS que ainda estao com o valor antigo).
+--   * bloco 4 (recalculo das concluidas) NAO foi rodado.
+-- ===========================================================================
 
 
 -- ---------------------------------------------------------------------------

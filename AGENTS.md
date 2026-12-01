@@ -203,10 +203,15 @@ automaticamente ao salvar.
   antes da divisão, então cada lado absorve metade do ISS; saldo = base − imposto −
   `itens_os.custo_servico` (nunca negativo); loja = metade do saldo; comissão = o resto.
   `valor_os` continua no retorno só para a tela mostrar quanto o cliente pagou.
-- **Não existe taxa sobre OS sem nota** (retirada em 2026-12, `drizzle/migrations/0034`): sem
-  nota, o técnico fica com a metade exata do saldo. `empresa_config.commission_no_note_fee` e
-  `ordens_servico.commission_no_note_fee` continuam no banco só como histórico das OS
-  calculadas pela regra antiga — a regra não lê mais esses valores.
+- **Não existe taxa sobre OS sem nota** (retirada em `drizzle/migrations/0034`, aplicada em
+  2026-12-01): sem nota, o técnico fica com a metade exata do saldo.
+  `empresa_config.commission_no_note_fee` e `ordens_servico.commission_no_note_fee` continuam
+  no banco só como histórico das OS calculadas pela regra antiga — a regra não lê mais esses
+  valores.
+- **A tela não fala em "regra nova"**: `CommissionBreakdown` mostra o cálculo da regra para a
+  OS em aberto (é o valor gravado nela) e a comissão gravada para a congelada. Divergência
+  entre as duas é assunto da Conferência da comissão (`/comissoes`), não um aviso no detalhe
+  da OS.
 - **Congelamento:** OS concluída grava o rateio em `ordens_servico.commission_*` e não muda mais
   sozinha. Reprocessar é decisão explícita do gestor: "Recalcular em lote" em `/comissoes`
   (`relatorio_impacto_comissao` + `recalcular_comissoes_em_lote`), que lança ajuste

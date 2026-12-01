@@ -58,7 +58,12 @@
 -- das OS calculadas pela regra antiga.
 --
 -- Comando registrado em supabase/APROVACAO_comissao_sem_taxa_sem_nota.sql.
--- Aplicar: pendente de aprovação.
+--
+-- Aplicado em produção em 2026-12-01, junto com o recálculo das 10 OS que ainda
+-- estavam em aberto (`select public.os_commission_core(id, true) ... where
+-- os_status_grupo(status) = 'ABERTA' and payout_invoice_id is null`): elas passaram a
+-- ter base = serviços, taxa sem nota 0 e comissão = metade, sem congelar. As 39 OS
+-- concluídas não foram tocadas.
 -- =====================================================================
 
 CREATE OR REPLACE FUNCTION public.os_commission_calc(_os_id uuid)

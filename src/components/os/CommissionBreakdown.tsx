@@ -25,13 +25,9 @@ export interface CommissionBreakdownData {
   overrideMotivo?: string | null;
   /** Comissão que a regra produziria agora — usada para mostrar a diferença do ajuste. */
   calculada?: number | null;
-  /**
-   * O rateio ainda não foi gravado pela regra nova (`commission_frozen_at` nulo): OS antiga,
-   * calculada pela regra anterior, ou OS em aberto. Nada é corrigido em silêncio — o gestor
-   * recalcula em lote em Comissões → Conferência da comissão.
-   */
+  /** O rateio ainda não foi congelado (`commission_frozen_at` nulo): OS em aberto. */
   semRateio?: boolean;
-  /** Prévia da regra nova, usada para mostrar o que a OS passa a valer depois do recálculo. */
+  /** Cálculo da regra para a OS ainda não congelada — é o valor que ela passa a valer. */
   previa?: Rateio | null;
   /** OS alterada depois do congelamento, ou concluída sem custo lançado. */
   avisos?: string[];
@@ -62,7 +58,7 @@ export function rateioDaOS(os: Record<string, unknown> | null | undefined, valor
     semTecnico: !registro?.tecnico_id,
     override: opcional("commission_override"),
     overrideMotivo: (registro?.commission_override_reason as string | null) ?? null,
-    // Sem congelamento = o rateio ainda não foi gravado pela regra nova (OS antiga ou em aberto).
+    // Sem congelamento = a OS ainda está em aberto e o rateio pode mudar até a conclusão.
     semRateio: !registro?.commission_frozen_at,
   };
 }
@@ -109,7 +105,8 @@ export function CommissionBreakdown({ data, className }: { data: CommissionBreak
   const calculada = ajustado ? data.calculada ?? null : null;
   const ajuste = calculada != null ? Math.round((Number(data.comissao || 0) - calculada) * 100) / 100 : null;
 
-  // Sem rateio gravado e sem prévia não há o que abrir: mostra o valor gravado, sem inventar linhas.
+  // Sem rateio gravado e sem cálculo da regra não há o que abrir: mostra o valor gravado,
+  // sem inventar linhas.
   if (data.semRateio && !data.previa && !ajustado) {
     return (
       <div className={cn("rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 space-y-2 text-sm", className)}>
@@ -126,15 +123,12 @@ export function CommissionBreakdown({ data, className }: { data: CommissionBreak
     );
   }
 
-  // Com prévia, as linhas mostram a regra nova (o que a OS passa a valer) e a linha da regra
-  // antiga fica à parte — mas só quando o valor gravado realmente difere da prévia. Depois do
-  // recálculo em lote o gravado já é a regra nova, e repetir o mesmo número só confunde.
-  // Com ajuste manual a prévia não se aplica: o valor gravado é a decisão do administrador.
+  // OS em aberto ainda não tem rateio congelado: as linhas mostram o cálculo da regra, que é o
+  // valor gravado na OS. Com ajuste manual a prévia não se aplica — o valor gravado é a decisão
+  // do administrador.
   const p = data.previa;
-  const usandoPrevia = Boolean(data.semRateio && p && !ajustado);
-  const divergenteDaPrevia = usandoPrevia && !!p
-    && Math.abs(Number(data.comissao || 0) - p.comissao) >= 0.005;
-  const d = usandoPrevia && p
+  const usandoRegra = Boolean(data.semRateio && p && !ajustado);
+  const d = usandoRegra && p
     ? {
         valorOs: data.valorOs,
         base: p.base,
@@ -159,11 +153,7 @@ export function CommissionBreakdown({ data, className }: { data: CommissionBreak
               <SlidersHorizontal className="h-3 w-3" /> Ajuste manual
             </Badge>
           )}
-          {usandoPrevia ? (
-            <Badge variant="outline" className="gap-1 border-amber-500/40 text-amber-600">
-              <AlertTriangle className="h-3 w-3" /> Prévia — regra nova
-            </Badge>
-          ) : d.nfeEmitida ? (
+          {d.nfeEmitida ? (
             <Badge variant="outline" className="gap-1 border-emerald-500/40 text-emerald-600">
               <Shield className="h-3 w-3" /> Nota emitida
             </Badge>
@@ -209,8 +199,7 @@ export function CommissionBreakdown({ data, className }: { data: CommissionBreak
         </div>
       </div>
       {/* A regra não desconta mais nada de OS sem nota. A linha só aparece nas OS
-          que ficaram com taxa gravada por uma regra anterior, para o histórico
-          continuar visível até o recálculo. */}
+          que ficaram com taxa gravada por uma regra anterior. */}
       {!ajustado && d.taxaSemNota > 0 && (
         <Linha
           rotulo="Taxa sem nota (regra anterior)"
@@ -230,12 +219,12 @@ export function CommissionBreakdown({ data, className }: { data: CommissionBreak
           />
         )}
         <Linha
-          rotulo={usandoPrevia ? "Sua comissão pela regra nova" : ajustado ? "Sua comissão ajustada" : "Sua comissão"}
+          rotulo={ajustado ? "Sua comissão ajustada" : "Sua comissão"}
           valor={d.comissao}
           sinal="="
           destaque
           sufixo={
-            !usandoPrevia && data.congeladoEm ? (
+            !usandoRegra && data.congeladoEm ? (
               <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground">
                 <Lock className="h-3 w-3" /> congelada em {formatDate(data.congeladoEm)}
               </span>
@@ -252,13 +241,6 @@ export function CommissionBreakdown({ data, className }: { data: CommissionBreak
         </p>
       )}
 
-      {divergenteDaPrevia && (
-        <div className="space-y-1.5 border-t border-amber-500/30 pt-1.5">
-          <Linha rotulo="Comissão gravada (fora da regra nova)" valor={data.comissao} />
-          <AvisoRecalculo />
-        </div>
-      )}
-
       {(data.avisos || []).map((aviso) => (
         <p key={aviso} className="flex items-start gap-1.5 pt-1 text-xs text-amber-600">
           <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
@@ -266,15 +248,5 @@ export function CommissionBreakdown({ data, className }: { data: CommissionBreak
         </p>
       ))}
     </div>
-  );
-}
-
-function AvisoRecalculo() {
-  return (
-    <p className="flex items-start gap-1.5 text-xs text-amber-700">
-      <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
-      O valor gravado nesta OS está fora da regra nova. O gestor recalcula em lote em
-      Comissões → Conferência da comissão; nada é alterado sem essa ação.
-    </p>
   );
 }
