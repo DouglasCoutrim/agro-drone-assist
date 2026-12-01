@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Loader2, CreditCard, Search } from "lucide-react";
 import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/hooks/useOrganization";
 import { formatCurrency, formatDate, getErrorMessage } from "@/lib/formatters";
 import { fetchOsComValores, registrarRecebimentoOS, type OsCobranca } from "@/lib/os-billing";
@@ -194,19 +195,41 @@ export function ReceberOSDialog({
     try {
       for (const os of selecionadas) {
         const valor = modo === "total" ? round2(os.saldo) : round2(alocacao[os.id] || 0);
-        if (valor <= 0) continue;
-        try {
-          await registrarRecebimentoOS({
-            osId: os.id,
-            valor,
-            formaPagamento: forma,
-            equipamento: os.equipamento || undefined,
-            observacoes: obs.trim() || undefined,
-          });
-          ok++;
-          totalLancado = round2(totalLancado + valor);
-        } catch (e) {
-          falhas.push(`${os.numero}: ${getErrorMessage(e)}`);
+        if (valor > 0) {
+          try {
+            await registrarRecebimentoOS({
+              osId: os.id,
+              valor,
+              formaPagamento: forma,
+              equipamento: os.equipamento || undefined,
+              observacoes: obs.trim() || undefined,
+            });
+            ok++;
+            totalLancado = round2(totalLancado + valor);
+          } catch (e) {
+            falhas.push(`${os.numero}: ${getErrorMessage(e)}`);
+          }
+        } else if (modo === "parcial") {
+          // OS sem alocação nesta operação (o valor recebido absorveu as anteriores): ela
+          // ainda faz parte do grupo — garante que a conta a receber reflita o saldo.
+          try {
+            const { error: contaErr } = await supabase
+              .from("contas_receber")
+              .upsert({
+                organization_id: organization?.id,
+                ordem_servico_id: os.id,
+                cliente_id: os.cliente_id,
+                descricao: `Saldo da OS ${os.numero}`,
+                equipamento: os.equipamento || null,
+                valor: round2(os.valor),
+                valor_recebido: round2(os.totalPago),
+                status: os.saldo > TOLERANCIA ? "aberto" : "quitado",
+                observacoes: obs.trim() || null,
+              } as any, { onConflict: "ordem_servico_id" });
+            if (contaErr) throw contaErr;
+          } catch (e) {
+            falhas.push(`${os.numero}: ${getErrorMessage(e)}`);
+          }
         }
       }
 
