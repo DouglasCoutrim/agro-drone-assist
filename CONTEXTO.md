@@ -389,3 +389,34 @@ Pedido: criar a função `public-checkout` aproveitando a tabela `checkout_sessi
 **Pendência de configuração.** A função usa `PLATFORM_ASAAS_API_KEY` (ou `ASAAS_API_KEY`), que **não está configurada** no projeto conectado — sem ela o link responde 503 "Pagamento indisponível no momento. Fale com o suporte.". O ambiente é deduzido pela chave (`$aact_hmlg...` = sandbox, restante = produção).
 
 **Detalhes em** `docs/commits/checkout-publico-assinatura.md`.
+
+## 19. Sessão 2026-11-29 — Menu (Estoque x Inventário) e tela de Contas a Receber
+
+**Pedido.** "falta criar contas a receber". A tabela `contas_receber` já existia (sessão 15),
+mas **não havia tela** — só o Financeiro mostrava o saldo por OS. Faltava o par da tela de
+Contas a Pagar.
+
+**Menu (rodada anterior).** `src/components/layout/navConfig.ts`: o grupo
+**Estoque** ficou só com o material de revenda (Produtos e Peças, Meu Estoque, Importar
+XML, Pedidos de Compra) e nasceu o grupo **Inventário** com Ferramentas e Equipamentos
+(`/patrimonio`, admin) e Itens para Demonstração (`/demonstracoes`, admin/técnico).
+Nenhuma rota ou permissão mudou; as nove áreas agora incluem Inventário.
+
+**Contas a Receber.** Nova página `src/pages/ContasReceber.tsx` (rota `/contas-receber`,
+lazy, `requiredPermission="acesso_financeiro"`; item no grupo Financeiro) listando
+`public.contas_receber` com KPIs (a vencer, atrasado, recebido, total em aberto), filtros
+(em aberto / atrasadas / quitadas / canceladas / todas), busca, detalhe e as ações
+**Receber** (parcial ou total), **Editar**, **Cancelar** e **Reabrir**.
+
+**Decisão.** Conta ligada à OS recebe pelo RPC `registrar_recebimento_os` (fonte única do
+valor da OS) e tem o valor travado no formulário. Conta avulsa (sem OS, criada na tela)
+lança a receita em `financeiro` e atualiza `valor_recebido`/`status` no front — mesmo
+padrão da tela de Financeiro. Não há exclusão: correção é `status = 'cancelado'` (com
+Reabrir), para não apagar registro financeiro. Regras puras em `src/lib/contas-receber.ts`
+(com `contas-receber.test.ts`). Sem DDL, sem alterar cálculo de comissão/imposto/valor de
+OS, RLS ou permissões.
+
+**Teste sugerido.** Abrir `/contas-receber`, cadastrar uma conta avulsa, receber parcial
+(conferir saldo e status), quitar, cancelar e reabrir. Numa conta gerada por OS, conferir
+que o valor vem da OS e que "Receber" usa o RPC.
+

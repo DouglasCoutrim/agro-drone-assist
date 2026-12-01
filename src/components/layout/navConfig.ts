@@ -1,7 +1,7 @@
 import {
   LayoutDashboard, FileText, BarChart3, DollarSign, Settings, Users, CreditCard, UsersRound,
   Building2, ClipboardList, LifeBuoy, BookOpen, Bell, Wrench, Monitor, Calculator, ShoppingCart, Package, Truck,
-  History, BadgeDollarSign, CalendarClock,
+  History, BadgeDollarSign, CalendarClock, TrendingUp,
   type LucideIcon,
 } from "lucide-react";
 
@@ -86,6 +86,7 @@ export const navSections: NavSection[] = [
     items: [
       { title: "Financeiro", icon: DollarSign, href: "/financeiro", roles: STAFF },
       { title: "Contas a Pagar", icon: CalendarClock, href: "/contas-pagar", roles: STAFF },
+      { title: "Contas a Receber", icon: TrendingUp, href: "/contas-receber", roles: STAFF },
       { title: "Comissões", icon: BadgeDollarSign, href: "/comissoes", roles: ADMIN },
       { title: "Cobranças", icon: CreditCard, href: "/cobrancas", roles: STAFF },
       { title: "Relatórios", icon: BarChart3, href: "/relatorios", roles: ALL },
