@@ -625,3 +625,11 @@ Os selos "Pago"/"Parcial"/"Atrasada" continuam como selos curtos ao lado da píl
 **Correção.** `NfeConfigCard` ganhou o preset opcional **Aplicar correlação agrícola**, que preenche `07.16` e `1.1901.10.00` sem salvar automaticamente. A tela alerta que o enquadramento deve ser confirmado pelo município ou contador e não altera empresas de outros nichos por padrão. A Edge Function agora recusa antes do envio à Focus as combinações incompatíveis entre LC 116 `07.16` e NBS agrícola `119011000`, retornando uma mensagem clara em vez de provocar a rejeição AR017/101275.
 
 **Verificação.** `npx tsc --noEmit`, `npm run build`, `npm test` (12 arquivos, 97 testes) e `git diff --check` passaram. O build mantém apenas o aviso preexistente de chunks grandes. A alteração da Edge Function precisa ser publicada pelo workflow de funções após o push; a configuração fiscal deve ser salva pelo administrador antes da emissão.
+
+## 25. Sessão 2026-12-02 (2) — Rejeição NFS-e persistente por código municipal legado
+
+**Diagnóstico pela tela enviada.** A emissão estava com item LC 116 `07.16`, mas o campo Código de tributação municipal permanecia `1401`, valor associado ao enquadramento anterior `14.01`. A tela também não mostrava o NBS efetivo enviado pela configuração fiscal.
+
+**Correção.** O preset agrícola agora limpa o código municipal legado e mantém `07.16 + 1.1901.10.00`; a tela Nova NFS-e mostra o NBS configurado e alerta visualmente quando a combinação rural aparece com `1401`; a Edge Function bloqueia `07.16 + 1401` antes de criar/enviar a nota e orienta informar o código municipal correspondente ao 07.16 ou deixá-lo vazio quando a prefeitura aceitar.
+
+**Verificação.** TypeScript, build, 12 arquivos/97 testes Vitest e `git diff --check` aprovados. Para a emissão, o administrador deve reaplicar o preset agrícola na Configuração Fiscal, salvar, e confirmar com o município o código municipal específico — não existe um código municipal universal substituto para `1401`.

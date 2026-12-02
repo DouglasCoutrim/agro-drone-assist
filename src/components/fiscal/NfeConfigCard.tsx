@@ -161,6 +161,9 @@ export function NfeConfigCard() {
     setCfg((c) => ({
       ...c,
       nfse_item_lista_servico: "07.16",
+      // 1401 é o código municipal normalmente associado ao item 14.01;
+      // não pode ser carregado junto com o item rural 07.16.
+      nfse_codigo_tributario_municipio: "",
       nfse_codigo_nbs: "1.1901.10.00",
     }));
     toast.success("Correlação fiscal aplicada", {
@@ -371,7 +374,7 @@ export function NfeConfigCard() {
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <F cfg={cfg} set={set} label="Item da lista de serviço (LC 116) *" k="nfse_item_lista_servico" placeholder="Ex.: 14.01" />
-            <F cfg={cfg} set={set} label="Código de tributação do município" k="nfse_codigo_tributario_municipio" />
+            <F cfg={cfg} set={set} label="Código de tributação do município" k="nfse_codigo_tributario_municipio" placeholder="Código municipal correspondente ao 07.16" />
             <F cfg={cfg} set={set} label="CNAE" k="nfse_codigo_cnae" inputMode="numeric" />
             <F cfg={cfg} set={set} label="Código NBS" k="nfse_codigo_nbs" inputMode="numeric" placeholder="Ex.: 1.1901.10.00" />
             <F cfg={cfg} set={set} label="Indicador da operação (INDOP)" k="nfse_codigo_indop" inputMode="numeric" placeholder="Ex.: 100301" />

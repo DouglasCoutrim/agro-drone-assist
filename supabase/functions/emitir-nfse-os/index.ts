@@ -163,6 +163,10 @@ function validar(config: any, os: any, srv: any): string[] {
   if (!srv.item_lista_servico) p.push('Item da lista de serviço (LC 116) não informado.');
   const itemLista = onlyDigits(srv.item_lista_servico);
   const nbs = onlyDigits(config.nfse_codigo_nbs || '');
+  const codigoMunicipal = onlyDigits(srv.codigo_tributario_municipio);
+  if (itemLista === '0716' && codigoMunicipal === '1401') {
+    p.push('Código de tributação municipal 1401 corresponde ao item 14.01 e não pode ser usado com o item rural 07.16. Informe o código municipal do 07.16 ou deixe o campo vazio se o município aceitar.');
+  }
   if (itemLista === '0716' && nbs && nbs !== '119011000') {
     p.push('Correlação fiscal inválida: o item LC 116 07.16 exige o NBS agrícola 1.1901.10.00 (119011000).');
   }

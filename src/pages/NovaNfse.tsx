@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ArrowLeft, ChevronLeft, ChevronRight, Loader2, Send } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Loader2, Send, Sprout } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/hooks/useOrganization";
 import { formatCurrency } from "@/lib/formatters";
@@ -159,6 +159,19 @@ export default function NovaNfse() {
                 </div>
                 <div className="space-y-1.5"><Label>Item da lista (LC 116) *</Label><Input value={srv.item_lista_servico} onChange={(e) => setSrv({ ...srv, item_lista_servico: e.target.value })} placeholder="14.01" /></div>
                 <div className="space-y-1.5"><Label>Código de tributação municipal</Label><Input value={srv.codigo_tributario_municipio} onChange={(e) => setSrv({ ...srv, codigo_tributario_municipio: e.target.value })} /></div>
+                <div className="space-y-1.5"><Label>Código NBS enviado</Label><Input value={cfg?.nfse_codigo_nbs || "não configurado"} readOnly /></div>
+                {srv.item_lista_servico.replace(/\D/g, "") === "0716" && (
+                  <div className="sm:col-span-2 rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
+                    <div className="flex items-start gap-2">
+                      <Sprout className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                      <p>
+                        Para pulverização agrícola, a correlação esperada é <strong>07.16 + NBS 1.1901.10.00</strong>.
+                        O código municipal <strong>1401</strong> pertence ao item 14.01; substitua-o pelo código municipal
+                        correspondente ao 07.16 ou limpe o campo se a prefeitura aceitar o campo vazio.
+                      </p>
+                    </div>
+                  </div>
+                )}
                 <div className="space-y-1.5"><Label>Valor dos serviços *</Label><Input type="number" step="0.01" min={0} value={srv.valor_servicos} onChange={(e) => setSrv({ ...srv, valor_servicos: Number(e.target.value) || 0 })} /></div>
                 <div className="space-y-1.5"><Label>Alíquota ISS (%)</Label><Input type="number" step="0.01" min={0} value={srv.aliquota} onChange={(e) => setSrv({ ...srv, aliquota: Number(e.target.value) || 0 })} /></div>
                 <div className="flex items-center justify-between rounded-lg border p-3"><Label>ISS retido pelo tomador</Label><Switch checked={srv.iss_retido} onCheckedChange={(v) => setSrv({ ...srv, iss_retido: v })} /></div>
