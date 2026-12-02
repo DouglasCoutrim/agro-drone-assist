@@ -128,6 +128,11 @@ export interface RecebimentoResult {
   status_pagamento?: string;
 }
 
+export interface RecebimentoLoteItem {
+  osId: string;
+  valor: number;
+}
+
 /**
  * Registra um recebimento (parcial ou total) de uma OS.
  *
@@ -157,6 +162,58 @@ export async function registrarRecebimentoOS(p: RecebimentoParams): Promise<Rece
   if (saldo <= 0.005) res.status_pagamento = "pago";
   else if (pago > 0) res.status_pagamento = "parcial";
   else res.status_pagamento = "pendente";
+  return res;
+}
+
+/**
+ * Registra várias OS do mesmo cliente em uma única transação no banco.
+ * O Financeiro continua recebendo uma linha por OS, mas o saldo agregado vira
+ * uma única conta a receber vinculada às OS pela tabela contas_receber_os.
+ */
+export async function registrarRecebimentoOSLote(params: {
+  itens: RecebimentoLoteItem[];
+  formaPagamento?: string;
+  condicoesPagamento?: string;
+  vencimento?: string | null;
+  observacoes?: string;
+}): Promise<RecebimentoResult & { os_ids?: RecebimentoLoteItem[] }> {
+  const chave = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `lote-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const { data, error } = await supabase.rpc("registrar_recebimento_os_lote" as any, {
+    p_itens: params.itens.map((item) => ({ os_id: item.osId, valor: item.valor })),
+    p_forma: params.formaPagamento ?? null,
+    p_vencimento: params.vencimento ?? null,
+    p_condicoes: params.condicoesPagamento ?? null,
+    p_obs: params.observacoes ?? null,
+    p_chave_idempotencia: chave,
+  });
+  if (error) throw error;
+  const res = data as unknown as RecebimentoResult & { os_ids?: RecebimentoLoteItem[] };
+  const saldo = Number(res.saldo) || 0;
+  const pago = Number(res.pago) || 0;
+  res.status_pagamento = saldo <= 0.005 ? "pago" : pago > 0 ? "parcial" : "pendente";
+  return res;
+}
+
+/** Baixa uma conta agrupada e distribui a baixa nas OS vinculadas. */
+export async function registrarRecebimentoContaAgrupada(params: {
+  contaId: string;
+  valor: number;
+  formaPagamento?: string;
+  observacoes?: string;
+}): Promise<RecebimentoResult> {
+  const { data, error } = await supabase.rpc("registrar_recebimento_conta_agrupada" as any, {
+    p_conta_id: params.contaId,
+    p_valor: params.valor,
+    p_forma: params.formaPagamento ?? null,
+    p_obs: params.observacoes ?? null,
+  });
+  if (error) throw error;
+  const res = data as unknown as RecebimentoResult;
+  const saldo = Number(res.saldo) || 0;
+  const pago = Number(res.pago) || 0;
+  res.status_pagamento = saldo <= 0.005 ? "pago" : pago > 0 ? "parcial" : "pendente";
   return res;
 }
 

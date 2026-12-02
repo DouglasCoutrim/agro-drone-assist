@@ -599,3 +599,21 @@ Os selos "Pago"/"Parcial"/"Atrasada" continuam como selos curtos ao lado da píl
 **Observação após o push.** O GitHub reportou no push 49 vulnerabilidades agregadas (2 críticas, 15 altas, 26 moderadas e 6 baixas), embora o único lockfile versionado retorne 4 moderadas de dev e zero em produção no `npm audit --omit=dev`. A API do Dependabot retornou 403 nesta sessão; a lista detalhada precisa ser conferida em Security > Dependabot alerts antes de qualquer novo upgrade forçado.
 
 **Reprocessamento do scanner.** Depois do segundo push (`94ff080`), o GitHub reduziu o aviso agregado de 49 para 1 vulnerabilidade moderada (`security/dependabot/1`), confirmando que o primeiro número era transitório. O pacote/range do alerta restante precisa ser aberto no painel Security, pois a API retornou 403.
+
+
+## 23. Sessão 2026-12-02 — Recebimento agrupado de múltiplas OS em uma única conta
+
+**Pedido.** Ao selecionar duas ou mais OS no recebimento, o saldo restante deve aparecer como uma única conta a receber consolidada, sem perder a receita individual por OS no Financeiro, a rastreabilidade nem a possibilidade de futuras baixas distribuídas.
+
+**Implementado.**
+
+- `drizzle/migrations/0035_recebimento_agrupado_os.sql` cria `contas_receber_os` (vínculos, ordem da cascata, valor, recebido e saldo) e `recebimentos_os_lotes` (idempotência por organização/chave).
+- O RPC `registrar_recebimento_os_lote` valida no servidor quantidade, organização, cliente, duplicidade, saldo e permissões; lança uma receita individual em `financeiro` para cada OS com valor positivo; e cria apenas uma linha em `contas_receber` quando houver saldo agregado. Títulos individuais anteriores são cancelados com observação de consolidação, preservando o histórico.
+- O RPC `registrar_recebimento_conta_agrupada` bloqueia e distribui uma baixa futura nas OS vinculadas em ordem, criando lançamentos individuais no Financeiro e atualizando o saldo agregado.
+- `ReceberOSDialog.tsx` usa o lote para múltiplas OS e mantém o RPC antigo para uma única OS. OS com valor zero continuam no grupo e nos vínculos, sem criar receita zero.
+- `ContasReceber.tsx` exibe as OS vinculadas, permite pesquisa pelos números das OS, impede editar o valor de conta agregada e usa o RPC próprio para baixas futuras. Contas avulsas e contas individuais antigas permanecem no fluxo anterior.
+- `supabase/APROVACAO_recebimento_agrupado_os.sql` é o arquivo para aplicação manual no SQL Editor, sincronizado com a migration.
+
+**Verificação.** `npx tsc --noEmit`, `npm run build`, `npm test` (12 arquivos, 97 testes) e `git diff --check` passaram. O build mantém apenas o aviso preexistente de chunks grandes. A migration não foi aplicada neste ambiente; deve ser executada no Supabase antes de usar o agrupamento em produção.
+
+**Pendência operacional.** Aplicar `supabase/APROVACAO_recebimento_agrupado_os.sql` no projeto Supabase e realizar o teste manual com duas OS do mesmo cliente: total, parcial com a segunda OS recebendo zero na primeira parcela e baixa futura distribuída.
