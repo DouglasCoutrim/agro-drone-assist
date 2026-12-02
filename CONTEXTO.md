@@ -617,3 +617,11 @@ Os selos "Pago"/"Parcial"/"Atrasada" continuam como selos curtos ao lado da píl
 **Verificação.** `npx tsc --noEmit`, `npm run build`, `npm test` (12 arquivos, 97 testes) e `git diff --check` passaram. O build mantém apenas o aviso preexistente de chunks grandes. A migration não foi aplicada neste ambiente; deve ser executada no Supabase antes de usar o agrupamento em produção.
 
 **Pendência operacional.** Aplicar `supabase/APROVACAO_recebimento_agrupado_os.sql` no projeto Supabase e realizar o teste manual com duas OS do mesmo cliente: total, parcial com a segunda OS recebendo zero na primeira parcela e baixa futura distribuída.
+
+## 24. Sessão 2026-12-02 — Correlação NFS-e para pulverização agrícola com drones
+
+**Diagnóstico.** O LivreOS não cadastra NBS por serviço: os códigos fiscais da NFS-e ficam na Configuração Fiscal da empresa. A Edge Function `emitir-nfse-os` já normalizava pontuação com `onlyDigits`, portanto `1.1901.10.00` era enviado à Focus como `119011000`; o problema era a ausência de orientação e de validação explícita da correlação com o item LC 116.
+
+**Correção.** `NfeConfigCard` ganhou o preset opcional **Aplicar correlação agrícola**, que preenche `07.16` e `1.1901.10.00` sem salvar automaticamente. A tela alerta que o enquadramento deve ser confirmado pelo município ou contador e não altera empresas de outros nichos por padrão. A Edge Function agora recusa antes do envio à Focus as combinações incompatíveis entre LC 116 `07.16` e NBS agrícola `119011000`, retornando uma mensagem clara em vez de provocar a rejeição AR017/101275.
+
+**Verificação.** `npx tsc --noEmit`, `npm run build`, `npm test` (12 arquivos, 97 testes) e `git diff --check` passaram. O build mantém apenas o aviso preexistente de chunks grandes. A alteração da Edge Function precisa ser publicada pelo workflow de funções após o push; a configuração fiscal deve ser salva pelo administrador antes da emissão.

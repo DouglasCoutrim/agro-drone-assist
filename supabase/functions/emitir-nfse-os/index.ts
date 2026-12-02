@@ -161,6 +161,14 @@ function validar(config: any, os: any, srv: any): string[] {
   if (!config.mei && !onlyDigits(config.inscricao_municipal)) p.push('Inscrição municipal do prestador não informada.');
   if (onlyDigits(config.codigo_municipio).length !== 7) p.push('Código IBGE do município do prestador não informado.');
   if (!srv.item_lista_servico) p.push('Item da lista de serviço (LC 116) não informado.');
+  const itemLista = onlyDigits(srv.item_lista_servico);
+  const nbs = onlyDigits(config.nfse_codigo_nbs || '');
+  if (itemLista === '0716' && nbs && nbs !== '119011000') {
+    p.push('Correlação fiscal inválida: o item LC 116 07.16 exige o NBS agrícola 1.1901.10.00 (119011000).');
+  }
+  if (nbs === '119011000' && itemLista && itemLista !== '0716') {
+    p.push('Correlação fiscal inválida: o NBS agrícola 1.1901.10.00 deve ser usado com o item LC 116 07.16.');
+  }
   if (srv.valor_servicos <= 0) p.push('Valor dos serviços deve ser maior que zero.');
   if (!srv.discriminacao?.trim()) p.push('Discriminação do serviço não informada.');
   const cli = os.clientes;
