@@ -189,49 +189,54 @@ export function ReceberOSDialog({
     }
 
     setBusy(true);
-    let ok = 0;
-    let totalLancado = 0;
-    const falhas: string[] = [];
-    try {
-      for (const os of selecionadas) {
-        const valor = modo === "total" ? round2(os.saldo) : round2(alocacao[os.id] || 0);
-        if (valor > 0) {
-          try {
-            await registrarRecebimentoOS({
-              osId: os.id,
-              valor,
-              formaPagamento: forma,
-              equipamento: os.equipamento || undefined,
-              observacoes: obs.trim() || undefined,
-            });
-            ok++;
-            totalLancado = round2(totalLancado + valor);
-          } catch (e) {
-            falhas.push(`${os.numero}: ${getErrorMessage(e)}`);
+        // Um único id de grupo para todas as OS recebidas juntas: é ele que agrupa as linhas
+        // em uma só no Contas a Receber e no Financeiro.
+        const grupoId = selecionadas.length > 1 ? novoGrupoId() : null;
+        let ok = 0;
+        let totalLancado = 0;
+        const falhas: string[] = [];
+        try {
+          for (const os of selecionadas) {
+            const valor = modo === "total" ? round2(os.saldo) : round2(alocacao[os.id] || 0);
+            if (valor > 0) {
+              try {
+                await registrarRecebimentoOS({
+                  osId: os.id,
+                  valor,
+                  formaPagamento: forma,
+                  equipamento: os.equipamento || undefined,
+                  observacoes: obs.trim() || undefined,
+                  grupoId,
+                });
+                ok++;
+                totalLancado = round2(totalLancado + valor);
+              } catch (e) {
+                falhas.push(`${os.numero}: ${getErrorMessage(e)}`);
+              }
+            } else if (modo === "parcial") {
+              // OS sem alocação nesta operação (o valor recebido absorveu as anteriores): ela
+              // ainda faz parte do grupo — garante a conta a receber com o saldo e o grupo.
+              try {
+                const { error: contaErr } = await supabase
+                  .from("contas_receber")
+                  .upsert({
+                    organization_id: organization?.id,
+                    ordem_servico_id: os.id,
+                    cliente_id: os.cliente_id,
+                    descricao: `Saldo da OS ${os.numero}`,
+                    equipamento: os.equipamento || null,
+                    valor: round2(os.valor),
+                    valor_recebido: round2(os.totalPago),
+                    status: os.saldo > TOLERANCIA ? "aberto" : "quitado",
+                    observacoes: obs.trim() || null,
+                    recebimento_grupo_id: grupoId,
+                  } as any, { onConflict: "ordem_servico_id" });
+                if (contaErr) throw contaErr;
+              } catch (e) {
+                falhas.push(`${os.numero}: ${getErrorMessage(e)}`);
+              }
+            }
           }
-        } else if (modo === "parcial") {
-          // OS sem alocação nesta operação (o valor recebido absorveu as anteriores): ela
-          // ainda faz parte do grupo — garante que a conta a receber reflita o saldo.
-          try {
-            const { error: contaErr } = await supabase
-              .from("contas_receber")
-              .upsert({
-                organization_id: organization?.id,
-                ordem_servico_id: os.id,
-                cliente_id: os.cliente_id,
-                descricao: `Saldo da OS ${os.numero}`,
-                equipamento: os.equipamento || null,
-                valor: round2(os.valor),
-                valor_recebido: round2(os.totalPago),
-                status: os.saldo > TOLERANCIA ? "aberto" : "quitado",
-                observacoes: obs.trim() || null,
-              } as any, { onConflict: "ordem_servico_id" });
-            if (contaErr) throw contaErr;
-          } catch (e) {
-            falhas.push(`${os.numero}: ${getErrorMessage(e)}`);
-          }
-        }
-      }
 
       if (ok > 0) toast.success(`${ok} recebimento(s) registrado(s) no Financeiro — ${formatCurrency(totalLancado)}!`);
       if (falhas.length > 0) {

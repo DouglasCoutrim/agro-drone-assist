@@ -116,6 +116,8 @@ export interface RecebimentoParams {
   condicoesPagamento?: string;
   vencimento?: string | null;
   observacoes?: string;
+  /** Identificador do recebimento em grupo (mesmo id para todas as OS recebidas juntas). */
+  grupoId?: string | null;
 }
 
 export interface RecebimentoResult {
@@ -140,14 +142,15 @@ export interface RecebimentoResult {
  */
 export async function registrarRecebimentoOS(p: RecebimentoParams): Promise<RecebimentoResult> {
   const { data, error } = await supabase.rpc("registrar_recebimento_os" as any, {
-    p_os_id: p.osId,
-    p_valor: p.valor,
-    p_forma: p.formaPagamento ?? null,
-    p_equipamento: p.equipamento ?? null,
-    p_condicoes: p.condicoesPagamento ?? null,
-    p_vencimento: p.vencimento ?? null,
-    p_obs: p.observacoes ?? null,
-  });
+      p_os_id: p.osId,
+      p_valor: p.valor,
+      p_forma: p.formaPagamento ?? null,
+      p_equipamento: p.equipamento ?? null,
+      p_condicoes: p.condicoesPagamento ?? null,
+      p_vencimento: p.vencimento ?? null,
+      p_obs: p.observacoes ?? null,
+      p_grupo_id: p.grupoId ?? null,
+    });
   if (error) throw error;
   const res = data as unknown as RecebimentoResult;
   // A função publicada devolve `{ os_id, total, pago, saldo, conta_id }`.
