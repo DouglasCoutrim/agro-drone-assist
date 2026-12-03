@@ -7,7 +7,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { CheckCircle2, FileCheck, KeyRound, Loader2, Save, Stethoscope, XCircle } from "lucide-react";
+import { CheckCircle2, FileCheck, KeyRound, Loader2, Save, Sprout, Stethoscope, XCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/hooks/useOrganization";
 import { useViaCep } from "@/hooks/useViaCep";
@@ -156,6 +156,20 @@ export function NfeConfigCard() {
   };
 
   const set = <K extends keyof Cfg>(k: K, v: Cfg[K]) => setCfg((c) => ({ ...c, [k]: v }));
+
+  const aplicarPresetPulverizacaoAgricola = () => {
+    setCfg((c) => ({
+      ...c,
+      nfse_item_lista_servico: "07.16",
+      // 1401 é o código municipal normalmente associado ao item 14.01;
+      // não pode ser carregado junto com o item rural 07.16.
+      nfse_codigo_tributario_municipio: "",
+      nfse_codigo_nbs: "1.1901.10.00",
+    }));
+    toast.success("Correlação fiscal aplicada", {
+      description: "Pulverização agrícola: LC 116 07.16 + NBS 1.1901.10.00. Salve a configuração.",
+    });
+  };
 
   const onCep = async (cep: string) => {
     set("cep", cep);
@@ -343,11 +357,26 @@ export function NfeConfigCard() {
               <p className="text-xs text-muted-foreground">MEI deve emitir pelo Emissor Nacional (Gov.br).</p>
             )}
           </div>
+          <div className="rounded-lg border border-primary/25 bg-primary/5 p-3 space-y-2">
+            <div className="flex items-start gap-2">
+              <Sprout className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+              <div className="space-y-1">
+                <p className="text-sm font-medium">Pulverização agrícola com drones</p>
+                <p className="text-xs text-muted-foreground">
+                  Use a correlação rural <strong>07.16 + 1.1901.10.00</strong>. O município ou o contador
+                  pode exigir outro enquadramento, então o preset não é aplicado automaticamente.
+                </p>
+              </div>
+            </div>
+            <Button type="button" variant="outline" size="sm" onClick={aplicarPresetPulverizacaoAgricola}>
+              Aplicar correlação agrícola
+            </Button>
+          </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <F cfg={cfg} set={set} label="Item da lista de serviço (LC 116) *" k="nfse_item_lista_servico" placeholder="Ex.: 14.01" />
-            <F cfg={cfg} set={set} label="Código de tributação do município" k="nfse_codigo_tributario_municipio" />
+            <F cfg={cfg} set={set} label="Código de tributação do município" k="nfse_codigo_tributario_municipio" placeholder="Código municipal correspondente ao 07.16" />
             <F cfg={cfg} set={set} label="CNAE" k="nfse_codigo_cnae" inputMode="numeric" />
-            <F cfg={cfg} set={set} label="Código NBS" k="nfse_codigo_nbs" inputMode="numeric" placeholder="Ex.: 115021000" />
+            <F cfg={cfg} set={set} label="Código NBS" k="nfse_codigo_nbs" inputMode="numeric" placeholder="Ex.: 1.1901.10.00" />
             <F cfg={cfg} set={set} label="Indicador da operação (INDOP)" k="nfse_codigo_indop" inputMode="numeric" placeholder="Ex.: 100301" />
             <F cfg={cfg} set={set} label="Classificação tributária IBS/CBS" k="nfse_ibs_cbs_class_trib" inputMode="numeric" placeholder="Ex.: 000001" />
             <F cfg={cfg} set={set} label="CST IBS/CBS" k="nfse_ibs_cbs_cst" inputMode="numeric" placeholder="Ex.: 000" />

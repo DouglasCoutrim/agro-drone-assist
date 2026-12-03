@@ -17,7 +17,7 @@ import { useConfirm } from "@/hooks/useConfirm";
 import { useOrganization } from "@/hooks/useOrganization";
 import { formatCurrency, formatDate, getErrorMessage, todayDateInput } from "@/lib/formatters";
 import { todayLocal, round2 } from "@/lib/date-utils";
-import { registrarRecebimentoOS } from "@/lib/os-billing";
+import { registrarRecebimentoContaAgrupada, registrarRecebimentoOS } from "@/lib/os-billing";
 import { calcularKpisContasReceber, estaAtrasada, estaQuitada, saldoEmAberto } from "@/lib/contas-receber";
 import { PremiumCard } from "@/components/premium/PremiumCard";
 import { KpiCard } from "@/components/premium/KpiCard";
@@ -39,6 +39,14 @@ type ContaReceber = {
   status: string;
   observacoes: string | null;
   created_at: string;
+};
+
+type ContaReceberOS = {
+  conta_id: string;
+  ordem_servico_id: string;
+  ordem: number;
+  valor: number;
+  valor_recebido: number;
 };
 
 type Cliente = { id: string; nome: string };
@@ -66,6 +74,7 @@ export default function ContasReceber() {
 
   const hoje = useMemo(() => todayLocal(), []);
   const [contas, setContas] = useState<ContaReceber[]>([]);
+  const [ordensPorConta, setOrdensPorConta] = useState<Record<string, ContaReceberOS[]>>({});
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [numeroOS, setNumeroOS] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
@@ -111,6 +120,24 @@ export default function ContasReceber() {
         .order("vencimento", { ascending: true, nullsFirst: false });
       if (error) throw error;
       setContas((data || []) as unknown as ContaReceber[]);
+
+      const ids = (data || []).map((conta: ContaReceber) => conta.id);
+      if (ids.length > 0) {
+        const { data: vinculos, error: vinculosError } = await supabase
+          .from("contas_receber_os" as any)
+          .select("conta_id, ordem_servico_id, ordem, valor, valor_recebido")
+          .in("conta_id", ids)
+          .order("ordem", { ascending: true });
+        if (!vinculosError) {
+          const mapa: Record<string, ContaReceberOS[]> = {};
+          ((vinculos || []) as ContaReceberOS[]).forEach((vinculo) => {
+            (mapa[vinculo.conta_id] ||= []).push(vinculo);
+          });
+          setOrdensPorConta(mapa);
+        }
+      } else {
+        setOrdensPorConta({});
+      }
     } catch (error) {
       toast.error("Erro ao carregar contas a receber: " + getErrorMessage(error));
     } finally {
@@ -140,6 +167,10 @@ export default function ContasReceber() {
   };
 
   const clienteNome = (id: string | null) => clientes.find((c) => c.id === id)?.nome || "";
+
+  const numerosOSDaConta = (contaId: string) => (ordensPorConta[contaId] || [])
+    .map((vinculo) => numeroOS[vinculo.ordem_servico_id])
+    .filter(Boolean);
 
   const resetForm = () => {
     setFormData({
@@ -172,7 +203,10 @@ export default function ContasReceber() {
       };
       // O valor de uma conta ligada à OS vem da própria OS (fonte única): não é
       // editável aqui para não desalinhar o saldo do recebimento.
-      if (!editing?.ordem_servico_id) payload.valor = formData.valor;
+      const editingHasOS = !!editing && (
+        !!editing.ordem_servico_id || (ordensPorConta[editing.id] || []).length > 0
+      );
+      if (!editingHasOS) payload.valor = formData.valor;
 
       if (editing) {
         const { error } = await contasTable().update(payload).eq("id", editing.id);
@@ -229,6 +263,7 @@ export default function ContasReceber() {
     if (valor <= 0) { toast.error("Informe um valor válido"); return; }
     setReceberLoading(true);
     try {
+      const ordensAgrupadas = ordensPorConta[receberConta.id] || [];
       if (receberConta.ordem_servico_id) {
         // Conta ligada à OS: o RPC lança a receita no financeiro e atualiza a conta,
         // usando o valor da OS como fonte única.
@@ -245,6 +280,18 @@ export default function ContasReceber() {
           toast.success("Recebimento parcial registrado", { description: `Saldo em aberto: ${formatCurrency(Number(res.saldo))}.` });
         } else {
           toast.success("Conta quitada!");
+        }
+      } else if (ordensAgrupadas.length > 0) {
+        const res = await registrarRecebimentoContaAgrupada({
+          contaId: receberConta.id,
+          valor,
+          formaPagamento: receberForma,
+          observacoes: receberObs.trim() || undefined,
+        });
+        if (Number(res.saldo) > TOLERANCIA) {
+          toast.success("Recebimento parcial agrupado registrado", { description: `Saldo em aberto: ${formatCurrency(Number(res.saldo))}.` });
+        } else {
+          toast.success("Conta agrupada quitada!");
         }
       } else {
         // Conta avulsa (sem OS): lança a receita no financeiro e atualiza a conta.
@@ -342,11 +389,11 @@ export default function ContasReceber() {
       return (
         (c.descricao || "").toLowerCase().includes(term) ||
         clienteNome(c.cliente_id).toLowerCase().includes(term) ||
-        (numeroOS[c.ordem_servico_id || ""] || "").toLowerCase().includes(term)
+        (numeroOS[c.ordem_servico_id || ""] || "").toLowerCase().includes(term) ||
+        (ordensPorConta[c.id] || []).some((vinculo) => (numeroOS[vinculo.ordem_servico_id] || "").toLowerCase().includes(term))
       );
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [contas, searchTerm, statusFilter, clientes, numeroOS, hoje]);
+  }, [contas, searchTerm, statusFilter, clientes, numeroOS, ordensPorConta, hoje]);
 
   const statusBadge = (efetivo: ReturnType<typeof statusEfetivo>) => {
     if (efetivo === "quitado") return <Badge className="text-[10px] h-5 bg-success/15 text-success border-success/30" variant="outline">Quitada</Badge>;
@@ -371,8 +418,8 @@ export default function ContasReceber() {
                 <DialogHeader className="shrink-0">
                   <DialogTitle className="text-base">{editing ? "Editar Conta a Receber" : "Nova Conta a Receber"}</DialogTitle>
                   <DialogDescription className="text-xs">
-                    {editing?.ordem_servico_id
-                      ? "Conta gerada pela OS: o valor é definido pela ordem de serviço."
+                    {editing?.ordem_servico_id || (editing && (ordensPorConta[editing.id] || []).length > 0)
+                      ? "Conta gerada por OS: o valor é definido pelo recebimento e não pode ser editado."
                       : "Cadastre um valor a receber com o vencimento"}
                   </DialogDescription>
                 </DialogHeader>
@@ -395,7 +442,7 @@ export default function ContasReceber() {
                       </div>
                       <div className="space-y-1.5">
                         <Label className="text-xs">Valor (R$) *</Label>
-                        {editing?.ordem_servico_id ? (
+                        {editing?.ordem_servico_id || (editing && (ordensPorConta[editing.id] || []).length > 0) ? (
                           <div className="flex items-center gap-2 h-9 rounded-md border bg-muted/30 px-3 text-sm">
                             <Lock className="h-3.5 w-3.5 text-muted-foreground" />
                             <span className="tabular-nums">{formatCurrency(editing.valor)}</span>
@@ -501,7 +548,11 @@ export default function ContasReceber() {
                     case "descricao": {
                       const os = numeroOS[row.ordem_servico_id || ""];
                       const cliente = clienteNome(row.cliente_id);
-                      const sub = [cliente, os ? `OS ${os}` : "Avulsa"].filter(Boolean).join(" · ");
+                      const osAgrupadas = numerosOSDaConta(row.id);
+                      const origem = osAgrupadas.length > 0
+                        ? `${osAgrupadas.length} OS: ${osAgrupadas.join(", ")}`
+                        : os ? `OS ${os}` : "Avulsa";
+                      const sub = [cliente, origem].filter(Boolean).join(" · ");
                       return (
                         <div className="min-w-0">
                           <p className="text-sm font-medium truncate max-w-[260px]">{row.descricao || "Conta a receber"}</p>
@@ -562,6 +613,7 @@ export default function ContasReceber() {
             {viewing && (() => {
               const efetivo = statusEfetivo(viewing);
               const os = numeroOS[viewing.ordem_servico_id || ""];
+              const osAgrupadas = numerosOSDaConta(viewing.id);
               return (
                 <>
                   <div className="flex-1 overflow-y-auto p-4">
@@ -573,7 +625,7 @@ export default function ContasReceber() {
                       <div><p className="text-[10px] text-muted-foreground uppercase tracking-wide">Em aberto</p><p className={`text-sm font-bold ${efetivo === "quitado" || efetivo === "cancelado" ? "text-success" : "text-amber-600"}`}>{formatCurrency(efetivo === "quitado" || efetivo === "cancelado" ? 0 : saldoEmAberto(viewing))}</p></div>
                       <div><p className="text-[10px] text-muted-foreground uppercase tracking-wide">Vencimento</p><p className="text-sm font-medium">{formatDate(viewing.vencimento)}</p></div>
                       <div><p className="text-[10px] text-muted-foreground uppercase tracking-wide">Cliente</p><p className="text-sm font-medium">{clienteNome(viewing.cliente_id) || "-"}</p></div>
-                      <div><p className="text-[10px] text-muted-foreground uppercase tracking-wide">Origem</p><p className="text-sm font-medium">{os ? `OS ${os}` : "Avulsa"}</p></div>
+                      <div className={osAgrupadas.length > 0 ? "col-span-2" : undefined}><p className="text-[10px] text-muted-foreground uppercase tracking-wide">Origem</p><p className="text-sm font-medium">{osAgrupadas.length > 0 ? `${osAgrupadas.length} OS: ${osAgrupadas.join(", ")}` : os ? `OS ${os}` : "Avulsa"}</p></div>
                       <div><p className="text-[10px] text-muted-foreground uppercase tracking-wide">Equipamento</p><p className="text-sm font-medium">{viewing.equipamento || "-"}</p></div>
                       {viewing.condicoes_pagamento && <div className="col-span-2"><p className="text-[10px] text-muted-foreground uppercase tracking-wide">Condições de pagamento</p><p className="text-sm font-medium">{viewing.condicoes_pagamento}</p></div>}
                       {viewing.observacoes && <div className="col-span-2"><p className="text-[10px] text-muted-foreground uppercase tracking-wide">Observações</p><p className="text-sm whitespace-pre-wrap">{viewing.observacoes}</p></div>}

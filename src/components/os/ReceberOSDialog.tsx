@@ -10,10 +10,9 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Loader2, CreditCard, Search } from "lucide-react";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/hooks/useOrganization";
 import { formatCurrency, formatDate, getErrorMessage } from "@/lib/formatters";
-import { fetchOsComValores, registrarRecebimentoOS, type OsCobranca } from "@/lib/os-billing";
+import { fetchOsComValores, registrarRecebimentoOS, registrarRecebimentoOSLote, type OsCobranca } from "@/lib/os-billing";
 
 const TOLERANCIA = 0.005;
 
@@ -53,9 +52,9 @@ function alocarValor(valor: number, contas: OsCobranca[]): Record<string, number
  *
  * Lista as OS com saldo em aberto (fonte: `fetchOsComValores`) e permite escolher uma ou
  * mais OS. No modo "total" cada OS é quitada pelo próprio saldo; no modo "parcial" o valor
- * informado é aplicado às OS selecionadas em cascata (mais antigas primeiro). Todo
- * lançamento passa pelo RPC `registrar_recebimento_os`, sempre por OS — é ele que lança a
- * receita no Financeiro e atualiza a conta a receber de cada uma.
+ * informado é aplicado às OS selecionadas em cascata (mais antigas primeiro). Uma seleção
+ * com várias OS chega ao banco como uma única transação, que cria uma conta a receber
+ * agregada; o Financeiro mantém a origem individual por OS.
  */
 export function ReceberOSDialog({
   open,
@@ -189,63 +188,40 @@ export function ReceberOSDialog({
     }
 
     setBusy(true);
-        // Um único id de grupo para todas as OS recebidas juntas: é ele que agrupa as linhas
-        // em uma só no Contas a Receber e no Financeiro.
-        const grupoId = selecionadas.length > 1 ? novoGrupoId() : null;
-        let ok = 0;
-        let totalLancado = 0;
-        const falhas: string[] = [];
-        try {
-          for (const os of selecionadas) {
-            const valor = modo === "total" ? round2(os.saldo) : round2(alocacao[os.id] || 0);
-            if (valor > 0) {
-              try {
-                await registrarRecebimentoOS({
-                  osId: os.id,
-                  valor,
-                  formaPagamento: forma,
-                  equipamento: os.equipamento || undefined,
-                  observacoes: obs.trim() || undefined,
-                  grupoId,
-                });
-                ok++;
-                totalLancado = round2(totalLancado + valor);
-              } catch (e) {
-                falhas.push(`${os.numero}: ${getErrorMessage(e)}`);
-              }
-            } else if (modo === "parcial") {
-              // OS sem alocação nesta operação (o valor recebido absorveu as anteriores): ela
-              // ainda faz parte do grupo — garante a conta a receber com o saldo e o grupo.
-              try {
-                const { error: contaErr } = await supabase
-                  .from("contas_receber")
-                  .upsert({
-                    organization_id: organization?.id,
-                    ordem_servico_id: os.id,
-                    cliente_id: os.cliente_id,
-                    descricao: `Saldo da OS ${os.numero}`,
-                    equipamento: os.equipamento || null,
-                    valor: round2(os.valor),
-                    valor_recebido: round2(os.totalPago),
-                    status: os.saldo > TOLERANCIA ? "aberto" : "quitado",
-                    observacoes: obs.trim() || null,
-                    recebimento_grupo_id: grupoId,
-                  } as any, { onConflict: "ordem_servico_id" });
-                if (contaErr) throw contaErr;
-              } catch (e) {
-                falhas.push(`${os.numero}: ${getErrorMessage(e)}`);
-              }
-            }
-          }
+    let totalLancado = 0;
+    try {
+      const itens = ordenadas
+        .map((os) => ({ osId: os.id, valor: modo === "total" ? round2(os.saldo) : round2(alocacao[os.id] || 0) }));
+      totalLancado = round2(itens.reduce((s, item) => s + item.valor, 0));
 
-      if (ok > 0) toast.success(`${ok} recebimento(s) registrado(s) no Financeiro — ${formatCurrency(totalLancado)}!`);
-      if (falhas.length > 0) {
-        toast.error(`Falha em ${falhas.length} OS: ${falhas.slice(0, 3).join(" | ")}${falhas.length > 3 ? "…" : ""}`);
+      if (totalLancado <= 0) {
+        throw new Error("O valor informado não gera nenhum recebimento para as OS selecionadas.");
       }
-      if (ok > 0) {
-        onOpenChange(false);
-        onDone?.();
+
+      if (itens.length > 1) {
+        await registrarRecebimentoOSLote({
+          itens,
+          formaPagamento: forma,
+          observacoes: obs.trim() || undefined,
+        });
+      } else if (itens.length === 1) {
+        const os = selecionadas.find((item) => item.id === itens[0].osId);
+        await registrarRecebimentoOS({
+          osId: itens[0].osId,
+          valor: itens[0].valor,
+          formaPagamento: forma,
+          equipamento: os?.equipamento || undefined,
+          observacoes: obs.trim() || undefined,
+        });
       }
+
+      toast.success(
+        itens.length > 1
+          ? `Recebimento agrupado registrado — ${itens.length} OS, ${formatCurrency(totalLancado)}!`
+          : `Recebimento registrado no Financeiro — ${formatCurrency(totalLancado)}!`,
+      );
+      onOpenChange(false);
+      onDone?.();
     } finally {
       setBusy(false);
     }

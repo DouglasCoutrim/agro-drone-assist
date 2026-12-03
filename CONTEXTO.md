@@ -599,3 +599,37 @@ Os selos "Pago"/"Parcial"/"Atrasada" continuam como selos curtos ao lado da píl
 **Observação após o push.** O GitHub reportou no push 49 vulnerabilidades agregadas (2 críticas, 15 altas, 26 moderadas e 6 baixas), embora o único lockfile versionado retorne 4 moderadas de dev e zero em produção no `npm audit --omit=dev`. A API do Dependabot retornou 403 nesta sessão; a lista detalhada precisa ser conferida em Security > Dependabot alerts antes de qualquer novo upgrade forçado.
 
 **Reprocessamento do scanner.** Depois do segundo push (`94ff080`), o GitHub reduziu o aviso agregado de 49 para 1 vulnerabilidade moderada (`security/dependabot/1`), confirmando que o primeiro número era transitório. O pacote/range do alerta restante precisa ser aberto no painel Security, pois a API retornou 403.
+
+
+## 23. Sessão 2026-12-02 — Recebimento agrupado de múltiplas OS em uma única conta
+
+**Pedido.** Ao selecionar duas ou mais OS no recebimento, o saldo restante deve aparecer como uma única conta a receber consolidada, sem perder a receita individual por OS no Financeiro, a rastreabilidade nem a possibilidade de futuras baixas distribuídas.
+
+**Implementado.**
+
+- `drizzle/migrations/0035_recebimento_agrupado_os.sql` cria `contas_receber_os` (vínculos, ordem da cascata, valor, recebido e saldo) e `recebimentos_os_lotes` (idempotência por organização/chave).
+- O RPC `registrar_recebimento_os_lote` valida no servidor quantidade, organização, cliente, duplicidade, saldo e permissões; lança uma receita individual em `financeiro` para cada OS com valor positivo; e cria apenas uma linha em `contas_receber` quando houver saldo agregado. Títulos individuais anteriores são cancelados com observação de consolidação, preservando o histórico.
+- O RPC `registrar_recebimento_conta_agrupada` bloqueia e distribui uma baixa futura nas OS vinculadas em ordem, criando lançamentos individuais no Financeiro e atualizando o saldo agregado.
+- `ReceberOSDialog.tsx` usa o lote para múltiplas OS e mantém o RPC antigo para uma única OS. OS com valor zero continuam no grupo e nos vínculos, sem criar receita zero.
+- `ContasReceber.tsx` exibe as OS vinculadas, permite pesquisa pelos números das OS, impede editar o valor de conta agregada e usa o RPC próprio para baixas futuras. Contas avulsas e contas individuais antigas permanecem no fluxo anterior.
+- `supabase/APROVACAO_recebimento_agrupado_os.sql` é o arquivo para aplicação manual no SQL Editor, sincronizado com a migration.
+
+**Verificação.** `npx tsc --noEmit`, `npm run build`, `npm test` (12 arquivos, 97 testes) e `git diff --check` passaram. O build mantém apenas o aviso preexistente de chunks grandes. A migration não foi aplicada neste ambiente; deve ser executada no Supabase antes de usar o agrupamento em produção.
+
+**Pendência operacional.** Aplicar `supabase/APROVACAO_recebimento_agrupado_os.sql` no projeto Supabase e realizar o teste manual com duas OS do mesmo cliente: total, parcial com a segunda OS recebendo zero na primeira parcela e baixa futura distribuída.
+
+## 24. Sessão 2026-12-02 — Correlação NFS-e para pulverização agrícola com drones
+
+**Diagnóstico.** O LivreOS não cadastra NBS por serviço: os códigos fiscais da NFS-e ficam na Configuração Fiscal da empresa. A Edge Function `emitir-nfse-os` já normalizava pontuação com `onlyDigits`, portanto `1.1901.10.00` era enviado à Focus como `119011000`; o problema era a ausência de orientação e de validação explícita da correlação com o item LC 116.
+
+**Correção.** `NfeConfigCard` ganhou o preset opcional **Aplicar correlação agrícola**, que preenche `07.16` e `1.1901.10.00` sem salvar automaticamente. A tela alerta que o enquadramento deve ser confirmado pelo município ou contador e não altera empresas de outros nichos por padrão. A Edge Function agora recusa antes do envio à Focus as combinações incompatíveis entre LC 116 `07.16` e NBS agrícola `119011000`, retornando uma mensagem clara em vez de provocar a rejeição AR017/101275.
+
+**Verificação.** `npx tsc --noEmit`, `npm run build`, `npm test` (12 arquivos, 97 testes) e `git diff --check` passaram. O build mantém apenas o aviso preexistente de chunks grandes. A alteração da Edge Function precisa ser publicada pelo workflow de funções após o push; a configuração fiscal deve ser salva pelo administrador antes da emissão.
+
+## 25. Sessão 2026-12-02 (2) — Rejeição NFS-e persistente por código municipal legado
+
+**Diagnóstico pela tela enviada.** A emissão estava com item LC 116 `07.16`, mas o campo Código de tributação municipal permanecia `1401`, valor associado ao enquadramento anterior `14.01`. A tela também não mostrava o NBS efetivo enviado pela configuração fiscal.
+
+**Correção.** O preset agrícola agora limpa o código municipal legado e mantém `07.16 + 1.1901.10.00`; a tela Nova NFS-e mostra o NBS configurado e alerta visualmente quando a combinação rural aparece com `1401`; a Edge Function bloqueia `07.16 + 1401` antes de criar/enviar a nota e orienta informar o código municipal correspondente ao 07.16 ou deixá-lo vazio quando a prefeitura aceitar.
+
+**Verificação.** TypeScript, build, 12 arquivos/97 testes Vitest e `git diff --check` aprovados. Para a emissão, o administrador deve reaplicar o preset agrícola na Configuração Fiscal, salvar, e confirmar com o município o código municipal específico — não existe um código municipal universal substituto para `1401`.

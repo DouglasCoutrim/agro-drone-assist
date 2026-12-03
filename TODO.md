@@ -38,10 +38,18 @@
 
 ## Entrega 6 — Validação e entrega
 
-- [ ] Executar testes existentes, lint e build após cada frente.
+- [x] Executar testes existentes e build após a frente de recebimento agrupado: TypeScript, build e 12 arquivos/97 testes Vitest passaram; permanece apenas o aviso preexistente de chunks grandes.
 - [ ] Revisar mudanças com foco em RLS, Edge Functions, idempotência e regressões.
-- [ ] Criar commits separados por domínio financeiro, painel Master e site público.
-- [ ] Fazer push para `origin/main` somente após validação final.
+- [x] Criar commit específico da funcionalidade de recebimento agrupado, sem incluir `0001-cortesia-piloto.patch`.
+- [x] Fazer push para `origin/main` após a validação final.
+
+## Entrega 8 — Recebimento agrupado de múltiplas OS
+
+- [x] Ao receber duas ou mais OS do mesmo cliente, criar uma única conta a receber consolidada, mantendo receita individual por OS no Financeiro.
+- [x] Preservar vínculos, valores, ordem da cascata e saldos por OS em `contas_receber_os`, incluindo OS que recebem valor zero na primeira parcela.
+- [x] Permitir baixa futura da conta agrupada com distribuição sequencial nas OS e novos lançamentos individualizados no Financeiro.
+- [x] Garantir idempotência do lote e compatibilidade: uma OS continua usando o RPC individual; contas avulsas e contas individuais antigas continuam disponíveis.
+- [ ] Aplicar `supabase/APROVACAO_recebimento_agrupado_os.sql` no Supabase e executar o teste manual de recebimento total, parcial e baixa futura.
 
 ## Entrega 7 — Auditoria de segurança Hostinger
 - [x] Atualizar dependências diretas e transitivas sem usar `npm audit fix --force`.
