@@ -234,9 +234,9 @@ begin
       nullif(btrim(p_obs), '')), '');
     if _valor_item > 0 then
       insert into public.financeiro
-        (organization_id, ordem_servico_id, usuario_id, tipo, categoria, descricao, valor, data_transacao, observacoes)
+        (organization_id, ordem_servico_id, usuario_id, tipo, categoria, descricao, valor, data_transacao, observacoes, origem_recebimento_os)
       values
-        (_org, _os_id, _uid, 'receita', 'Serviços', 'Recebimento agrupado OS ' || coalesce(_numero, ''), _valor_item, current_date, _obs);
+        (_org, _os_id, _uid, 'receita', 'Serviços', 'Recebimento agrupado OS ' || coalesce(_numero, ''), _valor_item, current_date, _obs, 'recebimento_os');
     end if;
 
     _pago_depois := round(_pago_antes + _valor_item, 2);
@@ -358,9 +358,9 @@ begin
     _aplicar := round(least(_saldo_os, p_valor), 2);
     select os.numero into _numero from public.ordens_servico os where os.id = _os_id for update;
     insert into public.financeiro
-      (organization_id, ordem_servico_id, usuario_id, tipo, categoria, descricao, valor, data_transacao, observacoes)
+      (organization_id, ordem_servico_id, usuario_id, tipo, categoria, descricao, valor, data_transacao, observacoes, origem_recebimento_os)
     values
-      (_org, _os_id, _uid, 'receita', 'Serviços', 'Baixa conta agrupada OS ' || coalesce(_numero, ''), _aplicar, current_date, _obs);
+      (_org, _os_id, _uid, 'receita', 'Serviços', 'Baixa conta agrupada OS ' || coalesce(_numero, ''), _aplicar, current_date, _obs, 'recebimento_os');
     update public.contas_receber_os
        set valor_recebido = round(valor_recebido + _aplicar, 2)
      where conta_id = p_conta_id and ordem_servico_id = _os_id;

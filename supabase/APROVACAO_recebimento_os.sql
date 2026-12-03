@@ -149,10 +149,10 @@ begin
             nullif(btrim(p_obs), '')), '');
 
   insert into public.financeiro
-    (organization_id, ordem_servico_id, usuario_id, tipo, categoria, descricao, valor, data_transacao, observacoes)
+    (organization_id, ordem_servico_id, usuario_id, tipo, categoria, descricao, valor, data_transacao, observacoes, origem_recebimento_os)
   values
     (_org, p_os_id, _uid, 'receita', 'Serviços',
-     'Recebimento OS ' || coalesce(_numero, ''), p_valor, current_date, _obs);
+     'Recebimento OS ' || coalesce(_numero, ''), p_valor, current_date, _obs, 'recebimento_os');
 
   _pago := round(_pago + p_valor, 2);
   _saldo := round(_total - _pago, 2);

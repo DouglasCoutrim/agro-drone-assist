@@ -20,7 +20,7 @@ import { useOrganization } from "@/hooks/useOrganization";
 import { formatCurrency, formatDate, parseDate, todayDateInput } from "@/lib/formatters";
 import { somarReceitas, somarDespesas, somarComissoes } from "@/lib/financeiro-helpers";
 import { CobrancaClienteDialog } from "@/components/financeiro/CobrancaClienteDialog";
-import { fetchOsComValores, registrarRecebimentoOS, OsCobranca } from "@/lib/os-billing";
+import { cancelarRecebimentoFinanceiro, fetchOsComValores, registrarRecebimentoOS, OsCobranca } from "@/lib/os-billing";
 import { PremiumCard } from "@/components/premium/PremiumCard";
 import { KpiCard } from "@/components/premium/KpiCard";
 import { PremiumTable } from "@/components/premium/PremiumTable";
@@ -96,7 +96,7 @@ export default function Financeiro() {
   const fetchTransacoes = async () => {
     if (!organization?.id) return;
     try {
-      const { data, error } = await supabase.from('financeiro').select('*').eq('organization_id', organization.id).order('data_transacao', { ascending: false });
+      const { data, error } = await (supabase.from('financeiro') as any).select('*').eq('organization_id', organization.id).is('estornado_em', null).order('data_transacao', { ascending: false });
       if (error) throw error;
       setTransacoes(data || []);
     } catch {
@@ -144,11 +144,22 @@ export default function Financeiro() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!await confirm({ title: 'Excluir transação', description: 'Esta ação não pode ser desfeita.', variant: 'destructive', confirmText: 'Excluir' })) return;
+    const transacao = transacoes.find((item) => item.id === id) as (Transacao & { origem_recebimento_os?: string; origem_conta_receber_id?: string | null }) | undefined;
+    const recebimento = transacao?.origem_recebimento_os === 'recebimento_os' || !!transacao?.origem_conta_receber_id;
+    if (!await confirm({
+      title: recebimento ? 'Estornar recebimento' : 'Excluir transação',
+      description: recebimento ? 'O lançamento sairá dos totais do Financeiro e a conta/OS será recalculada. O histórico permanecerá auditável.' : 'Esta ação não pode ser desfeita.',
+      variant: 'destructive', confirmText: recebimento ? 'Estornar' : 'Excluir'
+    })) return;
     try {
-      const { error } = await supabase.from('financeiro').delete().eq('id', id);
-      if (error) throw error;
-      toast.success('Transação excluída!');
+      if (recebimento) {
+        await cancelarRecebimentoFinanceiro(id, 'Estorno solicitado na tela Financeiro');
+        toast.success('Recebimento estornado!');
+      } else {
+        const { error } = await supabase.from('financeiro').delete().eq('id', id);
+        if (error) throw error;
+        toast.success('Transação excluída!');
+      }
       fetchTransacoes();
     } catch (error: any) {
       toast.error('Erro ao excluir: ' + (error?.message || 'Tente novamente'));

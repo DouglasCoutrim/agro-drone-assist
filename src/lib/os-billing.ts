@@ -46,7 +46,8 @@ export async function fetchOsComValores(orgId: string, clienteId?: string): Prom
       .from("financeiro")
       .select("ordem_servico_id, valor, tipo")
       .eq("organization_id", orgId)
-      .in("ordem_servico_id", ids),
+      .in("ordem_servico_id", ids)
+      .is("estornado_em", null),
     supabase
       .from("itens_os")
       .select("ordem_servico_id, valor_total")
@@ -218,6 +219,24 @@ export async function registrarRecebimentoContaAgrupada(params: {
   const pago = Number(res.pago) || 0;
   res.status_pagamento = saldo <= 0.005 ? "pago" : pago > 0 ? "parcial" : "pendente";
   return res;
+}
+
+/** Estorna um lançamento de recebimento sem apagar seu registro auditável. */
+export async function cancelarRecebimentoFinanceiro(financeiroId: string, motivo?: string): Promise<void> {
+  const { error } = await supabase.rpc("cancelar_recebimento_financeiro" as any, {
+    p_financeiro_id: financeiroId,
+    p_motivo: motivo ?? null,
+  });
+  if (error) throw error;
+}
+
+/** Cancela a conta e estorna atomicamente todos os recebimentos que a compõem. */
+export async function cancelarRecebimentoConta(contaId: string, motivo?: string): Promise<void> {
+  const { error } = await supabase.rpc("cancelar_recebimento_conta" as any, {
+    p_conta_id: contaId,
+    p_motivo: motivo ?? null,
+  });
+  if (error) throw error;
 }
 
 export interface PagamentoConfig {

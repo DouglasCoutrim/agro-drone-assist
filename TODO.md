@@ -62,3 +62,6 @@
 - [ ] Configurar/rotacionar secrets no projeto Supabase e validar `verify_jwt` no ambiente de produção.
 - [ ] Migrar ou executar com Bun os testes legados excluídos do gate Vitest.
 - [ ] Conferir no GitHub Security > Dependabot alerts os 49 alertas reportados após o push; obter pacote e range de cada um antes de qualquer `--force`.
+
+- [ ] Aplicar e validar no Supabase a migration `0036_cancelamento_recebimento_os.sql`/`supabase/APROVACAO_cancelamento_recebimento_os.sql`.
+- [ ] Testar em homologação: recebimento total, parcial, lote agrupado, baixa agrupada, estorno pela conta e estorno pelo Financeiro.

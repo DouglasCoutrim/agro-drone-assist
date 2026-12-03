@@ -17,7 +17,7 @@ import { useConfirm } from "@/hooks/useConfirm";
 import { useOrganization } from "@/hooks/useOrganization";
 import { formatCurrency, formatDate, getErrorMessage, todayDateInput } from "@/lib/formatters";
 import { todayLocal, round2 } from "@/lib/date-utils";
-import { registrarRecebimentoContaAgrupada, registrarRecebimentoOS } from "@/lib/os-billing";
+import { cancelarRecebimentoConta, registrarRecebimentoContaAgrupada, registrarRecebimentoOS } from "@/lib/os-billing";
 import { calcularKpisContasReceber, estaAtrasada, estaQuitada, saldoEmAberto } from "@/lib/contas-receber";
 import { PremiumCard } from "@/components/premium/PremiumCard";
 import { KpiCard } from "@/components/premium/KpiCard";
@@ -301,7 +301,7 @@ export default function ContasReceber() {
           receberObs.trim(),
         ].filter(Boolean).join(" | ");
 
-        const { error: finErr } = await supabase.from("financeiro").insert({
+        const { error: finErr } = await (supabase.from("financeiro") as any).insert({
           organization_id: organization.id,
           usuario_id: user.id,
           tipo: "receita",
@@ -310,6 +310,7 @@ export default function ContasReceber() {
           valor,
           data_transacao: todayLocal(),
           observacoes: relatorio,
+          origem_conta_receber_id: receberConta.id,
         });
         if (finErr) throw finErr;
 
@@ -337,14 +338,13 @@ export default function ContasReceber() {
 
   const cancelarConta = async (conta: ContaReceber) => {
     if (!await confirm({
-      title: "Cancelar conta a receber",
-      description: `"${conta.descricao || "Conta"}" deixará de aparecer como valor a receber. O histórico é mantido.`,
-      confirmText: "Cancelar conta",
+      title: "Cancelar recebimento e conta",
+      description: `Os recebimentos de "${conta.descricao || "Conta"}" serão estornados do Financeiro e a conta será cancelada. O histórico permanecerá auditável.`,
+      confirmText: "Estornar e cancelar",
     })) return;
     try {
-      const { error } = await contasTable().update({ status: "cancelado" }).eq("id", conta.id);
-      if (error) throw error;
-      toast.success("Conta cancelada!");
+      await cancelarRecebimentoConta(conta.id, "Cancelamento solicitado na tela Contas a Receber");
+      toast.success("Recebimento estornado e conta cancelada!");
       setViewing(null);
       fetchContas();
     } catch (error) {

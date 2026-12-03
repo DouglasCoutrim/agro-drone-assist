@@ -633,3 +633,7 @@ Os selos "Pago"/"Parcial"/"Atrasada" continuam como selos curtos ao lado da píl
 **Correção.** O preset agrícola agora limpa o código municipal legado e mantém `07.16 + 1.1901.10.00`; a tela Nova NFS-e mostra o NBS configurado e alerta visualmente quando a combinação rural aparece com `1401`; a Edge Function bloqueia `07.16 + 1401` antes de criar/enviar a nota e orienta informar o código municipal correspondente ao 07.16 ou deixá-lo vazio quando a prefeitura aceitar.
 
 **Verificação.** TypeScript, build, 12 arquivos/97 testes Vitest e `git diff --check` aprovados. Para a emissão, o administrador deve reaplicar o preset agrícola na Configuração Fiscal, salvar, e confirmar com o município o código municipal específico — não existe um código municipal universal substituto para `1401`.
+
+## 2026-12-03 — Cancelamento seguro de recebimentos e consistência financeira
+
+Implementada a migration `0036_cancelamento_recebimento_os.sql` (e o arquivo de aprovação correspondente) com rastreabilidade dos lançamentos gerados por recebimentos de OS, suporte a estorno auditável sem apagar a linha original, recomposição de contas individuais e agrupadas e proteção contra estorno de receitas manuais. As telas Contas a Receber e Financeiro passaram a chamar RPCs transacionais; recebimentos avulsos também ficam vinculados à conta de origem. A aplicação da migration no Supabase é obrigatória antes de usar a funcionalidade.
