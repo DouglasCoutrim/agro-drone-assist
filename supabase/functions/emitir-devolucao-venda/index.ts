@@ -110,19 +110,25 @@ Deno.serve(async (req) => {
     const simples = config.regime_tributario === 1 || config.regime_tributario === 2;
     const items = linhas.map(({ it, e, quantidade }, idx) => {
       const unit = Number(it.preco_unitario);
+      // Calcula o desconto proporcional à quantidade devolvida
+      const qtdOriginal = Number(it.quantidade);
+      const descontoOriginal = Number(it.desconto_valor || 0);
+      const descontoProporcional = qtdOriginal > 0 ? Number(((descontoOriginal * quantidade) / qtdOriginal).toFixed(2)) : 0;
       return {
         numero_item: idx + 1, codigo_produto: e.codigo || `ITEM${idx + 1}`, descricao: it.nome_produto,
         codigo_ncm: onlyDigits(e.ncm || it.ncm), cfop, unidade_comercial: e.unidade || 'UN', unidade_tributavel: e.unidade || 'UN',
         quantidade_comercial: quantidade, quantidade_tributavel: quantidade,
         valor_unitario_comercial: unit, valor_unitario_tributavel: unit,
-        valor_bruto: Number((quantidade * unit).toFixed(2)), inclui_no_total: 1,
+        valor_bruto: Number((quantidade * unit).toFixed(2)),
+        ...(descontoProporcional > 0 ? { valor_desconto: descontoProporcional } : {}),
+        inclui_no_total: 1,
         codigo_barras_comercial: e.gtin || 'SEM GTIN', codigo_barras_tributavel: e.gtin || 'SEM GTIN', icms_origem: Number(e.origem ?? 0),
         icms_situacao_tributaria: simples ? (regra!.csosn || '900') : (regra!.cst_icms || '90'),
         pis_situacao_tributaria: regra!.cst_pis || (simples ? '49' : '98'),
         cofins_situacao_tributaria: regra!.cst_cofins || (simples ? '49' : '98'),
       };
     });
-    const total = Number(items.reduce((s, i) => s + i.valor_bruto, 0).toFixed(2));
+    const total = Number(items.reduce((s, i) => s + (i.valor_bruto - (i.valor_desconto || 0)), 0).toFixed(2));
     const chaveOrigem = onlyDigits(origem.chave_acesso);
 
     const payload = {
