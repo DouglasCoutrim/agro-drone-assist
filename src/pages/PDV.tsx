@@ -63,7 +63,9 @@ async function buscarProdutos(organizationId: string, termo: string) {
   return [...(data || []), ...servicos];
 }
 
-interface Linha { key: string; produto_id: string; codigo: string; nome: string; ncm: string; cfop: string; qtd: number; preco: number; pct: number; max: number; servico?: boolean; }
+type ModoDesconto = "pct" | "valor";
+
+interface Linha { key: string; produto_id: string; codigo: string; nome: string; ncm: string; cfop: string; qtd: number; preco: number; pct: number; descValor: number; modoDesc: ModoDesconto; max: number; servico?: boolean; }
 
 export default function PDV() {
   const navigate = useNavigate();
@@ -97,7 +99,15 @@ export default function PDV() {
     return () => clearTimeout(timeout);
   }, [termoBusca, organization?.id]);
 
-  const calc = (l: Linha) => ({ desc: calcularValorDesconto(l.qtd, l.preco, l.pct), total: calcularTotalComDesconto(l.qtd, l.preco, l.pct) });
+  const calc = (l: Linha) => {
+      const bruto = l.qtd * l.preco;
+      if (l.modoDesc === "valor") {
+        const desc = Math.min(l.descValor, bruto);
+        return { desc, total: bruto - desc };
+      }
+      // modo percentual
+      return { desc: calcularValorDesconto(l.qtd, l.preco, l.pct), total: calcularTotalComDesconto(l.qtd, l.preco, l.pct) };
+    };
   const subtotal = useMemo(() => linhas.reduce((s, l) => s + l.qtd * l.preco, 0), [linhas]);
   const descontos = useMemo(() => linhas.reduce((s, l) => s + calc(l).desc, 0), [linhas]);
   const total = Math.max(0, Math.round((subtotal - descontos) * 100) / 100);
@@ -113,7 +123,7 @@ export default function PDV() {
     setLinhas((prev) => {
       const ex = prev.find((l) => l.produto_id === id);
       if (ex) return prev.map((l) => (l === ex ? { ...l, qtd: l.qtd + 1 } : l));
-      return [...prev, { key: crypto.randomUUID(), produto_id: id, codigo: p.codigo || "", nome: p.descricao, ncm: p.ncm || "", cfop: p.servico ? "" : (p.cfop || "5102"), servico: !!p.servico, qtd: 1, preco: Number(p.preco_venda) || 0, pct: 0, max: Number(p.desconto_maximo_percentual) || 0 }];
+      return [...prev, { key: crypto.randomUUID(), produto_id: id, codigo: p.codigo || "", nome: p.descricao, ncm: p.ncm || "", cfop: p.servico ? "" : (p.cfop || "5102"), servico: !!p.servico, qtd: 1, preco: Number(p.preco_venda) || 0, pct: 0, descValor: 0, modoDesc: "pct" as ModoDesconto, max: Number(p.desconto_maximo_percentual) || 0 }];
     });
     setTermoBusca("");
     setResultados([]);
@@ -133,15 +143,19 @@ export default function PDV() {
   };
 
   const upd = (key: string, patch: Partial<Linha>) => setLinhas((prev) => prev.map((l) => {
-    if (l.key !== key) return l;
-    const n = { ...l, ...patch };
-    if (patch.pct !== undefined) {
-      const r = limitarPercentualDesconto(patch.pct, l.max);
-      if (r.limitado) toast.warning(`Desconto máximo deste item: ${tetoDesconto(l.max)}%`);
-      n.pct = r.percentual;
-    }
-    return n;
-  }));
+      if (l.key !== key) return l;
+      const n = { ...l, ...patch };
+      if (patch.pct !== undefined) {
+        const r = limitarPercentualDesconto(patch.pct, l.max);
+        if (r.limitado) toast.warning(`Desconto máximo deste item: ${tetoDesconto(l.max)}%`);
+        n.pct = r.percentual;
+      }
+      if (patch.descValor !== undefined) {
+        const bruto = n.qtd * n.preco;
+        n.descValor = Math.max(0, Math.min(patch.descValor, bruto));
+      }
+      return n;
+    }));
 
   const gerarRecibo = async (venda: any) => {
     const { data: e } = await supabase.from("empresa_config").select("nome_empresa, cnpj, telefone, endereco, logo_url").eq("organization_id", organization!.id).maybeSingle();
@@ -285,18 +299,18 @@ export default function PDV() {
             </div>
           )}
           {linhas.length > 0 && (
-            <div className="hidden md:grid md:grid-cols-[minmax(0,1fr)_96px_124px_88px_112px_32px] md:items-center md:gap-3 data-table-grid-header px-3 pt-4 pb-2">
+            <div className="hidden md:grid md:grid-cols-[minmax(0,1fr)_96px_124px_136px_112px_32px] md:items-center md:gap-3 data-table-grid-header px-3 pt-4 pb-2">
               <span>Produto</span>
               <span className="text-right">Qtd</span>
               <span className="text-right">Preço</span>
-              <span className="text-right">Desc %</span>
+              <span className="text-right">Desconto</span>
               <span className="text-right">Total</span>
               <span />
             </div>
           )}
           <div className="divide-y divide-slate-200">
             {linhas.map((l) => { const c = calc(l); return (
-              <div key={l.key} className="data-table-grid-row relative px-2 py-2 md:grid md:grid-cols-[minmax(0,1fr)_96px_124px_88px_112px_32px] md:items-center md:gap-3">
+              <div key={l.key} className="data-table-grid-row relative px-2 py-2 md:grid md:grid-cols-[minmax(0,1fr)_96px_124px_136px_112px_32px] md:items-center md:gap-3">
                 <div className="min-w-0 pr-9 md:pr-0">
                   {l.codigo && <p className="truncate text-xs text-slate-500">{l.codigo}</p>}
                   <p className="truncate text-sm font-medium">{l.nome}</p>
@@ -312,13 +326,26 @@ export default function PDV() {
                                       <NumberInput min={0} step={0.01} value={l.preco} onChange={(v) => upd(l.key, { preco: v })} placeholder="Preço" title="Preço unitário" className="h-10 w-full text-right text-sm" />
                                     </div>
                   <div className="space-y-1">
-                    <span className="block text-xs uppercase tracking-wide text-slate-500 md:hidden">Desc %</span>
-                    <NumberInput min={0} max={tetoDesconto(l.max)} step={0.1} value={l.pct} onChange={(v) => upd(l.key, { pct: v })} placeholder="Desc %" title={`Desconto máximo: ${tetoDesconto(l.max)}%`} className="h-10 w-full text-right text-sm" />
+                    <span className="block text-xs uppercase tracking-wide text-slate-500 md:hidden">Desconto</span>
+                    <div className="flex gap-2">
+                      <Select value={l.modoDesc} onValueChange={(v) => upd(l.key, { modoDesc: v as ModoDesconto })} >
+                        <SelectTrigger className="h-9 flex-1"><SelectValue placeholder="Modo" /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="pct">%</SelectItem>
+                          <SelectItem value="valor">R$</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      {l.modoDesc === "pct" ? (
+                        <NumberInput min={0} max={tetoDesconto(l.max)} step={0.1} value={l.pct} onChange={(v) => upd(l.key, { pct: v })} placeholder="%" title={`Desconto máximo: ${tetoDesconto(l.max)}%`} className="h-10 w-full text-right text-sm" />
+                      ) : (
+                        <NumberInput min={0} step={0.01} value={l.descValor} onChange={(v) => upd(l.key, { descValor: v })} placeholder="R$" title="Desconto em valor" className="h-10 w-full text-right text-sm" />
+                      )}
+                    </div>
                   </div>
                   <div className="space-y-1 text-right">
                     <span className="block text-xs uppercase tracking-wide text-slate-500 md:hidden">Total</span>
                     <p className="truncate text-right text-sm font-semibold">{formatCurrency(c.total)}</p>
-                    {c.desc > 0 && <p className="text-xs text-emerald-700">- {formatCurrency(c.desc)} ({l.pct}%)</p>}
+                    {c.desc > 0 && <p className="text-xs text-emerald-700">- {formatCurrency(c.desc)} {l.modoDesc === "pct" ? `(${l.pct}%)` : `(${formatCurrency(l.descValor)})`}</p>}
                   </div>
                 </div>
                 <Button type="button" size="icon" variant="ghost" className="absolute right-2 top-2 h-8 w-8 shrink-0 p-0 text-slate-400 hover:text-destructive md:static md:justify-self-center" title="Remover item" onClick={() => setLinhas((p) => p.filter((x) => x.key !== l.key))}><Trash2 className="h-4 w-4" /></Button>
