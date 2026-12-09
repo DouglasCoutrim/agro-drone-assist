@@ -92,15 +92,15 @@ export default function Auth() {
     e.preventDefault();
     try {
       emailSchema.parse(loginEmail);
-      passwordSchema.parse(loginPassword);
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        toast.error(error.errors[0].message);
-        return;
-      }
-    }
-    setLoading(true);
-    const { error } = await signIn(loginEmail, loginPassword);
+            passwordSchema.parse(loginPassword);
+          } catch (error) {
+            if (error instanceof z.ZodError) {
+              toast.error(error.issues[0].message);
+              return;
+            }
+          }
+          setLoading(true);
+          const { error } = await signIn(loginEmail, loginPassword);
     setLoading(false);
     if (error) {
       if (error.message.includes("Invalid login credentials")) {

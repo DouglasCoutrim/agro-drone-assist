@@ -40,15 +40,15 @@ export default function AdminAuth() {
     e.preventDefault();
     try {
       emailSchema.parse(email);
-      passwordSchema.parse(password);
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        toast.error(error.errors[0].message);
-        return;
-      }
-    }
-
-    setLoading(true);
+            passwordSchema.parse(password);
+          } catch (error) {
+            if (error instanceof z.ZodError) {
+              toast.error(error.issues[0].message);
+              return;
+            }
+          }
+      
+          setLoading(true);
     try {
       const { data, error } = await supabase.auth.signInWithPassword({ email, password });
       if (!error) { try { localStorage.setItem("livreos:lastActivityAt", String(Date.now())); } catch {} }
@@ -78,14 +78,14 @@ export default function AdminAuth() {
     e.preventDefault();
     try {
       emailSchema.parse(email);
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        toast.error(error.errors[0].message);
-        return;
-      }
-    }
-    setLoading(true);
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+          } catch (error) {
+            if (error instanceof z.ZodError) {
+              toast.error(error.issues[0].message);
+              return;
+            }
+          }
+          setLoading(true);
+          const { error } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo: `${window.location.origin}/reset-password`,
     });
     setLoading(false);
