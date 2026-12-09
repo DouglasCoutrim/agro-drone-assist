@@ -4,9 +4,10 @@ import { z } from 'npm:zod@3';
 import { absoluteUrl, focusErrorMessage, focusRequest, focusToken, mapStatus, onlyDigits, dataEmissaoBrasil, withFocusToken } from '../_shared/focus-nfe.ts';
 
 const Body = z.object({
-  action: z.enum(['validar', 'emitir', 'consultar', 'diagnosticar']).default('emitir'),
+  action: z.enum(['validar', 'emitir', 'consultar', 'diagnosticar', 'cancelar']).default('emitir'),
   venda_id: z.string().uuid().optional(),
   nf_id: z.string().uuid().optional(),
+  justificativa: z.string().optional(),
 });
 
 const FORMA_PAGAMENTO: Record<string, string> = {
@@ -95,18 +96,71 @@ Deno.serve(async (req) => {
     }
 
     // ---------- CONSULTAR ----------
-    if (action === 'consultar') {
-      if (!nf_id) return json({ error: 'nf_id é obrigatório' }, 400);
-      if (!config) return json({ error: 'Configuração fiscal não encontrada' }, 400);
-      const { data: nf } = await admin.from('nota_fiscal_emitida').select('*').eq('id', nf_id).eq('organization_id', orgId).maybeSingle();
-      if (!nf) return json({ error: 'Nota não encontrada' }, 404);
-      const cfg = await withFocusToken(admin, { ...config, ambiente: nf.ambiente });
-      const r = await focusRequest(cfg, 'GET', `/v2/nfe/${encodeURIComponent(nf.referencia)}`);
-      const updated = await applyFocusResult(admin, cfg, nf, r.data);
-      return json({ success: true, nf: updated });
-    }
-
-    if (!venda_id) return json({ error: 'venda_id é obrigatório' }, 400);
+        if (action === 'consultar') {
+          if (!nf_id) return json({ error: 'nf_id é obrigatório' }, 400);
+          if (!config) return json({ error: 'Configuração fiscal não encontrada' }, 400);
+          const { data: nf } = await admin.from('nota_fiscal_emitida').select('*').eq('id', nf_id).eq('organization_id', orgId).maybeSingle();
+          if (!nf) return json({ error: 'Nota não encontrada' }, 404);
+          const cfg = await withFocusToken(admin, { ...config, ambiente: nf.ambiente });
+          const r = await focusRequest(cfg, 'GET', `/v2/nfe/${encodeURIComponent(nf.referencia)}`);
+          const updated = await applyFocusResult(admin, cfg, nf, r.data);
+          return json({ success: true, nf: updated });
+        }
+    
+        // ---------- CANCELAR ----------
+        if (action === 'cancelar') {
+          if (!nf_id) return json({ error: 'nf_id é obrigatório' }, 400);
+          const { data: nf } = await admin.from('nota_fiscal_emitida').select('*').eq('id', nf_id).eq('organization_id', orgId).maybeSingle();
+          if (!nf) return json({ error: 'Nota não encontrada' }, 404);
+          if (nf.status !== 'autorizado') return json({ error: 'Só é possível cancelar notas autorizadas' }, 422);
+          if (!nf.chave_acesso) return json({ error: 'Nota sem chave de acesso' }, 422);
+    
+          // Verificar prazo de cancelamento (24h a partir da autorização)
+          const emitidaEm = nf.emitida_em ? new Date(nf.emitida_em) : null;
+          if (emitidaEm && Date.now() - emitidaEm.getTime() > 24 * 60 * 60 * 1000) {
+            return json({ error: 'Prazo de cancelamento (24h) expirado. Emita uma nota de devolução ou carta de correção.' }, 422);
+          }
+    
+          const cfg = await withFocusToken(admin, { ...config, ambiente: nf.ambiente });
+          const justificativa = parsed.data.justificativa || 'Cancelamento solicitado pelo usuário';
+          if (justificativa.length < 15) return json({ error: 'Justificativa deve ter no mínimo 15 caracteres' }, 422);
+    
+          const cancelamento = await focusRequest(cfg, 'POST', `/v2/nfe/${encodeURIComponent(nf.referencia)}/cancelar`, {
+            justificativa,
+          });
+    
+          if (!cancelamento.ok) {
+            const motivo = focusErrorMessage(cancelamento.data);
+            await admin.from('nota_fiscal_eventos').insert({
+              nf_id: nf.id, tipo_evento: 'cancelamento_falha', descricao: motivo, dados_evento: cancelamento.data,
+            });
+            return json({ error: motivo }, 422);
+          }
+    
+          // Atualizar status no banco
+          const { data: updated } = await admin.from('nota_fiscal_emitida').update({
+            status: 'cancelado',
+            cancelada_em: new Date().toISOString(),
+            cancelada_por: userId,
+            motivo_rejeicao: null,
+            payload_retorno: cancelamento.data,
+          }).eq('id', nf.id).select().single();
+    
+          await admin.from('nota_fiscal_eventos').insert({
+            nf_id: nf.id, tipo_evento: 'cancelamento', descricao: 'NF-e cancelada pelo usuário', dados_evento: cancelamento.data,
+          });
+    
+          // Limpar referência na venda
+          if (nf.venda_id) {
+            await admin.from('vendas').update({
+              nf_numero: null, nf_chave: null, nf_emitida_em: null, nf_provider: null, ambiente: null,
+            }).eq('id', nf.venda_id);
+          }
+    
+          return json({ success: true, nf: updated });
+        }
+    
+        if (!venda_id) return json({ error: 'venda_id é obrigatório' }, 400);
     const { data: venda } = await admin
       .from('vendas')
       .select('*, venda_itens(*), clientes!vendas_cliente_id_fkey(*)')
