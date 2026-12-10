@@ -637,3 +637,7 @@ Os selos "Pago"/"Parcial"/"Atrasada" continuam como selos curtos ao lado da píl
 ## 2026-12-03 — Cancelamento seguro de recebimentos e consistência financeira
 
 Implementada a migration `0036_cancelamento_recebimento_os.sql` (e o arquivo de aprovação correspondente) com rastreabilidade dos lançamentos gerados por recebimentos de OS, suporte a estorno auditável sem apagar a linha original, recomposição de contas individuais e agrupadas e proteção contra estorno de receitas manuais. As telas Contas a Receber e Financeiro passaram a chamar RPCs transacionais; recebimentos avulsos também ficam vinculados à conta de origem. A aplicação da migration no Supabase é obrigatória antes de usar a funcionalidade.
+
+## 2026-12-10 — Correção do valor da NF-e de devolução de compra
+
+Atualizado o repositório a partir de `origin/main` e corrigido o fluxo de devolução de compras. O parser agora preserva `vProd` (valor fiscal total da linha) e calcula o custo unitário original por `vProd / qCom`, em vez de confiar cegamente em `vUnCom` quando os campos do XML vêm inconsistentes. A importação grava esse total em `notas_compra_itens.valor_total`; a Edge Function `emitir-devolucao-compra` usa o total original para formar o valor unitário, o valor bruto da linha e o total da NF-e, com fallback compatível para itens antigos. Também foi permitido informar quantidades fracionadas na devolução. Foram adicionados testes para o caso R$ 990 versus R$ 190.

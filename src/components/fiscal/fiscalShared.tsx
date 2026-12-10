@@ -122,7 +122,7 @@ export function ItensSelecaoTable({ itens, qtd, onChange, disabled }: {
                 <td className="p-2 text-right font-mono">{i.total}</td>
                 <td className="p-2 text-right font-mono">{i.devolvido || 0}</td>
                 <td className="p-2 text-right font-mono">{saldo}</td>
-                <td className="p-2"><Input type="number" min={0} max={saldo} step="1" className="h-8 text-right" disabled={disabled || saldo <= 0}
+                <td className="p-2"><Input type="number" min={0} max={saldo} step="any" className="h-8 text-right" disabled={disabled || saldo <= 0}
                   value={qtd[i.id] ?? ""} onChange={(e) => set(i.id, Number(e.target.value) || 0, saldo)} /></td>
               </tr>
             );

@@ -6,7 +6,7 @@ export interface NfeParte {
 }
 export interface NfeProduto {
   codigo: string; gtin: string; descricao: string; ncm: string; cest: string; cfop: string;
-  unidade: string; quantidade: number; custo_unitario: number;
+  unidade: string; quantidade: number; custo_unitario: number; valor_total: number;
 }
 export interface NfeImport {
   numero: string; serie: string; chave: string;
@@ -16,6 +16,17 @@ export interface NfeImport {
 }
 
 const digits = (s: string) => (s || "").replace(/\D/g, "");
+/**
+ * Na NF-e, vProd é o valor fiscal total da linha e deve prevalecer sobre
+ * vUnCom quando os dois campos vierem inconsistentes no XML do fornecedor.
+ */
+export function calcularValorUnitarioNfe(quantidade: number, valorTotal: number, valorUnitario: number): number {
+  const qtd = Number(quantidade) || 0;
+  const total = Number(valorTotal) || 0;
+  const unitario = Number(valorUnitario) || 0;
+  if (qtd > 0 && total > 0) return Number((total / qtd).toFixed(10));
+  return unitario;
+}
 function txt(el: Element | null | undefined, tag: string): string {
   if (!el) return "";
   const n = el.getElementsByTagName(tag)[0];
@@ -49,7 +60,9 @@ export function parseNfeXml(xml: string): NfeImport {
       codigo: txt(p, "cProd"), gtin: /^\d{8,14}$/.test(gtin) ? gtin : "", descricao: txt(p, "xProd"),
       ncm: digits(txt(p, "NCM")), cest: digits(txt(p, "CEST")), cfop: txt(p, "CFOP"),
       unidade: (txt(p, "uCom") || "UN").toUpperCase().slice(0, 6),
-      quantidade: Number(txt(p, "qCom")) || 0, custo_unitario: Number(txt(p, "vUnCom")) || 0,
+      quantidade: Number(txt(p, "qCom")) || 0,
+      custo_unitario: calcularValorUnitarioNfe(Number(txt(p, "qCom")), Number(txt(p, "vProd")), Number(txt(p, "vUnCom"))),
+      valor_total: Number(txt(p, "vProd")) || 0,
     };
   });
   const emissao = txt(ide, "dhEmi") || txt(ide, "dEmi");

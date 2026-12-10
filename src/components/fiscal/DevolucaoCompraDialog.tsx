@@ -49,7 +49,7 @@ export function DevolucaoCompraDialog({ notaCompraId, onOpenChange }: { notaComp
                   <p className="text-sm font-medium truncate">{i.descricao}</p>
                   <p className="text-xs text-muted-foreground">Disponível para devolver: {saldo}</p>
                 </div>
-                <Input type="number" min={0} max={saldo} step="1" className="w-24" disabled={saldo <= 0}
+                <Input type="number" min={0} max={saldo} step="any" className="w-24" disabled={saldo <= 0}
                   value={qtd[i.id] ?? ""} onChange={(e) => setQtd((q) => ({ ...q, [i.id]: Math.min(saldo, Math.max(0, Number(e.target.value) || 0)) }))} />
               </div>);
           })}

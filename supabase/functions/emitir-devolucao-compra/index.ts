@@ -19,6 +19,17 @@ const Body = z.discriminatedUnion('action', [
 const json = (d: unknown, status = 200) =>
   new Response(JSON.stringify(d), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 
+const valorUnitarioOriginal = (item: any) => {
+  const quantidadeOriginal = Number(item.quantidade) || 0;
+  const valorTotalOriginal = Number(item.valor_total) || 0;
+  const valorUnitarioArmazenado = Number(item.valor_unitario) || 0;
+  // valor_total é o valor fiscal da linha importado do vProd da NF-e.
+  // O fallback mantém compatibilidade com itens antigos sem esse valor.
+  return quantidadeOriginal > 0 && valorTotalOriginal > 0
+    ? valorTotalOriginal / quantidadeOriginal
+    : valorUnitarioArmazenado;
+};
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   try {
@@ -90,8 +101,10 @@ Deno.serve(async (req) => {
       const saldo = Number(it.quantidade) - Number(it.quantidade_devolvida || 0);
       if (sel.quantidade > saldo + 1e-9) problemas.push(`${it.descricao}: quantidade maior que o saldo disponível (${saldo}).`);
       if (onlyDigits(it.ncm).length !== 8) problemas.push(`${it.descricao}: NCM com 8 dígitos é obrigatório.`);
-      return { it, quantidade: sel.quantidade };
-    }).filter(Boolean) as { it: any; quantidade: number }[];
+      const valorUnitario = valorUnitarioOriginal(it);
+      if (valorUnitario <= 0) problemas.push(`${it.descricao}: valor original de compra inválido.`);
+      return { it, quantidade: sel.quantidade, valorUnitario };
+    }).filter(Boolean) as { it: any; quantidade: number; valorUnitario: number }[];
     if (problemas.length) return json({ error: 'Não é possível emitir a devolução', problemas }, 422);
 
     const { data: pend } = await admin.from('devolucoes_compra').select('id, nota_fiscal_emitida!inner(status)')
@@ -99,12 +112,12 @@ Deno.serve(async (req) => {
     if (pend?.length) return json({ error: 'Já existe uma devolução em processamento para esta nota.' }, 409);
 
     const simples = config.regime_tributario === 1 || config.regime_tributario === 2;
-    const items = linhas.map(({ it, quantidade }, idx) => ({
+    const items = linhas.map(({ it, quantidade, valorUnitario }, idx) => ({
       numero_item: idx + 1, codigo_produto: it.codigo_fornecedor || `ITEM${idx + 1}`, descricao: it.descricao,
       codigo_ncm: onlyDigits(it.ncm), cfop: regra!.cfop, unidade_comercial: it.unidade || 'UN', unidade_tributavel: it.unidade || 'UN',
       quantidade_comercial: quantidade, quantidade_tributavel: quantidade,
-      valor_unitario_comercial: Number(it.valor_unitario), valor_unitario_tributavel: Number(it.valor_unitario),
-      valor_bruto: Number((quantidade * Number(it.valor_unitario)).toFixed(2)), inclui_no_total: 1,
+      valor_unitario_comercial: Number(valorUnitario.toFixed(10)), valor_unitario_tributavel: Number(valorUnitario.toFixed(10)),
+      valor_bruto: Number((quantidade * valorUnitario).toFixed(2)), inclui_no_total: 1,
       codigo_barras_comercial: 'SEM GTIN', codigo_barras_tributavel: 'SEM GTIN', icms_origem: 0,
       icms_situacao_tributaria: simples ? (regra!.csosn_padrao || '900') : (regra!.cst_padrao || '90'),
       pis_situacao_tributaria: simples ? '49' : '99', cofins_situacao_tributaria: simples ? '49' : '99',
@@ -141,7 +154,7 @@ Deno.serve(async (req) => {
 
     await admin.from('devolucoes_compra').insert({
       organization_id: orgId, nota_compra_id, nf_id: nf.id, valor_total: total, created_by: userId,
-      itens: linhas.map(({ it, quantidade }) => ({ nota_compra_item_id: it.id, item_estoque_id: it.item_estoque_id, quantidade })),
+      itens: linhas.map(({ it, quantidade, valorUnitario }) => ({ nota_compra_item_id: it.id, item_estoque_id: it.item_estoque_id, quantidade, valor_unitario: Number(valorUnitario.toFixed(10)) })),
     });
 
     const r = await focusRequest(config, 'POST', `/v2/nfe?ref=${encodeURIComponent(referencia)}`, payload);

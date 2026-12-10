@@ -65,3 +65,6 @@
 
 - [ ] Aplicar e validar no Supabase a migration `0036_cancelamento_recebimento_os.sql`/`supabase/APROVACAO_cancelamento_recebimento_os.sql`.
 - [ ] Testar em homologação: recebimento total, parcial, lote agrupado, baixa agrupada, estorno pela conta e estorno pelo Financeiro.
+
+- [ ] Validar em homologação uma devolução real com a bomba DJI Agras T40 e conferir o payload/valor total retornado pela Focus NFe.
+- [ ] Para notas antigas importadas antes desta correção, conferir `notas_compra_itens.valor_total`; se o total original não estiver preservado no banco, reimportar o XML antes de emitir a devolução.

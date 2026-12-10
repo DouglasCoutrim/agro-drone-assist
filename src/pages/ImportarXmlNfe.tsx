@@ -201,7 +201,8 @@ export default function ImportarXmlNfe() {
         const { error: itErr } = await db.from("notas_compra_itens").insert({
           nota_compra_id: nc.id, organization_id: org, item_estoque_id: itemId, codigo_fornecedor: p.codigo || null,
           descricao: p.descricao, ncm: p.ncm || null, cfop: p.cfop || null, unidade: p.unidade || null,
-          quantidade: p.quantidade, valor_unitario: p.custo_unitario, valor_total: p.quantidade * p.custo_unitario,
+          quantidade: p.quantidade, valor_unitario: p.custo_unitario,
+          valor_total: p.valor_total > 0 ? p.valor_total : p.quantidade * p.custo_unitario,
         });
         if (itErr) throw itErr;
       }
