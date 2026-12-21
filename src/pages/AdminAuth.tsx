@@ -26,12 +26,14 @@ export default function AdminAuth() {
       const { data } = await supabase.auth.getSession();
       const session = data?.session;
       if (!session) return;
-      const { data: pa } = await supabase
-        .from("platform_admins" as any)
-        .select("user_id")
-        .eq("user_id", session.user.id)
-        .maybeSingle();
-      if (!cancelled && pa) navigate("/admin/dashboard", { replace: true });
+      const { data: isPlatformAdmin, error } = await supabase.rpc("is_platform_admin", {
+        _user_id: session.user.id,
+      });
+      if (error) {
+        console.error("Erro ao verificar acesso administrativo:", error);
+        return;
+      }
+      if (!cancelled && isPlatformAdmin) navigate("/admin/dashboard", { replace: true });
     })();
     return () => { cancelled = true; };
   }, [navigate]);
@@ -54,14 +56,16 @@ export default function AdminAuth() {
       if (!error) { try { localStorage.setItem("livreos:lastActivityAt", String(Date.now())); } catch {} }
       if (error || !data.user) throw error || new Error("Credenciais inválidas");
 
-      const { data: pa } = await supabase
-        .from("platform_admins" as any)
-        .select("user_id")
-        .eq("user_id", data.user.id)
-        .maybeSingle();
-      if (!pa) {
+      const { data: isPlatformAdmin, error: permissionError } = await supabase.rpc("is_platform_admin", {
+        _user_id: data.user.id,
+      });
+      if (permissionError) {
         await supabase.auth.signOut();
-        toast.error("Conta sem acesso administrativo.");
+        throw new Error("Não foi possível verificar a permissão do painel. Tente novamente.");
+      }
+      if (!isPlatformAdmin) {
+        await supabase.auth.signOut();
+        toast.error("Esta conta não está autorizada para o painel administrativo.");
         return;
       }
 

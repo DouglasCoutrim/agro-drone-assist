@@ -50,13 +50,11 @@ export function useOrganization() {
       let org: Organization | null = null;
       let isPA = false;
       try {
-        const { data: pa, error: paErr } = await supabase
-          .from("platform_admins" as any)
-          .select("user_id")
-          .eq("user_id", user.id)
-          .maybeSingle();
+        const { data: pa, error: paErr } = await supabase.rpc("is_platform_admin", {
+          _user_id: user.id,
+        });
         if (paErr) throw paErr;
-        isPA = !!pa;
+        isPA = pa === true;
 
         if (!isPA) {
           const { data: profile, error: profileErr } = await supabase
