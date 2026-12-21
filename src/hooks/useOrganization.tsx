@@ -39,12 +39,13 @@ export function useOrganization() {
     }
 
     let cancelled = false;
+    // O cache serve apenas para renderização imediata. A consulta continua
+    // sendo feita para refletir alterações de plano feitas pelo administrador.
     const hit = orgCache.get(user.id);
     if (hit) {
       setOrganization(hit.organization);
       setIsPlatformAdmin(hit.isPlatformAdmin);
-      setLoading(false);
-      return;
+      setLoading(true);
     }
     let p = orgInflight.get(user.id);
     if (!p) {

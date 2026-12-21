@@ -90,11 +90,30 @@ serve(async (req) => {
     }
 
     const { data: organization, error: organizationError } = await adminClient
-      .from("organizations").select("plan,plan_id,is_vip").eq("id", callerProfile.organization_id).maybeSingle();
-    const planQuery = adminClient.from("subscription_plans").select("max_users");
-    const { data: plan, error: planError } = organization?.plan_id
-      ? await planQuery.eq("id", organization.plan_id).maybeSingle()
-      : await planQuery.eq("slug", organization?.plan === "trial" ? "bronze" : organization?.plan).maybeSingle();
+      .from("organizations").select("plan,plan_id,is_vip,max_users").eq("id", callerProfile.organization_id).maybeSingle();
+    const normalizeSlug = (value: unknown) => {
+      const slug = String(value ?? "").trim().toLowerCase();
+      return slug === "trial" ? "bronze" : slug;
+    };
+    let plan: { max_users: number } | null = null;
+    let planError: unknown = null;
+    if (organization?.plan_id) {
+      const result = await adminClient.from("subscription_plans").select("max_users")
+        .eq("id", organization.plan_id).maybeSingle();
+      plan = result.data;
+      planError = result.error;
+    }
+    if (!plan && !planError && normalizeSlug(organization?.plan)) {
+      const result = await adminClient.from("subscription_plans").select("max_users")
+        .eq("slug", normalizeSlug(organization?.plan)).maybeSingle();
+      plan = result.data;
+      planError = result.error;
+    }
+    // Compatibilidade com organizações antigas: só usa o snapshot quando não
+    // foi possível localizar um plano por id ou slug.
+    if (!plan && !planError && typeof organization?.max_users === "number") {
+      plan = { max_users: organization.max_users };
+    }
     const { count: memberCount, error: countError } = await adminClient
       .from("profiles").select("id", { count: "exact", head: true })
       .eq("organization_id", callerProfile.organization_id);

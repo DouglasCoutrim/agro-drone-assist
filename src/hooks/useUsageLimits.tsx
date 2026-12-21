@@ -14,6 +14,16 @@ interface UsageLimits {
   refetch: () => Promise<void>;
 }
 
+type PlanLimits = { max_users: number; max_os_per_month: number };
+
+const isValidLimit = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value >= -1;
+
+const normalizePlanSlug = (value: unknown) => {
+  const slug = String(value ?? '').trim().toLowerCase();
+  return slug === 'trial' ? 'bronze' : slug;
+};
+
 export function useUsageLimits(): UsageLimits {
   const { organization, isPlatformAdmin } = useOrganization();
   const [state, setState] = useState({
@@ -30,18 +40,33 @@ export function useUsageLimits(): UsageLimits {
       return;
     }
 
-    const slug = organization.plan === 'trial' ? 'bronze' : organization.plan;
-    const [planRes, osRes, usersRes] = await Promise.all([
+    const slug = normalizePlanSlug(organization.plan);
+    const [planByIdRes, osRes, usersRes] = await Promise.all([
       organization.plan_id
         ? supabase.from('subscription_plans' as any).select('max_users,max_os_per_month').eq('id', organization.plan_id).maybeSingle()
-        : supabase.from('subscription_plans' as any).select('max_users,max_os_per_month').eq('slug', slug).maybeSingle(),
+        : Promise.resolve({ data: null, error: null }),
       supabase.rpc('count_os_current_month' as any, { _org: organization.id }),
       supabase.rpc('count_active_users' as any, { _org: organization.id }),
     ]);
 
-    const plan = organization.is_vip
+    // Organizações antigas podem ter plan_id nulo ou apontando para um plano
+    // removido. Tentamos o slug antes de usar o snapshot gravado na organização.
+    let planData = (planByIdRes.data as PlanLimits | null) ?? null;
+    if (!planData && slug) {
+      const { data } = await supabase
+        .from('subscription_plans' as any)
+        .select('max_users,max_os_per_month')
+        .eq('slug', slug)
+        .maybeSingle();
+      planData = (data as PlanLimits | null) ?? null;
+    }
+
+    const snapshot = isValidLimit(organization.max_users) && isValidLimit(organization.max_os_per_month)
+      ? { max_users: organization.max_users, max_os_per_month: organization.max_os_per_month }
+      : null;
+    const plan: PlanLimits = organization.is_vip
       ? { max_users: -1, max_os_per_month: -1 }
-      : ((planRes.data as any) || { max_users: 2, max_os_per_month: 30 });
+      : planData ?? snapshot ?? { max_users: 2, max_os_per_month: 30 };
     setState({
       loading: false,
       osUsed: (osRes.data as any) ?? 0,
