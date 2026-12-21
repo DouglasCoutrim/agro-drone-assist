@@ -18,6 +18,8 @@ interface Plan {
   features: any;
 }
 
+const PUBLIC_PLAN_SLUGS = ['bronze', 'prata', 'ouro'] as const;
+
 export default function CadastroEmpresa() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -29,8 +31,8 @@ export default function CadastroEmpresa() {
   }));
 
   useEffect(() => {
-    supabase.from('subscription_plans' as any).select('*').eq('active', true).order('monthly_price')
-      .then(({ data }) => setPlans((data as any) || []));
+    supabase.from('subscription_plans' as any).select('*').eq('active', true).in('slug', [...PUBLIC_PLAN_SLUGS]).order('monthly_price')
+      .then(({ data }) => setPlans(((data as any) || []).filter((plan: Plan) => PUBLIC_PLAN_SLUGS.includes(plan.slug as typeof PUBLIC_PLAN_SLUGS[number]))));
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {

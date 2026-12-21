@@ -30,26 +30,29 @@ interface Plan {
   slug: string;
   monthly_price: number;
   max_users: number;
+  max_os_per_month?: number;
 }
 
+const PUBLIC_PLAN_SLUGS = ['bronze', 'prata', 'ouro'] as const;
+
 const FALLBACK_PLANS: Plan[] = [
-  { id: 'bronze', name: 'Bronze', slug: 'bronze', monthly_price: 39.9, max_users: 2 },
-  { id: 'prata', name: 'Prata', slug: 'prata', monthly_price: 59.9, max_users: 4 },
-  { id: 'ouro', name: 'Ouro', slug: 'ouro', monthly_price: 69.9, max_users: 10 },
+  { id: 'bronze', name: 'Bronze', slug: 'bronze', monthly_price: 49.9, max_users: 2, max_os_per_month: 30 },
+  { id: 'prata', name: 'Prata', slug: 'prata', monthly_price: 89.9, max_users: 5, max_os_per_month: 100 },
+  { id: 'ouro', name: 'Ouro', slug: 'ouro', monthly_price: 149.9, max_users: 10, max_os_per_month: -1 },
 ];
 
 const PLAN_DETAILS: Record<string, { description: string; features: string[] }> = {
   bronze: {
-    description: 'A base para tirar a operação das planilhas e ganhar rotina.',
-    features: ['Cadastro de clientes e produtos', 'Vendas e orçamentos', 'Controle de estoque', 'Acesso para até 2 usuários'],
+    description: 'O essencial para organizar vendas, clientes e estoque sem planilhas.',
+    features: ['Clientes, produtos e estoque', 'Vendas e orçamentos', 'Ordens de serviço', '2 usuários e 30 OS/mês'],
   },
   prata: {
-    description: 'Mais controle para equipes que já precisam acompanhar o caixa.',
-    features: ['Tudo do Bronze', 'Financeiro e contas a receber', 'Cobranças por Pix e boleto', 'Modelos de WhatsApp', 'Acesso para até 4 usuários'],
+    description: 'Para equipes que precisam controlar caixa, cobranças e uma operação maior.',
+    features: ['Tudo do Bronze', 'Financeiro e contas a receber', 'Cobranças integradas', 'Modelos de WhatsApp', '5 usuários e 100 OS/mês'],
   },
   ouro: {
-    description: 'A visão completa para operações com mais volume e processos.',
-    features: ['Tudo do Prata', 'Ordens de serviço e atendimento', 'Rotas e operações em campo', 'Relatórios para gestão', 'Acesso para até 10 usuários'],
+    description: 'Para operações com volume, equipe e processos avançados em campo.',
+    features: ['Tudo do Prata', 'OS ilimitadas e rotas', 'API REST e white label', 'Suporte prioritário', '10 usuários'],
   },
 };
 
@@ -141,8 +144,8 @@ export default function Landing() {
     if (!canonical) { canonical = document.createElement('link'); canonical.rel = 'canonical'; document.head.appendChild(canonical); }
     canonical.href = 'https://livreos.net/landing';
 
-    supabase.from('subscription_plans').select('id,name,slug,monthly_price,max_users').eq('active', true).then(({ data }) => {
-      const validPlans = ((data as Plan[]) || []).filter((plan) => ['bronze', 'prata', 'ouro'].includes(String(plan.slug).toLowerCase()));
+    supabase.from('subscription_plans').select('id,name,slug,monthly_price,max_users,max_os_per_month').eq('active', true).in('slug', [...PUBLIC_PLAN_SLUGS]).then(({ data }) => {
+      const validPlans = ((data as Plan[]) || []).filter((plan) => PUBLIC_PLAN_SLUGS.includes(String(plan.slug).toLowerCase() as typeof PUBLIC_PLAN_SLUGS[number]));
       setPlans(FALLBACK_PLANS.map((fallback) => validPlans.find((plan) => String(plan.slug).toLowerCase() === fallback.slug) || fallback));
     });
   }, []);
@@ -171,7 +174,7 @@ export default function Landing() {
 
         <section id="recursos" className="border-b bg-muted/20 py-16 lg:py-20"><div className="container mx-auto px-4"><div className="mx-auto mb-12 max-w-2xl text-center"><Badge variant="outline" className="mb-4">Módulos que trabalham juntos</Badge><h2 className="text-3xl font-bold tracking-tight sm:text-4xl">Tudo o que você precisa para operar melhor</h2><p className="mt-4 text-muted-foreground">Informação centralizada para sua equipe vender, atender e acompanhar o negócio com mais clareza.</p></div><div className="grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">{FEATURES.map(({ icon: Icon, title, desc }) => <div key={title} className="flex gap-4"><div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-background text-primary shadow-sm ring-1 ring-border/70"><Icon className="h-5 w-5" /></div><div><h3 className="font-semibold">{title}</h3><p className="mt-1.5 text-sm leading-6 text-muted-foreground">{desc}</p></div></div>)}</div><div className="mx-auto mt-14 flex max-w-4xl flex-wrap items-center justify-center gap-x-8 gap-y-3 rounded-2xl border bg-background px-6 py-5 text-sm text-muted-foreground shadow-sm"><span className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-primary" /> Acesso por usuário</span><span className="flex items-center gap-2"><LayoutDashboard className="h-4 w-4 text-primary" /> Painel web responsivo</span><span className="flex items-center gap-2"><DollarSign className="h-4 w-4 text-primary" /> Cobranças integradas</span></div></div></section>
 
-        <section id="planos" className="border-b py-16 lg:py-20"><div className="container mx-auto px-4"><div className="mx-auto mb-12 max-w-2xl text-center"><p className="mb-3 text-sm font-semibold uppercase tracking-[.18em] text-primary">Planos simples</p><h2 className="text-3xl font-bold tracking-tight sm:text-4xl">Comece pequeno. Evolua sem complicar.</h2><p className="mt-4 text-muted-foreground">Todos os planos começam com 7 dias grátis. Escolha a combinação de recursos que faz sentido agora.</p></div><div className="mx-auto grid max-w-6xl gap-5 lg:grid-cols-3">{plans.map((plan) => { const details = PLAN_DETAILS[plan.slug] || PLAN_DETAILS.bronze; const featured = plan.slug === 'prata'; return <Card key={plan.id} className={`relative flex flex-col ${featured ? 'border-primary shadow-xl shadow-primary/10 lg:-translate-y-2' : 'border-border/70'}`}>{featured && <Badge className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full px-4">Mais escolhido</Badge>}<CardContent className="flex h-full flex-col p-6 sm:p-7"><div><h3 className="text-xl font-bold">{plan.name}</h3><p className="mt-2 min-h-12 text-sm leading-6 text-muted-foreground">{details.description}</p><div className="mt-5 flex items-baseline gap-1"><span className="text-4xl font-bold tracking-tight">R$ {formatPrice(Number(plan.monthly_price))}</span><span className="text-sm text-muted-foreground">/mês</span></div><p className="mt-1 text-xs text-muted-foreground">Até {plan.max_users === -1 ? 'usuários ilimitados' : `${plan.max_users} usuários`}</p></div><Button asChild className="mt-6 w-full" variant={featured ? 'default' : 'outline'}><Link to={`/cadastro-empresa?plan=${encodeURIComponent(plan.slug)}`}>Escolher {plan.name}</Link></Button><div className="my-6 h-px bg-border" /><ul className="space-y-3 text-sm">{details.features.map((feature) => <li key={feature} className="flex items-start gap-2.5"><Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" /><span>{feature}</span></li>)}</ul></CardContent></Card>; })}</div></div></section>
+        <section id="planos" className="border-b py-16 lg:py-20"><div className="container mx-auto px-4"><div className="mx-auto mb-12 max-w-2xl text-center"><p className="mb-3 text-sm font-semibold uppercase tracking-[.18em] text-primary">Planos por estágio</p><h2 className="text-3xl font-bold tracking-tight sm:text-4xl">Pague pelo nível de operação que você precisa.</h2><p className="mt-4 text-muted-foreground">Todos começam com 7 dias grátis. O módulo fiscal é contratado conforme o volume de documentos, para manter o preço transparente.</p></div><div className="mx-auto grid max-w-6xl gap-5 lg:grid-cols-3">{plans.map((plan) => { const details = PLAN_DETAILS[plan.slug] || PLAN_DETAILS.bronze; const featured = plan.slug === 'prata'; return <Card key={plan.id} className={`relative flex flex-col ${featured ? 'border-primary shadow-xl shadow-primary/10 lg:-translate-y-2' : 'border-border/70'}`}>{featured && <Badge className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full px-4">Mais escolhido</Badge>}<CardContent className="flex h-full flex-col p-6 sm:p-7"><div><h3 className="text-xl font-bold">{plan.name}</h3><p className="mt-2 min-h-12 text-sm leading-6 text-muted-foreground">{details.description}</p><div className="mt-5 flex items-baseline gap-1"><span className="text-4xl font-bold tracking-tight">R$ {formatPrice(Number(plan.monthly_price))}</span><span className="text-sm text-muted-foreground">/mês</span></div><p className="mt-1 text-xs text-muted-foreground">{plan.max_users === -1 ? 'Usuários ilimitados' : `${plan.max_users} usuários`} · {plan.max_os_per_month === -1 ? 'OS ilimitadas' : `${plan.max_os_per_month} OS/mês`}</p></div><Button asChild className="mt-6 w-full" variant={featured ? 'default' : 'outline'}><Link to={`/cadastro-empresa?plan=${encodeURIComponent(plan.slug)}`}>Escolher {plan.name}</Link></Button><div className="my-6 h-px bg-border" /><ul className="space-y-3 text-sm">{details.features.map((feature) => <li key={feature} className="flex items-start gap-2.5"><Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" /><span>{feature}</span></li>)}</ul></CardContent></Card>; })}</div></div></section>
 
         <section id="faq" className="bg-muted/20 py-16 lg:py-20"><div className="container mx-auto grid max-w-5xl gap-12 px-4 lg:grid-cols-[.72fr_1.28fr] lg:gap-20"><div><p className="mb-3 text-sm font-semibold uppercase tracking-[.18em] text-primary">Dúvidas frequentes</p><h2 className="text-3xl font-bold tracking-tight sm:text-4xl">Tudo claro antes de começar.</h2><p className="mt-4 text-muted-foreground">Ainda ficou alguma dúvida? Comece o teste e conheça o painel sem compromisso.</p><Button asChild variant="outline" className="mt-6"><Link to="/cadastro-empresa">Criar minha conta <ArrowRight className="ml-2 h-4 w-4" /></Link></Button></div><div className="space-y-3">{FAQ.map(({ question, answer }) => <details key={question} className="group rounded-xl border bg-background px-5 py-4"><summary className="flex cursor-pointer list-none items-center justify-between gap-5 font-medium">{question}<ChevronDown className="h-4 w-4 shrink-0 text-primary transition-transform group-open:rotate-180" /></summary><p className="pr-8 pt-3 text-sm leading-6 text-muted-foreground">{answer}</p></details>)}</div></div></section>
 

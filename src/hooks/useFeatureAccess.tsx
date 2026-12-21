@@ -6,13 +6,13 @@ import { useOrganization } from './useOrganization';
 export type FeatureKey =
   | 'os' | 'clientes' | 'estoque'
   | 'orcamentos' | 'financeiro' | 'cobrancas_asaas'
-  | 'whatsapp_templates'
+  | 'whatsapp_templates' | 'mercado_livre'
   | 'whitelabel' | 'api_rest' | 'suporte_prioritario'
   | 'fiscal_nfe' | 'fiscal_nfse' | 'fiscal_recepcao';
 
 const ALL_FEATURES: FeatureKey[] = [
   'os', 'clientes', 'estoque', 'orcamentos', 'financeiro', 'cobrancas_asaas',
-  'whatsapp_templates', 'whitelabel', 'api_rest', 'suporte_prioritario',
+  'whatsapp_templates', 'mercado_livre', 'whitelabel', 'api_rest', 'suporte_prioritario',
   'fiscal_nfe', 'fiscal_nfse', 'fiscal_recepcao',
 ];
 

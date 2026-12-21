@@ -24,16 +24,16 @@ Além disso, `is_vip` passou a ser considerado pelos limites e pelos recursos: V
 
 ## 3. Matriz configurada atualmente
 
-Os planos comerciais existentes na migration atual continuam sendo:
+Os planos comerciais passam a seguir esta escada de valor:
 
 | Plano | Mensalidade | Usuários | OS/mês | Recursos configurados |
 |---|---:|---:|---:|---|
-| Bronze | R$ 39,90 | 2 | 30 | OS, clientes, estoque, orçamentos |
-| Prata | R$ 59,90 | 4 | 60 | Bronze + financeiro, cobranças Asaas, Mercado Livre, modelos WhatsApp |
-| Ouro | R$ 69,90 | 10 | ilimitadas | Prata + rotas, white label, API REST, suporte prioritário |
+| Bronze | R$ 49,90 | 2 | 30 | OS, clientes, estoque, orçamentos |
+| Prata | R$ 89,90 | 5 | 100 | Bronze + financeiro, cobranças Asaas, Mercado Livre, modelos WhatsApp |
+| Ouro | R$ 149,90 | 10 | ilimitadas | Prata + rotas, white label, API REST, suporte prioritário |
 | Cortesia | R$ 0,00 | ilimitados | ilimitadas | Recursos configurados pela administração; migration inicial libera todos |
 
-**Observação:** a coluna de recursos agora é administrável. O código não deve mais assumir que somente Bronze, Prata e Ouro existem.
+**Observação:** Cortesia é interna e não aparece na Landing, no cadastro público nem no checkout comercial. A coluna de recursos é administrável e o código não deve assumir que somente Bronze, Prata e Ouro existem.
 
 ## 4. Custos de emissão fiscal
 
@@ -50,7 +50,7 @@ Fonte: [Focus NFe — preços](https://focusnfe.com.br/precos/).
 
 ### Impacto para os planos LivreOS
 
-Os preços atuais do LivreOS (R$ 39,90, R$ 59,90 e R$ 69,90) são inferiores ao custo mensal do pacote fiscal Solo da Focus NFe. Portanto, **não é seguro incluir emissão fiscal ilimitada nos planos atuais sem repassar custo, contratar condição comercial específica ou subsidiar conscientemente essa diferença**.
+Mesmo após o reposicionamento (R$ 49,90, R$ 89,90 e R$ 149,90), os planos não devem incluir emissão fiscal ilimitada sem repassar custo, contratar condição comercial específica ou subsidiar conscientemente essa diferença.
 
 A administração agora possui as flags fiscais para definir a oferta, mas a aplicação de franquia mensal e cobrança excedente por documento ainda deve ser implementada como uma etapa própria. Até essa etapa, recomenda-se:
 
@@ -64,7 +64,7 @@ A administração agora possui as flags fiscais para definir a oferta, mas a apl
 
 - Criar contador transacional de documentos fiscais por organização/mês e enforcement nas Edge Functions de NF-e, NFS-e e recebimento.
 - Definir comercialmente se fiscal será add-on, franquia por plano ou repasse integral do provedor.
-- Atualizar Landing e checkout para carregar a mesma matriz do banco, sem preços/recursos hardcoded.
+- Migrar Landing e cadastro para carregar a mesma matriz do banco; os fallbacks visuais foram alinhados e a Cortesia foi excluída das listagens públicas.
 - Criar testes automatizados específicos para hooks e Edge Functions de planos; a validação atual cobriu o build e a suíte unitária existente.
 - Aplicar a migration no projeto Supabase e testar em uma empresa Cortesia real antes do deploy comercial.
 
