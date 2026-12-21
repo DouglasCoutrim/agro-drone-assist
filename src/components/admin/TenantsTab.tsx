@@ -19,7 +19,7 @@ interface Org {
   id: string; name: string; status: string; plan: string; plan_id: string | null;
   monthly_fee: number; next_due_date: string | null; is_vip: boolean; subscription_status: string;
 }
-interface Plan { id: string; name: string; monthly_price: number; }
+interface Plan { id: string; name: string; slug: string; monthly_price: number; max_users: number; max_os_per_month: number; }
 interface UserProfile { id: string; email: string; nome: string; role: string; organization_id: string; }
 
 type Filter = 'all' | 'active' | 'overdue' | 'vip' | 'canceled';
@@ -49,7 +49,7 @@ export default function TenantsTab() {
   const fetchData = async () => {
     const [o, p] = await Promise.all([
       supabase.from('organizations' as any).select('id,name,status,plan,plan_id,monthly_fee,next_due_date,is_vip,subscription_status').order('created_at', { ascending: false }),
-      supabase.from('subscription_plans' as any).select('id,name,monthly_price').eq('active', true),
+      supabase.from('subscription_plans' as any).select('id,name,slug,monthly_price,max_users,max_os_per_month').eq('active', true),
     ]);
     setOrgs((o.data as any) || []);
     setPlans((p.data as any) || []);
@@ -142,7 +142,15 @@ export default function TenantsTab() {
     if (!plan) return;
     const ok = await update(
       planDialog.org,
-      { plan_id: plan.id, plan: plan.name, monthly_fee: plan.monthly_price },
+      {
+        plan_id: plan.id,
+        plan: plan.slug,
+        monthly_fee: plan.slug === 'cortesia' ? 0 : plan.monthly_price,
+        max_users: plan.max_users,
+        max_os_per_month: plan.max_os_per_month,
+        status: 'active',
+        subscription_status: plan.slug === 'cortesia' ? 'courtesy' : 'active',
+      },
       'Plano atualizado'
     );
     if (ok) setPlanDialog({ org: null, planId: '' });

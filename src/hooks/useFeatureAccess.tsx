@@ -7,7 +7,14 @@ export type FeatureKey =
   | 'os' | 'clientes' | 'estoque'
   | 'orcamentos' | 'financeiro' | 'cobrancas_asaas'
   | 'whatsapp_templates'
-  | 'whitelabel' | 'api_rest' | 'suporte_prioritario';
+  | 'whitelabel' | 'api_rest' | 'suporte_prioritario'
+  | 'fiscal_nfe' | 'fiscal_nfse' | 'fiscal_recepcao';
+
+const ALL_FEATURES: FeatureKey[] = [
+  'os', 'clientes', 'estoque', 'orcamentos', 'financeiro', 'cobrancas_asaas',
+  'whatsapp_templates', 'whitelabel', 'api_rest', 'suporte_prioritario',
+  'fiscal_nfe', 'fiscal_nfse', 'fiscal_recepcao',
+];
 
 export function useFeatureAccess() {
   const { organization, isPlatformAdmin, loading: orgLoading } = useOrganization();
@@ -18,24 +25,23 @@ export function useFeatureAccess() {
     if (orgLoading) return;
     if (isPlatformAdmin) {
       // Super Admin tem tudo
-      setFeatures([
-        'os','clientes','estoque','orcamentos','financeiro','cobrancas_asaas',
-        'whatsapp_templates','whitelabel','api_rest','suporte_prioritario'
-      ]);
+      setFeatures(ALL_FEATURES);
       setLoading(false);
       return;
     }
     if (!organization) { setFeatures([]); setLoading(false); return; }
 
+    if (organization.is_vip) {
+      setFeatures(ALL_FEATURES);
+      setLoading(false);
+      return;
+    }
+
     (async () => {
-      const planSlug = ['bronze','prata','ouro'].includes(organization.plan)
-        ? organization.plan
-        : 'bronze';
-      const { data, error } = await supabase
-        .from('subscription_plans' as any)
-        .select('features')
-        .eq('slug', planSlug)
-        .maybeSingle();
+      const query = supabase.from('subscription_plans' as any).select('features');
+      const { data, error } = organization.plan_id
+        ? await query.eq('id', organization.plan_id).maybeSingle()
+        : await query.eq('slug', organization.plan).maybeSingle();
       if (error) {
         console.error('Erro ao carregar recursos do plano:', error);
         toast.error("Não foi possível verificar os recursos do seu plano. Tente novamente.");

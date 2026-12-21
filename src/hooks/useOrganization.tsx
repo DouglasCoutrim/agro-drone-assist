@@ -7,6 +7,8 @@ export interface Organization {
   name: string;
   slug: string;
   plan: string;
+  plan_id: string | null;
+  is_vip: boolean;
   status: string;
   trial_ends_at: string | null;
   next_due_date: string | null;

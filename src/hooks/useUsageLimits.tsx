@@ -32,12 +32,16 @@ export function useUsageLimits(): UsageLimits {
 
     const slug = organization.plan === 'trial' ? 'bronze' : organization.plan;
     const [planRes, osRes, usersRes] = await Promise.all([
-      supabase.from('subscription_plans' as any).select('max_users,max_os_per_month').eq('slug', slug).maybeSingle(),
+      organization.plan_id
+        ? supabase.from('subscription_plans' as any).select('max_users,max_os_per_month').eq('id', organization.plan_id).maybeSingle()
+        : supabase.from('subscription_plans' as any).select('max_users,max_os_per_month').eq('slug', slug).maybeSingle(),
       supabase.rpc('count_os_current_month' as any, { _org: organization.id }),
       supabase.rpc('count_active_users' as any, { _org: organization.id }),
     ]);
 
-    const plan = (planRes.data as any) || { max_users: 2, max_os_per_month: 30 };
+    const plan = organization.is_vip
+      ? { max_users: -1, max_os_per_month: -1 }
+      : ((planRes.data as any) || { max_users: 2, max_os_per_month: 30 });
     setState({
       loading: false,
       osUsed: (osRes.data as any) ?? 0,

@@ -18,6 +18,13 @@ interface Plan {
   max_users: number; max_os_per_month: number;
   features: unknown; active: boolean;
 }
+const FEATURE_OPTIONS = [
+  ['os', 'Ordens de serviço'], ['clientes', 'Clientes'], ['estoque', 'Estoque'],
+  ['orcamentos', 'Orçamentos'], ['financeiro', 'Financeiro'], ['cobrancas_asaas', 'Cobranças'],
+  ['whatsapp_templates', 'Modelos WhatsApp'], ['whitelabel', 'White label'], ['api_rest', 'API REST'],
+  ['suporte_prioritario', 'Suporte prioritário'], ['fiscal_nfe', 'Emissão NF-e'],
+  ['fiscal_nfse', 'Emissão NFS-e'], ['fiscal_recepcao', 'Recebimento fiscal'],
+] as const;
 const empty: Partial<Plan> = {
   name: '', slug: '', monthly_price: 0, yearly_price: 0, billing_cycle: 'monthly',
   max_users: 3, max_os_per_month: 100, features: [], active: true,
@@ -66,6 +73,7 @@ export default function PlansTab() {
       billing_cycle: form.billing_cycle || 'monthly',
       max_users: Number(form.max_users || 0),
       max_os_per_month: Number(form.max_os_per_month || 0),
+      features: Array.isArray(form.features) ? form.features : [],
       active: form.active ?? true,
     };
     const q = form.id
@@ -116,8 +124,8 @@ export default function PlansTab() {
                 )}
               </div>
               <div className="space-y-1.5 text-sm">
-                <div className="flex items-center gap-2"><Users className="h-3.5 w-3.5 text-muted-foreground" />{p.max_users} usuários</div>
-                <div className="flex items-center gap-2"><FileText className="h-3.5 w-3.5 text-muted-foreground" />{p.max_os_per_month} OS/mês</div>
+                <div className="flex items-center gap-2"><Users className="h-3.5 w-3.5 text-muted-foreground" />{p.max_users === -1 ? 'Usuários ilimitados' : `${p.max_users} usuários`}</div>
+                <div className="flex items-center gap-2"><FileText className="h-3.5 w-3.5 text-muted-foreground" />{p.max_os_per_month === -1 ? 'OS ilimitadas' : `${p.max_os_per_month} OS/mês`}</div>
               </div>
               <div className="flex gap-2 pt-2">
                 <Button size="sm" variant="outline" className="flex-1" onClick={() => openEdit(p)}><Pencil className="h-3.5 w-3.5 mr-1" />Editar</Button>
@@ -150,11 +158,30 @@ export default function PlansTab() {
             </div>
             <div className="space-y-1.5">
               <Label>Máx. usuários</Label>
-              <Input type="number" min="1" value={form.max_users ?? 0} onChange={(e) => setForm({ ...form, max_users: Number(e.target.value) })} />
+              <Input type="number" min="-1" value={form.max_users ?? 0} onChange={(e) => setForm({ ...form, max_users: Number(e.target.value) })} />
+              <p className="text-xs text-muted-foreground">Use -1 para ilimitado.</p>
             </div>
             <div className="space-y-1.5">
               <Label>Máx. OS/mês</Label>
-              <Input type="number" min="0" value={form.max_os_per_month ?? 0} onChange={(e) => setForm({ ...form, max_os_per_month: Number(e.target.value) })} />
+              <Input type="number" min="-1" value={form.max_os_per_month ?? 0} onChange={(e) => setForm({ ...form, max_os_per_month: Number(e.target.value) })} />
+            </div>
+            <div className="col-span-2 space-y-2">
+              <Label>Recursos liberados</Label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 rounded-md border p-3">
+                {FEATURE_OPTIONS.map(([key, label]) => {
+                  const selected = Array.isArray(form.features) && form.features.includes(key);
+                  return (
+                    <label key={key} className="flex items-center gap-2 text-sm cursor-pointer">
+                      <Switch checked={selected} onCheckedChange={(checked) => {
+                        const current = Array.isArray(form.features) ? form.features : [];
+                        setForm({ ...form, features: checked ? [...current, key] : current.filter((item) => item !== key) });
+                      }} />
+                      {label}
+                    </label>
+                  );
+                })}
+              </div>
+              <p className="text-xs text-muted-foreground">Os recursos fiscais devem ser liberados somente após validar o custo contratado do provedor.</p>
             </div>
             <div className="col-span-2 flex items-center gap-2">
               <Switch checked={form.active ?? true} onCheckedChange={(v) => setForm({ ...form, active: v })} />

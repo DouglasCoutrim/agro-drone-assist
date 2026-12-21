@@ -90,17 +90,18 @@ serve(async (req) => {
     }
 
     const { data: organization, error: organizationError } = await adminClient
-      .from("organizations").select("plan").eq("id", callerProfile.organization_id).maybeSingle();
-    const planSlug = organization?.plan === "trial" ? "bronze" : organization?.plan;
-    const { data: plan, error: planError } = await adminClient
-      .from("subscription_plans").select("max_users").eq("slug", planSlug).maybeSingle();
+      .from("organizations").select("plan,plan_id,is_vip").eq("id", callerProfile.organization_id).maybeSingle();
+    const planQuery = adminClient.from("subscription_plans").select("max_users");
+    const { data: plan, error: planError } = organization?.plan_id
+      ? await planQuery.eq("id", organization.plan_id).maybeSingle()
+      : await planQuery.eq("slug", organization?.plan === "trial" ? "bronze" : organization?.plan).maybeSingle();
     const { count: memberCount, error: countError } = await adminClient
       .from("profiles").select("id", { count: "exact", head: true })
       .eq("organization_id", callerProfile.organization_id);
-    if (organizationError || planError || countError || !plan || memberCount === null) {
+    if (organizationError || planError || countError || (!plan && !organization?.is_vip) || memberCount === null) {
       return jsonResponse({ error: "Não foi possível verificar o limite de usuários." }, 503);
     }
-    if (plan.max_users !== -1 && memberCount >= plan.max_users) {
+    if (!organization?.is_vip && plan?.max_users !== -1 && memberCount >= plan!.max_users) {
       return jsonResponse({ error: "Sua empresa atingiu o limite de usuários do plano." }, 403);
     }
 
