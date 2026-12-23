@@ -1,7 +1,7 @@
 import {
   LayoutDashboard, FileText, BarChart3, DollarSign, Settings, Users, CreditCard, UsersRound,
   Building2, ClipboardList, LifeBuoy, BookOpen, Bell, Wrench, Monitor, Calculator, ShoppingCart, Package, Truck,
-  History, BadgeDollarSign, CalendarClock, TrendingUp,
+  History, BadgeDollarSign, CalendarClock, TrendingUp, Bot,
   type LucideIcon,
 } from "lucide-react";
 
@@ -105,6 +105,7 @@ export const navSections: NavSection[] = [
   {
     title: "Ajuda",
     items: [
+      { title: "LivreOS Copiloto", icon: Bot, href: "/copiloto", roles: ALL },
       { title: "Central de Ajuda", icon: BookOpen, href: "/wiki", roles: ALL },
       { title: "Suporte", icon: LifeBuoy, href: "/suporte", roles: ALL },
       { title: "Notificações", icon: Bell, href: "/notificacoes", roles: ALL },

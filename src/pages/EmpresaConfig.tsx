@@ -15,6 +15,7 @@ import { IntegracoesFinanceiras } from "@/components/IntegracoesFinanceiras";
 import { NfeConfigCard } from "@/components/fiscal/NfeConfigCard";
 import { CommissionConfigCard } from "@/components/comissao/CommissionConfigCard";
 import { HelpTooltip } from "@/components/ui/help-tooltip";
+import { AiAgentConfigCard } from "@/components/ai/AiAgentConfigCard";
 
 const emptyForm = {
   nome_empresa: "",
@@ -414,6 +415,8 @@ export default function EmpresaConfig() {
         <div className="max-w-2xl">
           <IntegracoesFinanceiras />
         </div>
+
+        <AiAgentConfigCard />
       </div>
     </MainLayout>
   );

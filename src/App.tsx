@@ -61,6 +61,7 @@ const TechnicianDashboard = lazy(() => import("./pages/TechnicianDashboard"));
 const WorkshopLive = lazy(() => import("./pages/WorkshopLive"));
 const TechnicianFinancialDashboard = lazy(() => import("./pages/TechnicianFinancialDashboard"));
 const Comissoes = lazy(() => import("./pages/Comissoes"));
+const LivreOSCopiloto = lazy(() => import("./pages/LivreOSCopiloto"));
 const Patrimonio = lazy(() => import("./pages/Patrimonio"));
 const Demonstracoes = lazy(() => import("./pages/Demonstracoes"));
 const PedidosCompra = lazy(() => import("./pages/PedidosCompra"));
@@ -170,6 +171,7 @@ const App = () => {
                   <Route path="/technician/dashboard" element={<ProtectedRoute><TechnicianDashboard /></ProtectedRoute>} />
                   <Route path="/technician/financeiro" element={<ProtectedRoute requiredRole="tecnico"><TechnicianFinancialDashboard /></ProtectedRoute>} />
                   <Route path="/comissoes" element={<ProtectedRoute requiredRole="admin"><Comissoes /></ProtectedRoute>} />
+                  <Route path="/copiloto" element={<ProtectedRoute><LivreOSCopiloto /></ProtectedRoute>} />
                   <Route path="/admin/retencoes" element={<Navigate to="/dashboard" replace />} />
                   <Route path="/workshop/live" element={<ProtectedRoute><WorkshopLive /></ProtectedRoute>} />
                   <Route path="*" element={<NotFound />} />
