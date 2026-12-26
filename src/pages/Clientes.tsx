@@ -73,21 +73,6 @@ const COLUNAS: RecordColumn<Cliente>[] = [
     render: (c) => <span className="text-sm font-mono text-muted-foreground">{c.cpf_cnpj || "-"}</span>,
   },
   {
-    key: "asaas",
-    label: "Asaas",
-    width: "w-[80px]",
-    align: "center",
-    render: (c) =>
-      (c as any).asaas_id ? (
-        <span className="inline-flex items-center gap-1 text-xs text-green-600 bg-green-50 px-2 py-0.5 rounded-full">
-          <span className="h-1.5 w-1.5 rounded-full bg-green-500" />
-          Sincronizado
-        </span>
-      ) : (
-        <span className="text-xs text-muted-foreground">Pendente</span>
-      ),
-  },
-  {
     key: "actions",
     label: "",
     width: "w-[90px]",
@@ -170,7 +155,6 @@ export default function Clientes() {
 
   // Stats para KpiCard
   const totalClientes = clientes.length;
-  const syncedCount = clientes.filter(c => (c as any).asaas_id).length;
   const withDocCount = clientes.filter(c => c.cpf_cnpj).length;
 
   const checkDuplicate = async (cpfCnpj: string) => {
@@ -181,21 +165,6 @@ export default function Clientes() {
     } else {
       setDuplicateWarning(null);
     }
-  };
-
-  const createAsaasCustomer = async (clienteData: typeof formData, clienteId: string) => {
-    try {
-      const { data: result, error } = await supabase.functions.invoke("asaas-customer-sync", {
-        body: { nome: clienteData.nome, email: clienteData.email, telefone: clienteData.telefone, cpf_cnpj: clienteData.cpf_cnpj, cep: clienteData.cep, endereco: clienteData.endereco, cidade: clienteData.cidade, clienteId },
-      });
-      if (error) throw error;
-      if (result?.asaas_id) {
-        await supabase.from("clientes").update({ asaas_id: result.asaas_id } as any).eq("id", clienteId);
-        toast.success(result.reused ? "Cliente vinculado ao Asaas!" : "Sincronizado com Asaas!");
-      } else if (result?.error) {
-        toast.warning("Sincronização Asaas pendente.");
-      }
-    } catch { toast.warning("Cliente salvo. Sincronização Asaas pendente."); }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -211,12 +180,10 @@ export default function Clientes() {
         const { error } = await supabase.from("clientes").update(formData).eq("id", editingCliente.id);
         if (error) throw error;
         toast.success("Cliente atualizado!");
-        if (!(editingCliente as any).asaas_id) createAsaasCustomer(formData, editingCliente.id);
       } else {
         const { data, error } = await supabase.from("clientes").insert({ ...formData, organization_id: organization?.id } as any).select("id").single();
         if (error) throw error;
         toast.success("Cliente criado!");
-        if (data?.id) createAsaasCustomer(formData, data.id);
       }
       setDialogOpen(false); resetForm(); fetchClientes();
     } catch (error: any) { toast.error(getErrorMessage(error)); } finally { setFormLoading(false); }
@@ -429,9 +396,8 @@ export default function Clientes() {
 
         {/* KPIs */}
         <div data-bloco="indicadores" data-rotulo="Indicadores" className="grid gap-3 grid-cols-3 sm:grid-cols-4">
-          <KpiCard label="Total Clientes" value={totalClientes} icon={Users} color="blue" trend={`${syncedCount} sincronizados com Asaas`} delay={0} />
+          <KpiCard label="Total Clientes" value={totalClientes} icon={Users} color="blue" delay={0} />
           <KpiCard label="Com CPF/CNPJ" value={withDocCount} icon={Building} color="green" delay={100} />
-          <KpiCard label="Sincronizados" value={syncedCount} icon={Mail} color="purple" delay={200} />
           <KpiCard label="Taxa Documentos" value={`${totalClientes > 0 ? Math.round((withDocCount / totalClientes) * 100) : 0}%`} icon={AlertTriangle} color="orange" delay={300} />
         </div>
 
@@ -495,7 +461,6 @@ export default function Clientes() {
                     <div className="col-span-2"><p className="text-[10px] text-muted-foreground uppercase">Endereço</p><p className="text-sm">{viewingCliente.endereco || "-"}</p></div>
                     <div><p className="text-[10px] text-muted-foreground uppercase">Cidade</p><p className="text-sm">{viewingCliente.cidade || "-"}</p></div>
                     <div><p className="text-[10px] text-muted-foreground uppercase">Estado</p><p className="text-sm">{viewingCliente.estado || "-"}</p></div>
-                    {(viewingCliente as any).asaas_id && <div className="col-span-2"><p className="text-[10px] text-muted-foreground uppercase">ID Asaas</p><p className="text-sm text-primary">{ (viewingCliente as any).asaas_id }</p></div>}
                     {viewingCliente.observacoes && <div className="col-span-2"><p className="text-[10px] text-muted-foreground uppercase">Observações</p><p className="text-sm">{viewingCliente.observacoes}</p></div>}
                   </div>
                   <Separator />
