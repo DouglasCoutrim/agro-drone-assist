@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
-import { LivreOSLogo } from '@/components/brand/LivreOSLogo';
 import { HostLink } from '@/components/routing/HostLink';
 import { appUrlFor, loginUrlFor } from '@/lib/host-routing';
 import { useAuth } from '@/hooks/useAuth';
@@ -432,7 +431,7 @@ function DashboardMockup() {
         </div>
       </div>
     </div>
-  </div>;
+  );
 }
 
 export default function Landing() {
