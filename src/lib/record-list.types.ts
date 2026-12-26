@@ -100,8 +100,8 @@ export interface RecordListProps<T> {
 
   // Seleção em massa
   bulkActions?: RecordBulkAction<T>[];
-  selectedIds: Set<string>;
-  onSelectionChange: (ids: Set<string>) => void;
+  selectedIds?: Set<string>;
+  onSelectionChange?: (ids: Set<string>) => void;
   selectAllEnabled?: boolean;
 
   // Personalização do estado vazio

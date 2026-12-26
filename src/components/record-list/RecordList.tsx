@@ -66,16 +66,23 @@ export function RecordList<T>({
   const [errorToastShown, setErrorToastShown] = useState(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const selectedIdsRef = useRef(selectedIds);
+  selectedIdsRef.current = selectedIds;
+
   const allSelected = useMemo(() => {
     if (items.length === 0) return false;
-    return items.every((item) => selectedIds.has(getRowId(item)));
-  }, [items, selectedIds, getRowId]);
+    const ids = selectedIdsRef.current;
+    if (!ids) return false;
+    return items.every((item) => ids.has(getRowId(item)));
+  }, [items, getRowId]);
 
   const indeterminate = useMemo(() => {
     if (items.length === 0) return false;
-    const selectedCount = items.filter((item) => selectedIds.has(getRowId(item))).length;
+    const ids = selectedIdsRef.current;
+    if (!ids) return false;
+    const selectedCount = items.filter((item) => ids.has(getRowId(item))).length;
     return selectedCount > 0 && selectedCount < items.length;
-  }, [items, selectedIds, getRowId]);
+  }, [items, getRowId]);
 
   // Toast automático de erro (apenas uma vez por erro)
   useEffect(() => {
@@ -96,13 +103,15 @@ export function RecordList<T>({
   }, []);
 
   const handleToggleSelectAll = () => {
+    const ids = selectedIdsRef.current;
+    if (!ids || !onSelectionChange) return;
     if (allSelected) {
-      const next = new Set(selectedIds);
+      const next = new Set(ids);
       items.forEach((item) => next.delete(getRowId(item)));
       onSelectionChange(next);
       setIsSelectAll(false);
     } else {
-      const next = new Set(selectedIds);
+      const next = new Set(ids);
       items.forEach((item) => next.add(getRowId(item)));
       onSelectionChange(next);
       setIsSelectAll(true);
@@ -111,7 +120,9 @@ export function RecordList<T>({
 
   const handleToggleRow = (item: T) => {
     const id = getRowId(item);
-    const next = new Set(selectedIds);
+    const ids = selectedIdsRef.current;
+    if (!ids || !onSelectionChange) return;
+    const next = new Set(ids);
     if (next.has(id)) next.delete(id);
     else next.add(id);
     onSelectionChange(next);
@@ -136,7 +147,9 @@ export function RecordList<T>({
   };
 
   const handleBulkAction = (action: RecordBulkAction<T>) => {
-    const selectedItems = items.filter((item) => selectedIds.has(getRowId(item)));
+    const ids = selectedIdsRef.current;
+    if (!ids) return;
+    const selectedItems = items.filter((item) => ids.has(getRowId(item)));
     if (selectedItems.length === 0) return;
     if (action.disabled?.(selectedItems)) return;
     if (action.requiresConfirmation) {
@@ -210,7 +223,8 @@ export function RecordList<T>({
     );
   }
 
-  const hasBulkActions = bulkActions.length > 0 && selectedIds.size > 0;
+  const ids = selectedIdsRef.current;
+  const hasBulkActions = bulkActions.length > 0 && ids && ids.size > 0;
 
   return (
     <DataTableShell>
@@ -314,17 +328,17 @@ export function RecordList<T>({
               />
             </div>
           )}
-          {bulkActions.length > 0 && selectedIds.size > 0 && (
+          {bulkActions.length > 0 && ids && ids.size > 0 && (
             <div className="flex items-center gap-2">
               <Badge variant="secondary">
-                {selectedIds.size} selecionado(s)
+                {ids.size} selecionado(s)
               </Badge>
               {bulkActions.map((action) => (
                 <Button
                   key={action.label}
                   size="sm"
                   variant={action.variant === "destructive" ? "destructive" : "default"}
-                  disabled={action.disabled?.(items.filter((i) => selectedIds.has(getRowId(i))))}
+                  disabled={action.disabled?.(items.filter((i) => ids!.has(getRowId(i))))}
                   onClick={() => handleBulkAction(action)}
                 >
                   {action.icon && <action.icon className="mr-1.5 h-3.5 w-3.5" />}
@@ -389,7 +403,7 @@ export function RecordList<T>({
               <TableBody>
                 {items.map((item) => {
                   const id = getRowId(item);
-                  const isSelected = selectedIds.has(id);
+                  const isSelected = ids?.has(id) ?? false;
                   return (
                     <TableRow
                       key={id}
