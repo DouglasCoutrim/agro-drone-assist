@@ -13,11 +13,19 @@ import { Loader2, Rocket } from 'lucide-react';
 import { track } from '@/lib/analytics';
 import { usePublicPlans } from '@/hooks/usePublicPlans';
 import {
+  BILLING_CYCLES,
+  NOTAS_FISCAIS_MODULE,
+  computePlanPrice,
+  cycleDiscountText,
+  cyclePeriodLabel,
   formatPlanPrice,
+  getBillingCycle,
   includedSummary,
+  isBillingCycle,
   isPublicPlanSlug,
   osLimitLabel,
   peopleCountLabel,
+  type BillingCycle,
   type PublicPlanSlug,
 } from '@/lib/plan-catalog';
 
@@ -29,6 +37,8 @@ export default function CadastroEmpresa() {
   const [loading, setLoading] = useState(false);
   const { plans } = usePublicPlans();
   const planFromUrl = searchParams.get('plan');
+  const cicloFromUrl = searchParams.get('ciclo');
+  const notasFromUrl = searchParams.get('notas_fiscais');
   const [form, setForm] = useState(() => ({
     empresa: '',
     cnpj: '',
@@ -37,9 +47,16 @@ export default function CadastroEmpresa() {
     telefone: '',
     password: '',
     plan_slug: (isPublicPlanSlug(planFromUrl) ? planFromUrl : 'bronze') as PublicPlanSlug,
+    cycle: (isBillingCycle(cicloFromUrl) ? cicloFromUrl : 'mensal') as BillingCycle,
+    notas_fiscais: notasFromUrl === '1' || notasFromUrl === 'true',
   }));
 
   const selectedPlan = plans.find((plan) => plan.slug === form.plan_slug) ?? plans[0];
+  const cycleCfg = getBillingCycle(form.cycle);
+  const planPrice = selectedPlan ? computePlanPrice(selectedPlan.monthly_price, form.cycle, false) : null;
+  const totalPrice = selectedPlan
+    ? computePlanPrice(selectedPlan.monthly_price, form.cycle, form.notas_fiscais)
+    : null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -49,14 +66,25 @@ export default function CadastroEmpresa() {
     }
     setLoading(true);
     try {
-      const { data, error } = await supabase.functions.invoke('signup-tenant', { body: form });
+      const payload = {
+        empresa: form.empresa,
+        cnpj: form.cnpj,
+        nome: form.nome,
+        email: form.email,
+        telefone: form.telefone,
+        password: form.password,
+        plan_slug: form.plan_slug,
+        cycle: form.cycle,
+        add_notas_fiscais: form.notas_fiscais,
+      };
+      const { data, error } = await supabase.functions.invoke('signup-tenant', { body: payload });
       if (error || !(data as any)?.ok) throw new Error((data as any)?.error || error?.message);
       const checkoutToken = (data as { checkout_token?: string }).checkout_token;
       if (!checkoutToken) throw new Error('Não foi possível criar a sessão de checkout.');
       track({ name: 'signup_complete', params: { plan: form.plan_slug, organization_id: (data as any)?.organization_id ?? '' } });
       toast.success('Empresa cadastrada! Complete o onboarding para começar.');
       navigate(
-        `/onboarding?checkout_token=${encodeURIComponent(checkoutToken)}&empresa=${encodeURIComponent(form.empresa)}&plano=${encodeURIComponent(form.plan_slug)}`,
+        `/onboarding?checkout_token=${encodeURIComponent(checkoutToken)}&empresa=${encodeURIComponent(form.empresa)}&plano=${encodeURIComponent(form.plan_slug)}&ciclo=${form.cycle}&notas_fiscais=${form.notas_fiscais ? '1' : '0'}`,
       );
     } catch (err: any) {
       toast.error(err.message || 'Erro no cadastro');
@@ -145,15 +173,81 @@ export default function CadastroEmpresa() {
                 </RadioGroup>
               </div>
 
-              {selectedPlan && (
+              <div>
+                <Label>Ciclo de pagamento</Label>
+                <div className="mt-2 grid grid-cols-3 gap-2" role="group" aria-label="Ciclo de pagamento">
+                  {BILLING_CYCLES.map((c) => (
+                    <button
+                      key={c.value}
+                      type="button"
+                      onClick={() => setForm({ ...form, cycle: c.value })}
+                      aria-pressed={form.cycle === c.value}
+                      data-testid={`signup-cycle-${c.value}`}
+                      className={`flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors ${
+                        form.cycle === c.value
+                          ? 'border-primary bg-primary text-primary-foreground'
+                          : 'border-border text-muted-foreground hover:border-primary/40'
+                      }`}
+                    >
+                      {c.label}
+                      {c.badge && <span className="text-[10px] font-bold">{c.badge}</span>}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border p-3">
+                <input
+                  type="checkbox"
+                  checked={form.notas_fiscais}
+                  onChange={(e) => setForm({ ...form, notas_fiscais: e.target.checked })}
+                  data-testid="signup-addon-notas"
+                  className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-primary"
+                />
+                <span className="text-sm leading-5">
+                  <span className="block font-semibold">Incluir módulo de notas fiscais</span>
+                  <span className="block text-xs text-muted-foreground">
+                    + {formatPlanPrice(NOTAS_FISCAIS_MODULE.monthly_price)}/mês por CNPJ · até 100 notas fiscais por
+                    mês · contratado separadamente
+                  </span>
+                </span>
+              </label>
+
+              {selectedPlan && planPrice && totalPrice && (
                 <div
                   data-testid="signup-plan-summary"
                   className="rounded-xl border border-primary/25 bg-primary/5 p-4 text-sm leading-6"
                 >
                   <p className="font-semibold">Você escolheu o plano {selectedPlan.name}.</p>
                   <p className="text-muted-foreground">
-                    Valor: <strong className="text-foreground">{formatPlanPrice(selectedPlan.monthly_price)} por mês</strong>.
+                    Valor:{' '}
+                    <strong className="text-foreground">
+                      {formatPlanPrice(planPrice.planTotal)} {cyclePeriodLabel(form.cycle)}
+                    </strong>
+                    {form.cycle !== 'mensal' &&
+                      ` (equivale a ${formatPlanPrice(planPrice.monthlyEquivalent)} por mês)`}
+                    .
                   </p>
+                  <p className="text-muted-foreground">
+                    Ciclo: {cycleCfg.label} ({cycleDiscountText(form.cycle)} no plano).
+                  </p>
+                  {form.notas_fiscais && (
+                    <>
+                      <p className="text-muted-foreground">
+                        Módulo de notas fiscais: + {formatPlanPrice(totalPrice.addonMonthly)} por mês (
+                        {NOTAS_FISCAIS_MODULE.priceLabel}, contratado separadamente).
+                      </p>
+                      <p className="text-muted-foreground">
+                        Total com módulo:{' '}
+                        <strong className="text-foreground">
+                          {formatPlanPrice(totalPrice.total)} {cyclePeriodLabel(form.cycle)}
+                        </strong>
+                        {form.cycle !== 'mensal' &&
+                          ` (equivale a ${formatPlanPrice(totalPrice.monthlyEquivalent)} por mês)`}
+                        .
+                      </p>
+                    </>
+                  )}
                   <p className="text-muted-foreground">
                     Inclui: {includedSummary(selectedPlan.max_users, selectedPlan.max_os_per_month)}.
                   </p>

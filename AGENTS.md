@@ -429,3 +429,17 @@ painel do Admin Master) ficam fora deste padrão.
 - **`public-checkout` (info/create):** além de `slug` e `nome`, devolve `mensal`, `max_users` e
   `max_os_per_month` dentro de `plano`; a tela de checkout usa fallback se a função estiver
   defasada.
+- **Ciclos de pagamento:** `BILLING_CYCLES` (mensal 0%, semestral 10%, anual 20% no valor do plano)
+  e `computePlanPrice` vivem em `src/lib/plan-catalog.ts` e espelham a regra de `public-checkout`,
+  `create-subscription-checkout` e `asaas-platform-webhook`. Landing e cadastro levam
+  `ciclo=mensal|semestral|anual` na URL; `signup-tenant` grava o ciclo em `checkout_sessions` e em
+  `organizations.billing_cycle`.
+- **Módulo de notas fiscais (add-on):** `NOTAS_FISCAIS_MODULE` = **R$ 179,90/mês por CNPJ**
+  (recomendado em `ANALISE_CUSTOS_E_PLANOS.md`), contratado separadamente. Landing e cadastro têm a
+  caixa “Incluir módulo de notas fiscais” que soma o valor na simulação (sem desconto do ciclo) e
+  envia `notas_fiscais=1` / `add_notas_fiscais` até `checkout_sessions.add_notas_fiscais`. O módulo
+  **não é cobrado nem ativado automaticamente**: o link de pagamento cobre apenas o plano e a
+  contratação é feita com o suporte. Não transformar essa preferência em entitlement sem antes
+  criar cobrança recorrente e ativação seguras.
+- **Limite de pessoas do Escala:** 50 pessoas (`subscription_plans.max_users` = 50; fallback em
+  `useUsageLimits`, `create-user` e `FALLBACK_PLAN_NUMBERS` também 50).

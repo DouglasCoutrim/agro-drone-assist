@@ -789,3 +789,50 @@ condicionais (“em breve” / “contratado separadamente”); notas fiscais s�
 **Pendente.** Rodar `npm test`, `npm run lint`, `tsc`/`npm run build` e `npm run test:e2e` (sem
 runner de comandos nesta sessão); conferência visual da landing/checkout/assinatura; aplicar a
 matriz na Central de Ajuda em etapa futura. Contador de notas fiscais não foi implementado.
+
+## 2026-12-26 (4) — Escala com 50 pessoas, ciclo mensal/semestral/anual e módulo de notas fiscais
+
+**Pedido do usuário.** Escala pode ter até 50 pessoas; listar entre os planos o valor do módulo de
+notas fiscais; cliente pode marcar notas fiscais em cada plano com o valor atualizado; opção de
+pagamento mensal, semestral e anual.
+
+**Banco (aplicado via SQL).**
+- `subscription_plans` ouro (Escala): `max_users` 15 → **50** (preços e `features` intactos).
+- `checkout_sessions` ganhou `add_notas_fiscais boolean not null default false`.
+
+**Catálogo único (`src/lib/plan-catalog.ts`).**
+- `BILLING_CYCLES` (mensal 0%, semestral 10%, anual 20% no plano), `computePlanPrice`,
+  `isBillingCycle`, `cyclePeriodLabel`, `cycleDiscountText`.
+- `NOTAS_FISCAIS_MODULE` = **R$ 179,90/mês por CNPJ** (valor de `ANALISE_CUSTOS_E_PLANOS.md`).
+  Desconto do ciclo só no plano; módulo entra pelo valor mensal cheio × meses.
+- Escala com “Ter 50 pessoas da equipe com acesso”; comparação pessoas 50; célula de notas fiscais
+  com o valor; fallback e testes atualizados.
+
+**Telas.**
+- Landing: seletor de ciclo (`landing-cycle-*`) e caixa “Incluir módulo de notas fiscais”
+  (`landing-addon-<slug>`) em cada card; preço e equivalente mensal recalculam; CTA leva
+  `plan`, `ciclo` e `notas_fiscais`; seção do módulo exibe o valor.
+- Cadastro: ciclo e caixa do módulo interativos; resumo mostra valor/ciclo/desconto/módulo/total;
+  envia `cycle` e `add_notas_fiscais` ao `signup-tenant`; repassa para o onboarding.
+- Onboarding: lê ciclo/módulo da URL e repete no resumo.
+- Checkout público: `public-checkout` (info) devolve `add_notas_fiscais`; tela explica que o link
+  cobre só o plano e o módulo é contratado separadamente com o suporte.
+- Assinatura: usa `BILLING_CYCLES`/`computePlanPrice` do catálogo e mostra o valor do módulo.
+
+**Backend.**
+- `signup-tenant`: valida `cycle` e grava `billing_cycle` + `add_notas_fiscais` na sessão e o ciclo
+  em `organizations.billing_cycle`.
+- `asaas-platform-webhook`: `next_due_date` agora usa o ciclo da sessão de checkout quando existe.
+- `create-user` e `useUsageLimits`: Escala 50 pessoas.
+- **Decisão:** o módulo de notas fiscais **não é cobrado nem ativado automaticamente**; a marcação
+  fica registrada na sessão e a contratação/ativação é feita com o suporte (matriz proíbe vender
+  emissão fiscal sem contador mensal). Próxima etapa, se o usuário quiser: cobrança recorrente +
+  ativação segura do módulo.
+
+**Testes/Docs.** `plan-catalog.test.ts`, `e2e/planos-publicos.spec.ts`,
+`docs/commits/planos-2027-ciclo-notas-fiscais-50-pessoas.md`, `AGENTS.md`, nota em
+`docs/commits/matriz-publica-planos-2027.md`.
+
+**Pendente.** `npm test`, `npm run lint`, `tsc`/`npm run build`, `npm run test:e2e` (sem runner
+aqui); conferência visual. Limitação conhecida: `generate-monthly-invoices` (rotina manual do Super
+Admin) ainda gera faturas mensais sem olhar ciclo semestral/anual.

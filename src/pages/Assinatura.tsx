@@ -12,18 +12,21 @@ import { useOrganization } from '@/hooks/useOrganization';
 import { usePublicPlans } from '@/hooks/usePublicPlans';
 import { PlanComparison } from '@/components/plans/PlanComparison';
 import {
+  BILLING_CYCLES,
   NOTAS_FISCAIS_INFO,
+  NOTAS_FISCAIS_MODULE,
+  computePlanPrice,
+  cyclePeriodLabel,
   formatPlanPrice,
   osLimitLabel,
   peopleCountLabel,
   planDisplayName,
+  type BillingCycle,
   type PublicPlanSlug,
 } from '@/lib/plan-catalog';
 import { toast } from 'sonner';
 import { mensagemDoErroFuncao } from '@/lib/functionsError';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
-
-type Cycle = 'mensal' | 'semestral' | 'anual';
 
 const PLAN_ICONS: Record<PublicPlanSlug, LucideIcon> = {
   bronze: Zap,
@@ -31,16 +34,10 @@ const PLAN_ICONS: Record<PublicPlanSlug, LucideIcon> = {
   ouro: Crown,
 };
 
-const CYCLES: { value: Cycle; label: string; months: number; discount: number; badge?: string }[] = [
-  { value: 'mensal', label: 'Mensal', months: 1, discount: 0 },
-  { value: 'semestral', label: 'Semestral', months: 6, discount: 0.10, badge: '-10%' },
-  { value: 'anual', label: 'Anual', months: 12, discount: 0.20, badge: '-20%' },
-];
-
 export default function Assinatura() {
   const { organization } = useOrganization();
   const { plans } = usePublicPlans();
-  const [cycle, setCycle] = useState<Cycle>('mensal');
+  const [cycle, setCycle] = useState<BillingCycle>('mensal');
   const [checkout, setCheckout] = useState<any>(null);
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
   const [polling, setPolling] = useState(false);
@@ -49,10 +46,6 @@ export default function Assinatura() {
   const [cancelDialog, setCancelDialog] = useState(false);
   const [cancelando, setCancelando] = useState(false);
   const [comparisonOpen, setComparisonOpen] = useState(false);
-
-  const cycleCfg = CYCLES.find(c => c.value === cycle)!;
-
-  const calcPrice = (monthly: number) => monthly * cycleCfg.months * (1 - cycleCfg.discount);
 
   const handleSubscribe = async (slug: string) => {
     setLoadingPlan(slug);
@@ -131,9 +124,9 @@ export default function Assinatura() {
         />
 
         <div className="flex flex-col items-center gap-3">
-          <Tabs value={cycle} onValueChange={(v) => setCycle(v as Cycle)}>
+          <Tabs value={cycle} onValueChange={(v) => setCycle(v as BillingCycle)}>
             <TabsList>
-              {CYCLES.map(c => (
+              {BILLING_CYCLES.map(c => (
                 <TabsTrigger key={c.value} value={c.value} className="gap-2">
                   {c.label}
                   {c.badge && <Badge variant="secondary" className="text-xs">{c.badge}</Badge>}
@@ -150,7 +143,8 @@ export default function Assinatura() {
           {plans.map(p => {
             const Icon = PLAN_ICONS[p.slug];
             const catalogPlan = p.catalog;
-            const total = calcPrice(p.monthly_price);
+            const price = computePlanPrice(p.monthly_price, cycle, false);
+            const total = price.total;
             const isCurrent = organization?.plan === p.slug;
             const recommended = p.slug === 'prata';
             return (
@@ -166,12 +160,16 @@ export default function Assinatura() {
                 <div className="mt-3">
                   <div className="text-4xl font-black">{formatPlanPrice(total)}</div>
                   <div className="text-sm text-muted-foreground">
-                    {cycle === 'mensal' ? 'por mês' : cycle === 'semestral' ? 'a cada 6 meses' : 'por ano'}
-                    {cycle !== 'mensal' && ` · equivale a ${formatPlanPrice(total / cycleCfg.months)}/mês`}
+                    {cyclePeriodLabel(cycle)}
+                    {cycle !== 'mensal' && ` · equivale a ${formatPlanPrice(price.monthlyEquivalent)}/mês`}
                   </div>
                   <div className="mt-1 text-xs text-muted-foreground">
                     {peopleCountLabel(p.max_users)} · {osLimitLabel(p.max_os_per_month)}
                   </div>
+                  <p className="mt-2 text-xs leading-5 text-muted-foreground">
+                    Módulo de notas fiscais opcional: + {formatPlanPrice(NOTAS_FISCAIS_MODULE.monthly_price)}/mês por
+                    CNPJ — contratado separadamente com o suporte.
+                  </p>
                 </div>
 
                 <p className="mt-5 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
@@ -230,7 +228,8 @@ export default function Assinatura() {
         </div>
 
         <p className="text-center text-xs text-muted-foreground">
-          {NOTAS_FISCAIS_INFO.title} é contratado separadamente: {NOTAS_FISCAIS_INFO.offer}
+          {NOTAS_FISCAIS_INFO.title} é contratado separadamente: {NOTAS_FISCAIS_INFO.priceLabel} —{' '}
+          {NOTAS_FISCAIS_INFO.offer} Fale com o suporte para contratar.
         </p>
 
         {link && (

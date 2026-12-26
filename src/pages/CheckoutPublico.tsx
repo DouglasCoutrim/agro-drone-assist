@@ -14,6 +14,7 @@ import { mensagemDoErroFuncao } from '@/lib/functionsError';
 import {
   FALLBACK_PLAN_NUMBERS,
   NOTAS_FISCAIS_INFO,
+  NOTAS_FISCAIS_MODULE,
   PLAN_CATALOG,
   formatPlanPrice,
   includedSummary,
@@ -208,6 +209,12 @@ export default function CheckoutPublico() {
                 Plano {catalogPlan.name}: {formatPlanPrice(planMonthly)} por mês ·{' '}
                 {includedSummary(planMaxUsers, planMaxOs)}.
               </p>
+              {info.add_notas_fiscais && (
+                <p className="text-sm text-muted-foreground" data-testid="checkout-addon-notas">
+                  Módulo de notas fiscais marcado: + {formatPlanPrice(NOTAS_FISCAIS_MODULE.monthly_price)}/mês (
+                  {NOTAS_FISCAIS_MODULE.priceLabel}, contratado separadamente).
+                </p>
+              )}
             </Card>
 
             <Card className="p-6 space-y-4" data-testid="checkout-plan-included">
@@ -227,6 +234,12 @@ export default function CheckoutPublico() {
                 <strong className="text-foreground">{catalogPlan.notIncludedLabel}:</strong>{' '}
                 {catalogPlan.notIncluded.join(', ')}.
               </div>
+              {info.add_notas_fiscais && (
+                <p className="text-xs leading-5 text-muted-foreground">
+                  O módulo de notas fiscais foi marcado no cadastro ({NOTAS_FISCAIS_MODULE.priceLabel}) e é contratado
+                  separadamente: não está incluído no valor desta cobrança. A ativação é feita com o suporte.
+                </p>
+              )}
             </Card>
 
             <Card className="p-6 space-y-3" data-testid="checkout-before-pay">
@@ -254,8 +267,15 @@ export default function CheckoutPublico() {
                   em CSV e PDF.
                 </li>
                 <li>
-                  <strong className="text-foreground">Notas fiscais:</strong> módulo contratado separadamente —{' '}
-                  {NOTAS_FISCAIS_INFO.offer}
+                  <strong className="text-foreground">Notas fiscais:</strong>{' '}
+                  {info.add_notas_fiscais ? (
+                    <>
+                      módulo marcado no cadastro — {NOTAS_FISCAIS_MODULE.priceLabel} (contratado separadamente). O
+                      valor desta cobrança cobre apenas o plano; a ativação do módulo é feita com o suporte.
+                    </>
+                  ) : (
+                    <>módulo contratado separadamente — {NOTAS_FISCAIS_INFO.offer}</>
+                  )}
                 </li>
               </ul>
             </Card>

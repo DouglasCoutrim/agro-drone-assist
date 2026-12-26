@@ -12,6 +12,20 @@
 export const PUBLIC_PLAN_SLUGS = ['bronze', 'prata', 'ouro'] as const;
 export type PublicPlanSlug = (typeof PUBLIC_PLAN_SLUGS)[number];
 
+/**
+ * Módulo opcional de notas fiscais (add-on).
+ * Valor recomendado em `ANALISE_CUSTOS_E_PLANOS.md`: R$ 179,90/mês por CNPJ, incluindo até 100 notas.
+ * O módulo é contratado separadamente — o seletor público apenas soma o valor na simulação e
+ * registra a preferência do cliente; a ativação é feita pelo suporte.
+ */
+export const NOTAS_FISCAIS_MODULE = {
+  slug: 'notas_fiscais',
+  name: 'Módulo de notas fiscais',
+  monthly_price: 179.9,
+  priceLabel: 'R$ 179,90/mês por CNPJ',
+  note: 'Contratado separadamente em qualquer plano, com até 100 notas fiscais emitidas ou recebidas por mês, para 1 empresa.',
+} as const;
+
 export interface PlanCatalogEntry {
   slug: PublicPlanSlug;
   name: string;
@@ -67,7 +81,7 @@ export const PLAN_CATALOG: Record<PublicPlanSlug, PlanCatalogEntry> = {
     tagline: 'Para empresas com equipe maior e uma operação mais intensa.',
     youCan: [
       'Fazer tudo do Profissional',
-      'Ter 15 pessoas da equipe com acesso',
+      'Ter 50 pessoas da equipe com acesso',
       'Registrar Ordens de Serviço no uso normal da empresa',
       'Acompanhar relatórios avançados',
       'Usar propostas e pedidos de venda quando liberados',
@@ -98,8 +112,10 @@ export interface PlanComparisonRow {
   ouro: ComparisonCell;
 }
 
+const MODULO_FISCAL_CELL = `Módulo separado · ${NOTAS_FISCAIS_MODULE.priceLabel}`;
+
 export const PLAN_COMPARISON_ROWS: PlanComparisonRow[] = [
-  { feature: 'Pessoas da equipe com acesso', bronze: '2', prata: '5', ouro: '15' },
+  { feature: 'Pessoas da equipe com acesso', bronze: '2', prata: '5', ouro: '50' },
   { feature: 'Clientes cadastrados', bronze: 'Incluído', prata: 'Incluído', ouro: 'Incluído' },
   { feature: 'Produtos e serviços', bronze: 'Incluído', prata: 'Incluído', ouro: 'Incluído' },
   { feature: 'Estoque e peças', bronze: 'Incluído', prata: 'Incluído', ouro: 'Incluído' },
@@ -158,16 +174,16 @@ export const PLAN_COMPARISON_ROWS: PlanComparisonRow[] = [
   { feature: 'Suporte', bronze: 'Padrão', prata: 'Padrão', ouro: 'Prioridade de análise' },
   {
     feature: 'Notas fiscais',
-    bronze: 'Módulo separado',
-    prata: 'Módulo separado',
-    ouro: 'Módulo separado',
+    bronze: MODULO_FISCAL_CELL,
+    prata: MODULO_FISCAL_CELL,
+    ouro: MODULO_FISCAL_CELL,
   },
 ];
 
 export const PLAN_COMPARISON_NOTES = [
   '“Não incluído neste plano” indica que o recurso não faz parte do plano selecionado.',
   'No plano Escala, as Ordens de Serviço são para o uso normal da empresa, com limite técnico de 2.000 por mês.',
-  'O módulo de notas fiscais é contratado separadamente: até 100 notas fiscais emitidas ou recebidas por mês, para 1 empresa.',
+  'O módulo de notas fiscais é contratado separadamente por R$ 179,90/mês por CNPJ: até 100 notas fiscais emitidas ou recebidas por mês, para 1 empresa.',
 ];
 
 export interface GlossaryItem {
@@ -233,6 +249,7 @@ export const FEATURE_GLOSSARY: GlossaryItem[] = [
 export const NOTAS_FISCAIS_INFO = {
   title: 'Módulo de notas fiscais',
   summary: 'Contratado separadamente em qualquer plano.',
+  priceLabel: NOTAS_FISCAIS_MODULE.priceLabel,
   offer: 'Até 100 notas fiscais emitidas ou recebidas por mês, para 1 empresa.',
   types: [
     'Nota fiscal de produto',
@@ -266,7 +283,7 @@ export const PUBLIC_FAQ: PublicFaqItem[] = [
   {
     question: 'Como funciona o módulo de notas fiscais?',
     answer:
-      'É contratado separadamente em qualquer plano e inclui até 100 notas fiscais emitidas ou recebidas por mês, para 1 empresa.',
+      'É contratado separadamente em qualquer plano por R$ 179,90/mês por CNPJ e inclui até 100 notas fiscais emitidas ou recebidas por mês, para 1 empresa. Na página de planos você pode marcar o módulo para ver o valor total antes de decidir.',
   },
   {
     question: 'Posso mudar de plano depois?',
@@ -309,8 +326,92 @@ export interface FallbackPlanNumbers {
 export const FALLBACK_PLAN_NUMBERS: Record<PublicPlanSlug, FallbackPlanNumbers> = {
   bronze: { monthly_price: 79.9, max_users: 2, max_os_per_month: 30 },
   prata: { monthly_price: 149.9, max_users: 5, max_os_per_month: 100 },
-  ouro: { monthly_price: 299.9, max_users: 15, max_os_per_month: 2000 },
+  ouro: { monthly_price: 299.9, max_users: 50, max_os_per_month: 2000 },
 };
+
+// ---------------------------------------------------------------------------
+// Ciclos de pagamento e simulação de valor (plano x ciclo x módulo de notas)
+// ---------------------------------------------------------------------------
+
+export interface BillingCycleConfig {
+  value: 'mensal' | 'semestral' | 'anual';
+  label: string;
+  months: number;
+  discount: number;
+  badge: string | null;
+}
+
+/** Mesma regra usada por `public-checkout` e `create-subscription-checkout`. */
+export const BILLING_CYCLES: BillingCycleConfig[] = [
+  { value: 'mensal', label: 'Mensal', months: 1, discount: 0, badge: null },
+  { value: 'semestral', label: 'Semestral', months: 6, discount: 0.1, badge: '-10%' },
+  { value: 'anual', label: 'Anual', months: 12, discount: 0.2, badge: '-20%' },
+];
+
+export type BillingCycle = BillingCycleConfig['value'];
+
+export function isBillingCycle(value: unknown): value is BillingCycle {
+  return value === 'mensal' || value === 'semestral' || value === 'anual';
+}
+
+export function getBillingCycle(cycle: BillingCycle): BillingCycleConfig {
+  return BILLING_CYCLES.find((item) => item.value === cycle) ?? BILLING_CYCLES[0];
+}
+
+export function cyclePeriodLabel(cycle: BillingCycle): string {
+  if (cycle === 'semestral') return 'a cada 6 meses';
+  if (cycle === 'anual') return 'por ano';
+  return 'por mês';
+}
+
+export function cycleDiscountText(cycle: BillingCycle): string {
+  if (cycle === 'semestral') return '10% de desconto';
+  if (cycle === 'anual') return '20% de desconto';
+  return 'sem desconto';
+}
+
+export interface PlanPriceBreakdown {
+  cycle: BillingCycle;
+  months: number;
+  discount: number;
+  planTotal: number;
+  addonMonthly: number;
+  addonTotal: number;
+  total: number;
+  monthlyEquivalent: number;
+}
+
+function roundMoney(value: number): number {
+  return Number(value.toFixed(2));
+}
+
+/**
+ * Calcula o valor do plano no ciclo escolhido. O desconto do ciclo vale para o plano;
+ * o módulo de notas fiscais, quando marcado, entra pelo valor mensal cheio multiplicado
+ * pelos meses do ciclo.
+ */
+export function computePlanPrice(
+  monthlyPrice: number,
+  cycle: BillingCycle,
+  includeNotasFiscais = false,
+): PlanPriceBreakdown {
+  const cfg = getBillingCycle(cycle);
+  const planMonthly = Number(monthlyPrice) || 0;
+  const addonMonthly = includeNotasFiscais ? NOTAS_FISCAIS_MODULE.monthly_price : 0;
+  const planTotal = roundMoney(planMonthly * cfg.months * (1 - cfg.discount));
+  const addonTotal = roundMoney(addonMonthly * cfg.months);
+  const total = roundMoney(planTotal + addonTotal);
+  return {
+    cycle: cfg.value,
+    months: cfg.months,
+    discount: cfg.discount,
+    planTotal,
+    addonMonthly,
+    addonTotal,
+    total,
+    monthlyEquivalent: roundMoney(total / cfg.months),
+  };
+}
 
 export interface DbPlanRow {
   id?: string | null;

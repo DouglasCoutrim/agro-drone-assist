@@ -8,6 +8,7 @@ const corsHeadersRestricted = {
 };
 
 const VALID_PLAN_SLUGS = ['bronze', 'prata', 'ouro'];
+const VALID_BILLING_CYCLES = ['mensal', 'semestral', 'anual'];
 
 // Rate limit store (in-memory, use Redis/Upstash in production)
 const rateLimitStore = new Map<string, { count: number; firstRequest: number }>();
@@ -44,7 +45,9 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeadersRestricted });
 
   try {
-    const { email, password, nome, empresa, telefone, cnpj, plan_slug, captchaToken } = await req.json();
+    const { email, password, nome, empresa, telefone, cnpj, plan_slug, cycle, add_notas_fiscais, captchaToken } = await req.json();
+    const billingCycle = VALID_BILLING_CYCLES.includes(String(cycle)) ? String(cycle) : 'mensal';
+    const addNotasFiscais = add_notas_fiscais === true || add_notas_fiscais === 'true' || add_notas_fiscais === 1;
 
     if (!email || !password || !nome || !empresa) {
       return new Response(JSON.stringify({ ok: false, error: 'Dados obrigatórios ausentes.' }), {
@@ -131,6 +134,7 @@ Deno.serve(async (req) => {
         plan_id: isTrial ? null : plan.id ?? null,
         status: 'trial', subscription_status: 'trial',
         trial_ends_at: new Date(Date.now() + 7 * 86400000).toISOString(),
+        billing_cycle: billingCycle,
         monthly_fee: monthlyFee, max_users: plan.max_users ?? 3, max_os_per_month: plan.max_os_per_month ?? 100,
       }).select().single();
     if (orgErr || !org) throw orgErr || new Error('Falha ao criar organização');
@@ -140,7 +144,8 @@ Deno.serve(async (req) => {
     const { error: checkoutError } = await admin.from('checkout_sessions').insert({
       organization_id: org.id,
       plan_slug: isTrial ? 'bronze' : requestedSlug,
-      billing_cycle: 'mensal',
+      billing_cycle: billingCycle,
+      add_notas_fiscais: addNotasFiscais,
       token_hash: checkoutToken.hash,
       status: 'created',
       expires_at: new Date(Date.now() + 30 * 86400000).toISOString(),
@@ -180,7 +185,7 @@ Deno.serve(async (req) => {
     });
     if (cfgErr) throw cfgErr;
 
-    return new Response(JSON.stringify({ ok: true, organization_id: org.id, plan: orgPlan, emailConfirmed: false, checkout_token: checkoutToken.token }), {
+    return new Response(JSON.stringify({ ok: true, organization_id: org.id, plan: orgPlan, cycle: billingCycle, add_notas_fiscais: addNotasFiscais, emailConfirmed: false, checkout_token: checkoutToken.token }), {
       headers: { ...corsHeadersRestricted, 'Content-Type': 'application/json' },
     });
   } catch (e: any) {

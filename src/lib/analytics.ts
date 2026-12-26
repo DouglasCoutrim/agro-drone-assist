@@ -1,7 +1,7 @@
 export type AnalyticsEvent =
   | { name: 'page_view'; params: { path: string; title: string } }
   | { name: 'landing_view'; params: {} }
-  | { name: 'signup_start'; params: { plan: string } }
+  | { name: 'signup_start'; params: { plan: string; cycle?: string; notas_fiscais?: string } }
   | { name: 'signup_complete'; params: { plan: string; organization_id: string } }
   | { name: 'checkout_start'; params: { plan: string; cycle: string; valor: number } }
   | { name: 'checkout_complete'; params: { plan: string; cycle: string; valor: number } }

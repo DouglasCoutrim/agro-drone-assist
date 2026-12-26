@@ -98,7 +98,7 @@ serve(async (req) => {
     const planLimitsBySlug: Record<string, number> = {
       bronze: 2,
       prata: 5,
-      ouro: 15,
+      ouro: 50,
       cortesia: -1,
     };
     let plan: { max_users: number } | null = null;

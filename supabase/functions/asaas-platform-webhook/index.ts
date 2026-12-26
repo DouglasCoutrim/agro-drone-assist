@@ -77,25 +77,26 @@ Deno.serve(async (req) => {
         }).eq('id', invoice.checkout_session_id);
       }
 
-      // Advance next_due_date according to the purchased billing cycle and unblock.
-      const { data: organization } = await admin.from('organizations')
-        .select('billing_cycle')
-        .eq('id', invoice.organization_id)
-        .maybeSingle();
-      const next = new Date();
-      const cycleMonths = organization?.billing_cycle === 'anual' ? 12 : organization?.billing_cycle === 'semestral' ? 6 : 1;
-      next.setMonth(next.getMonth() + cycleMonths);
-      await admin.from('organizations').update({
-        status: 'active', blocked_at: null, blocked_reason: null,
-        next_due_date: next.toISOString().slice(0, 10),
-      }).eq('id', invoice.organization_id);
-
-      // Pagamento vindo de um link público de assinatura: ativa o plano escolhido no link.
+      // Sessão de checkout público (link ou cadastro): define plano e ciclo comprados.
       const { data: sessao } = await admin
         .from('checkout_sessions')
         .select('id, plan_slug, billing_cycle, status')
         .eq('invoice_id', invoice.id)
         .maybeSingle();
+
+      // Advance next_due_date according to the purchased billing cycle and unblock.
+      const { data: organization } = await admin.from('organizations')
+        .select('billing_cycle')
+        .eq('id', invoice.organization_id)
+        .maybeSingle();
+      const effectiveCycle = sessao?.billing_cycle || organization?.billing_cycle;
+      const next = new Date();
+      const cycleMonths = effectiveCycle === 'anual' ? 12 : effectiveCycle === 'semestral' ? 6 : 1;
+      next.setMonth(next.getMonth() + cycleMonths);
+      await admin.from('organizations').update({
+        status: 'active', blocked_at: null, blocked_reason: null,
+        next_due_date: next.toISOString().slice(0, 10),
+      }).eq('id', invoice.organization_id);
 
       if (sessao && sessao.status !== 'paid') {
         const { data: plano } = await admin

@@ -8,11 +8,18 @@ import { toast } from 'sonner';
 import { Loader2, CheckCircle2, ArrowRight } from 'lucide-react';
 import { usePublicPlans } from '@/hooks/usePublicPlans';
 import {
+  NOTAS_FISCAIS_MODULE,
+  computePlanPrice,
+  cycleDiscountText,
+  cyclePeriodLabel,
   formatPlanPrice,
+  getBillingCycle,
   includedSummary,
+  isBillingCycle,
   isPublicPlanSlug,
   osLimitLabel,
   peopleCountLabel,
+  type BillingCycle,
   type PublicPlanSlug,
 } from '@/lib/plan-catalog';
 
@@ -24,6 +31,8 @@ export default function Onboarding() {
   const [checkoutToken, setCheckoutToken] = useState<string | null>(null);
   const [empresa, setEmpresa] = useState('');
   const [planoSelecionado, setPlanoSelecionado] = useState<PublicPlanSlug>('bronze');
+  const [ciclo, setCiclo] = useState<BillingCycle>('mensal');
+  const [notasFiscais, setNotasFiscais] = useState(false);
   const [etapa, setEtapa] = useState<'boas-vindas' | 'dados' | 'plano' | 'pagamento' | 'concluido'>('boas-vindas');
 
   useEffect(() => {
@@ -36,9 +45,16 @@ export default function Onboarding() {
     if (emp) setEmpresa(emp);
     const plano = searchParams.get('plano');
     if (isPublicPlanSlug(plano)) setPlanoSelecionado(plano);
+    const cicloParam = searchParams.get('ciclo');
+    if (isBillingCycle(cicloParam)) setCiclo(cicloParam);
+    const notasParam = searchParams.get('notas_fiscais');
+    setNotasFiscais(notasParam === '1' || notasParam === 'true');
   }, [searchParams]);
 
   const selectedPlan = plans.find((plan) => plan.slug === planoSelecionado) ?? plans[0];
+  const cycleCfg = getBillingCycle(ciclo);
+  const planPrice = selectedPlan ? computePlanPrice(selectedPlan.monthly_price, ciclo, false) : null;
+  const totalPrice = selectedPlan ? computePlanPrice(selectedPlan.monthly_price, ciclo, notasFiscais) : null;
 
   const irParaDashboard = () => {
     navigate('/dashboard');
@@ -159,7 +175,13 @@ export default function Onboarding() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
-              {plans.map((p) => (
+              <p className="text-xs text-muted-foreground">
+                Ciclo escolhido: <strong>{cycleCfg.label}</strong> ({cycleDiscountText(ciclo)} no plano). O ciclo pode
+                ser alterado na tela Assinatura.
+              </p>
+              {plans.map((p) => {
+                const pPrice = computePlanPrice(p.monthly_price, ciclo, false);
+                return (
                 <label
                   key={p.slug}
                   onClick={() => setPlanoSelecionado(p.slug)}
@@ -175,7 +197,9 @@ export default function Onboarding() {
                       <div className="text-xs text-muted-foreground">{p.tagline}</div>
                     </div>
                     <div className="text-right shrink-0">
-                      <div className="font-bold">{formatPlanPrice(p.monthly_price)}/mês</div>
+                      <div className="font-bold">
+                        {formatPlanPrice(pPrice.total)} <span className="text-xs font-normal">{cyclePeriodLabel(ciclo)}</span>
+                      </div>
                       <div className="text-xs text-muted-foreground">{peopleCountLabel(p.max_users)}</div>
                     </div>
                   </div>
@@ -191,7 +215,8 @@ export default function Onboarding() {
                     {osLimitLabel(p.max_os_per_month)} · {p.catalog.notIncludedLabel}: {p.catalog.notIncluded.join(', ')}.
                   </p>
                 </label>
-              ))}
+                );
+              })}
               <div className="flex flex-col sm:flex-row gap-3 pt-4">
                 <Button variant="outline" onClick={() => setEtapa('dados')} className="flex-1">
                   Voltar
@@ -214,12 +239,34 @@ export default function Onboarding() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              {selectedPlan && (
+              {selectedPlan && planPrice && totalPrice && (
                 <div className="rounded-xl border border-primary/25 bg-primary/5 p-4 text-sm leading-6">
                   <p className="font-semibold">Você escolheu o plano {selectedPlan.name}.</p>
                   <p className="text-muted-foreground">
-                    Valor: <strong className="text-foreground">{formatPlanPrice(selectedPlan.monthly_price)} por mês</strong>.
+                    Valor:{' '}
+                    <strong className="text-foreground">
+                      {formatPlanPrice(planPrice.planTotal)} {cyclePeriodLabel(ciclo)}
+                    </strong>
+                    {ciclo !== 'mensal' && ` (equivale a ${formatPlanPrice(planPrice.monthlyEquivalent)} por mês)`}.
                   </p>
+                  <p className="text-muted-foreground">
+                    Ciclo: {cycleCfg.label} ({cycleDiscountText(ciclo)} no plano).
+                  </p>
+                  {notasFiscais && (
+                    <>
+                      <p className="text-muted-foreground">
+                        Módulo de notas fiscais: + {formatPlanPrice(totalPrice.addonMonthly)} por mês (
+                        {NOTAS_FISCAIS_MODULE.priceLabel}, contratado separadamente).
+                      </p>
+                      <p className="text-muted-foreground">
+                        Total com módulo:{' '}
+                        <strong className="text-foreground">
+                          {formatPlanPrice(totalPrice.total)} {cyclePeriodLabel(ciclo)}
+                        </strong>
+                        {ciclo !== 'mensal' && ` (equivale a ${formatPlanPrice(totalPrice.monthlyEquivalent)} por mês)`}.
+                      </p>
+                    </>
+                  )}
                   <p className="text-muted-foreground">
                     Inclui: {includedSummary(selectedPlan.max_users, selectedPlan.max_os_per_month)}.
                   </p>
@@ -227,7 +274,8 @@ export default function Onboarding() {
                 </div>
               )}
               <p className="text-sm text-muted-foreground">
-                No checkout você confere valor, ciclo e data de renovação antes de gerar a cobrança.
+                No checkout você confere valor, ciclo e data de renovação antes de gerar a cobrança. O módulo de notas
+                fiscais é contratado separadamente com o suporte.
               </p>
               <div className="flex flex-col sm:flex-row gap-3 pt-2">
                 <Button variant="outline" onClick={pularPagamento} disabled={loading} className="flex-1">

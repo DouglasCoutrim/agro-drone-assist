@@ -8,14 +8,20 @@ import { useAuth } from '@/hooks/useAuth';
 import { usePublicPlans } from '@/hooks/usePublicPlans';
 import { PlanComparison } from '@/components/plans/PlanComparison';
 import {
+  BILLING_CYCLES,
   FEATURE_GLOSSARY,
   NOTAS_FISCAIS_INFO,
+  NOTAS_FISCAIS_MODULE,
   PUBLIC_FAQ,
   PUBLIC_PITCH,
   SYSTEM_EXPLANATION,
+  computePlanPrice,
+  cycleDiscountText,
   formatPlanPrice,
   osLimitLabel,
   peopleCountLabel,
+  type BillingCycle,
+  type PublicPlanSlug,
 } from '@/lib/plan-catalog';
 import { cn } from '@/lib/utils';
 import { track } from '@/lib/analytics';
@@ -434,6 +440,8 @@ export default function Landing() {
   const loginHref = loginUrlFor(hostname);
   const appEntryHref = appUrlFor(hostname, '/');
   const pricingRef = useRef<HTMLElement>(null);
+  const [cycle, setCycle] = useState<BillingCycle>('mensal');
+  const [addons, setAddons] = useState<Record<PublicPlanSlug, boolean>>({ bronze: false, prata: false, ouro: false });
 
   useEffect(() => {
     const title = 'LivreOS | Controle vendas, estoque, clientes, dinheiro e atendimentos';
@@ -792,10 +800,56 @@ export default function Landing() {
             </p>
           </Reveal>
 
-          <div className="mt-14 grid gap-6 lg:grid-cols-3 lg:items-stretch">
+          <div className="mt-8 flex flex-col items-center gap-2">
+            <div
+              role="group"
+              aria-label="Ciclo de pagamento"
+              className="inline-flex rounded-xl border border-emerald-950/10 bg-white p-1 shadow-sm"
+            >
+              {BILLING_CYCLES.map((item) => (
+                <button
+                  key={item.value}
+                  type="button"
+                  onClick={() => setCycle(item.value)}
+                  aria-pressed={cycle === item.value}
+                  data-testid={`landing-cycle-${item.value}`}
+                  className={cn(
+                    'flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-semibold transition-colors',
+                    cycle === item.value ? 'bg-[#06231a] text-white' : 'text-slate-600 hover:bg-emerald-50',
+                  )}
+                >
+                  {item.label}
+                  {item.badge && (
+                    <span
+                      className={cn(
+                        'rounded-full px-1.5 py-0.5 text-[10px] font-bold',
+                        cycle === item.value ? 'bg-emerald-400/20 text-lime-300' : 'bg-emerald-50 text-emerald-700',
+                      )}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+            <p className="text-center text-xs text-slate-500">
+              Escolha o ciclo de pagamento e marque o módulo de notas fiscais em qualquer plano para ver o valor
+              atualizado.
+            </p>
+          </div>
+
+          <div className="mt-10 grid gap-6 lg:grid-cols-3 lg:items-stretch">
             {plans.map((plan, index) => {
               const catalogPlan = plan.catalog;
               const featured = plan.slug === 'prata';
+              const includeNotas = addons[plan.slug];
+              const price = computePlanPrice(plan.monthly_price, cycle, includeNotas);
+              const notIncluded = includeNotas
+                ? catalogPlan.notIncluded.filter((item) => !/notas fiscais/i.test(item))
+                : catalogPlan.notIncluded;
+              const cadastroHref = `/cadastro-empresa?plan=${encodeURIComponent(plan.slug)}&ciclo=${cycle}${
+                includeNotas ? '&notas_fiscais=1' : ''
+              }`;
               return (
                 <Reveal key={plan.slug} delay={index * 90} className="h-full">
                   <div
@@ -819,20 +873,46 @@ export default function Landing() {
                       <p className={cn('mt-2 min-h-[48px] text-sm leading-6', featured ? 'text-emerald-100/60' : 'text-slate-600')}>
                         {catalogPlan.tagline}
                       </p>
-                      <div className="mt-6 flex items-baseline gap-1.5">
-                        <span
-                          className={cn(
-                            'text-4xl font-bold tracking-tight tabular-nums sm:text-[2.6rem]',
-                            featured ? 'text-white' : 'text-[#06231a]',
-                          )}
+                      <div className="mt-6">
+                        <div
+                          className="flex items-baseline gap-1.5"
+                          data-testid={`landing-plan-price-${plan.slug}`}
                         >
-                          {formatPlanPrice(plan.monthly_price)}
-                        </span>
-                        <span className={cn('text-sm', featured ? 'text-emerald-100/50' : 'text-slate-500')}>/mês</span>
+                          <span
+                            className={cn(
+                              'text-4xl font-bold tracking-tight tabular-nums sm:text-[2.6rem]',
+                              featured ? 'text-white' : 'text-[#06231a]',
+                            )}
+                          >
+                            {formatPlanPrice(price.total)}
+                          </span>
+                          <span className={cn('text-sm', featured ? 'text-emerald-100/55' : 'text-slate-500')}>
+                            {cycle === 'mensal' ? '/mês' : cycle === 'semestral' ? 'a cada 6 meses' : 'por ano'}
+                          </span>
+                        </div>
+                        {cycle !== 'mensal' && (
+                          <p
+                            className={cn(
+                              'mt-1 text-xs font-medium',
+                              featured ? 'text-lime-300' : 'text-emerald-700',
+                            )}
+                            data-testid={`landing-plan-equivalent-${plan.slug}`}
+                          >
+                            equivale a {formatPlanPrice(price.monthlyEquivalent)}/mês · {cycleDiscountText(cycle)} no
+                            plano
+                          </p>
+                        )}
+                        {(includeNotas || cycle !== 'mensal') && (
+                          <p className={cn('mt-1 text-xs', featured ? 'text-emerald-100/60' : 'text-slate-500')}>
+                            Plano {formatPlanPrice(plan.monthly_price)}/mês
+                            {includeNotas && ` + notas fiscais ${formatPlanPrice(NOTAS_FISCAIS_MODULE.monthly_price)}/mês`}
+                            {includeNotas && cycle !== 'mensal' && ' · módulo sem desconto do ciclo'}
+                          </p>
+                        )}
+                        <p className={cn('mt-1.5 text-xs', featured ? 'text-emerald-100/55' : 'text-slate-500')}>
+                          {peopleCountLabel(plan.max_users)} · {osLimitLabel(plan.max_os_per_month)}
+                        </p>
                       </div>
-                      <p className={cn('mt-1.5 text-xs', featured ? 'text-emerald-100/55' : 'text-slate-500')}>
-                        {peopleCountLabel(plan.max_users)} · {osLimitLabel(plan.max_os_per_month)}
-                      </p>
                     </div>
 
                     <div className={cn('my-6 h-px', featured ? 'bg-white/10' : 'bg-emerald-950/[0.07]')} />
@@ -861,19 +941,49 @@ export default function Landing() {
                       ))}
                     </ul>
 
-                    <div
+                    {notIncluded.length > 0 && (
+                      <div
+                        className={cn(
+                          'mt-5 rounded-xl border p-3 text-xs leading-5',
+                          featured
+                            ? 'border-white/10 bg-white/[0.03] text-emerald-100/60'
+                            : 'border-emerald-950/[0.06] bg-[#f7faf9] text-slate-600',
+                        )}
+                      >
+                        <span className={cn('font-semibold', featured ? 'text-white' : 'text-[#06231a]')}>
+                          {catalogPlan.notIncludedLabel}:
+                        </span>{' '}
+                        {notIncluded.join(', ')}.
+                      </div>
+                    )}
+
+                    <label
                       className={cn(
-                        'mt-5 rounded-xl border p-3 text-xs leading-5',
+                        'mt-4 flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 transition-colors',
                         featured
-                          ? 'border-white/10 bg-white/[0.03] text-emerald-100/60'
-                          : 'border-emerald-950/[0.06] bg-[#f7faf9] text-slate-600',
+                          ? 'border-white/10 bg-white/[0.03] hover:border-emerald-300/30'
+                          : 'border-emerald-950/[0.08] bg-[#f7faf9] hover:border-emerald-600/25',
                       )}
                     >
-                      <span className={cn('font-semibold', featured ? 'text-white' : 'text-[#06231a]')}>
-                        {catalogPlan.notIncludedLabel}:
-                      </span>{' '}
-                      {catalogPlan.notIncluded.join(', ')}.
-                    </div>
+                      <input
+                        type="checkbox"
+                        checked={includeNotas}
+                        onChange={(event) =>
+                          setAddons((prev) => ({ ...prev, [plan.slug]: event.target.checked }))
+                        }
+                        data-testid={`landing-addon-${plan.slug}`}
+                        className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-emerald-600"
+                      />
+                      <span className="text-xs leading-5">
+                        <span className={cn('block font-semibold', featured ? 'text-white' : 'text-[#06231a]')}>
+                          Incluir módulo de notas fiscais
+                        </span>
+                        <span className={featured ? 'text-emerald-100/60' : 'text-slate-600'}>
+                          + {formatPlanPrice(NOTAS_FISCAIS_MODULE.monthly_price)}/mês por CNPJ · até 100 notas fiscais
+                          por mês · contratado separadamente
+                        </span>
+                      </span>
+                    </label>
 
                     <Button
                       asChild
@@ -884,12 +994,14 @@ export default function Landing() {
                           ? 'bg-gradient-to-r from-emerald-400 to-lime-300 text-emerald-950 hover:from-emerald-300 hover:to-lime-200'
                           : 'bg-[#06231a] text-white hover:bg-[#0a3226]',
                       )}
-                      onClick={() => track({ name: 'signup_start', params: { plan: plan.slug } })}
+                      onClick={() =>
+                        track({
+                          name: 'signup_start',
+                          params: { plan: plan.slug, cycle, notas_fiscais: includeNotas ? '1' : '0' },
+                        })
+                      }
                     >
-                      <HostLink
-                        to={`/cadastro-empresa?plan=${encodeURIComponent(plan.slug)}`}
-                        data-testid={`landing-plan-cta-${plan.slug}`}
-                      >
+                      <HostLink to={cadastroHref} data-testid={`landing-plan-cta-${plan.slug}`}>
                         {catalogPlan.ctaLabel} <ArrowRight className="h-4 w-4" />
                       </HostLink>
                     </Button>
@@ -909,8 +1021,9 @@ export default function Landing() {
           </div>
 
           <p className="mt-8 text-center text-xs text-slate-500">
-            Cobrança mensal, semestral ou anual: o valor equivalente do ciclo escolhido aparece na tela Assinatura
-            antes de pagar.
+            Desconto do ciclo no valor do plano: semestral 10% · anual 20%. O módulo de notas fiscais é contratado
+            separadamente ({NOTAS_FISCAIS_MODULE.priceLabel}), sem desconto do ciclo, e aparece somado na simulação
+            acima. O valor do ciclo escolhido também é conferido na tela Assinatura antes de pagar.
           </p>
 
           <div id="notas-fiscais" className="mt-12 grid scroll-mt-24 gap-4 lg:grid-cols-[1.1fr_0.9fr]">
@@ -921,8 +1034,12 @@ export default function Landing() {
               <p className="mt-3 text-xl font-bold tracking-tight text-[#06231a] sm:text-2xl">
                 {NOTAS_FISCAIS_INFO.offer}
               </p>
+              <p className="mt-2 text-lg font-bold text-emerald-700" data-testid="notas-fiscais-price">
+                {NOTAS_FISCAIS_INFO.priceLabel}
+              </p>
               <p className="mt-2 text-sm leading-6 text-slate-600">
-                {NOTAS_FISCAIS_INFO.summary} Fale com o suporte para contratar conforme a necessidade da sua empresa.
+                {NOTAS_FISCAIS_INFO.summary} Marque a opção “Incluir módulo de notas fiscais” em qualquer plano para
+                ver o valor atualizado. A contratação e a ativação são feitas com o suporte.
               </p>
             </div>
             <div className="rounded-2xl border border-emerald-950/[0.06] bg-[#eef6f2] p-6">

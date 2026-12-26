@@ -122,3 +122,10 @@ cartões de incluído/não incluído e “Antes de pagar”), e abrir a tela Ass
 - Central de Ajuda (artigos/tours) — a matriz será aplicada depois.
 - Contador “Você usou 18 de 100 notas fiscais…” e bloqueio ao exceder — apenas texto informativo.
 - Alteração do array `features` / regras de permissão.
+
+## Atualização posterior (2026-12-26)
+
+- O plano Escala passou a ter **50 pessoas** (antes 15).
+- Foram adicionados o seletor de ciclo **mensal/semestral/anual** e o módulo de notas fiscais
+  (**R$ 179,90/mês por CNPJ**) como opção marcável em cada plano.
+- Detalhes em `docs/commits/planos-2027-ciclo-notas-fiscais-50-pessoas.md`.

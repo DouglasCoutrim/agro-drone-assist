@@ -293,6 +293,7 @@ async function infoSessao(admin: any, sessao: any) {
       max_os_per_month: plano.max_os_per_month,
     },
     ciclo: sessao.billing_cycle,
+    add_notas_fiscais: Boolean(sessao.add_notas_fiscais),
     valor: calcularValor(plano.monthly_price, sessao.billing_cycle),
     vencimento: vencimentoPrevisto(),
     expira_em: sessao.expires_at,
