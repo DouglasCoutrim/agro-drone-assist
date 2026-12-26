@@ -11,6 +11,7 @@ import { ConfirmProvider } from "@/hooks/useConfirm";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import { useEffect, useState, lazy, Suspense } from "react";
 import { Loader2 } from "lucide-react";
+import { useAnalytics } from "@/hooks/useAnalytics";
 
 // Eager: critical entry pages
 import Auth from "./pages/Auth";
@@ -52,6 +53,7 @@ const Orcamentos = lazy(() => import("./pages/Orcamentos"));
 const AdminMaster = lazy(() => import("./pages/AdminMaster"));
 const CadastroEmpresa = lazy(() => import("./pages/CadastroEmpresa"));
 const CheckoutPublico = lazy(() => import("./pages/CheckoutPublico"));
+const Onboarding = lazy(() => import("./pages/Onboarding"));
 const MensalidadeAtraso = lazy(() => import("./pages/MensalidadeAtraso"));
 const Assinatura = lazy(() => import("./pages/Assinatura"));
 const Suporte = lazy(() => import("./pages/Suporte"));
@@ -75,6 +77,8 @@ const PageFallback = () => (
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 60_000, refetchOnWindowFocus: false, retry: 1 } },
 });
+
+useAnalytics();
 
 const App = () => {
   const [isPWA, setIsPWA] = useState(() => {
@@ -122,6 +126,7 @@ const App = () => {
                   <Route path="/admin/login" element={<AdminAuth />} />
                   <Route path="/reset-password" element={<ResetPassword />} />
                   <Route path="/cadastro-empresa" element={<CadastroEmpresa />} />
+                  <Route path="/onboarding" element={<Onboarding />} />
                   <Route path="/checkout/:token" element={<CheckoutPublico />} />
                   <Route path="/checkout-publico/:token" element={<CheckoutPublico />} />
                   <Route path="/mensalidade-em-atraso" element={<ProtectedRoute allowBlocked><MensalidadeAtraso /></ProtectedRoute>} />

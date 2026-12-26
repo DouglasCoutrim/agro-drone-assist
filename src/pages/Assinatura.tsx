@@ -10,6 +10,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useOrganization } from '@/hooks/useOrganization';
 import { toast } from 'sonner';
 import { mensagemDoErroFuncao } from '@/lib/functionsError';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 
 type Cycle = 'mensal' | 'semestral' | 'anual';
 
@@ -33,6 +34,8 @@ export default function Assinatura() {
   const [polling, setPolling] = useState(false);
   const [link, setLink] = useState<any>(null);
   const [gerandoLink, setGerandoLink] = useState<string | null>(null);
+  const [cancelDialog, setCancelDialog] = useState(false);
+  const [cancelando, setCancelando] = useState(false);
 
   const cycleCfg = CYCLES.find(c => c.value === cycle)!;
 
@@ -71,6 +74,22 @@ export default function Assinatura() {
       toast.error(e?.message ?? 'Falha ao gerar o link de pagamento');
     } finally {
       setGerandoLink(null);
+    }
+  };
+
+  const handleCancel = async () => {
+    setCancelando(true);
+    try {
+      const { error } = await supabase.functions.invoke('cancel-subscription', {
+        body: {},
+      });
+      if (error) throw error;
+      toast.success('Assinatura cancelada. Você mantém o acesso até o fim do período pago.');
+      setCancelDialog(false);
+    } catch (e: any) {
+      toast.error(e?.message ?? 'Falha ao cancelar a assinatura');
+    } finally {
+      setCancelando(false);
     }
   };
 
@@ -161,6 +180,18 @@ export default function Assinatura() {
                     : <Link2 className="h-4 w-4 mr-2" />}
                   Gerar link de pagamento
                 </Button>
+                {isCurrent && (
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    className="w-full mt-2"
+                    disabled={cancelando}
+                    onClick={() => setCancelDialog(true)}
+                  >
+                    {cancelando && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                    Cancelar assinatura
+                  </Button>
+                )}
               </Card>
             );
           })}
@@ -231,6 +262,23 @@ export default function Assinatura() {
             </div>
           </Card>
         )}
+
+        <AlertDialog open={cancelDialog} onOpenChange={setCancelDialog}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Cancelar assinatura</AlertDialogTitle>
+              <AlertDialogDescription>
+                Sua assinatura será cancelada e você manterá o acesso até o fim do período pago. Após isso, a empresa será bloqueada até reativar o plano.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel onClick={() => setCancelDialog(false)}>Não, manter</AlertDialogCancel>
+              <AlertDialogAction onClick={handleCancel} disabled={cancelando}>
+                {cancelando ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}Sim, cancelar
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
     </MainLayout>
   );

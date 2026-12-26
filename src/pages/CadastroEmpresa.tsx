@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { toast } from 'sonner';
 import { Loader2, Rocket } from 'lucide-react';
+import { track } from '@/lib/analytics';
 
 interface Plan {
   id: string;
@@ -47,8 +48,9 @@ export default function CadastroEmpresa() {
       if (error || !(data as any)?.ok) throw new Error((data as any)?.error || error?.message);
       const checkoutToken = (data as { checkout_token?: string }).checkout_token;
       if (!checkoutToken) throw new Error('Não foi possível criar a sessão de checkout.');
-      toast.success('Empresa cadastrada! Escolha o ciclo e gere sua cobrança quando quiser.');
-      navigate(`/checkout-publico/${checkoutToken}`);
+      track({ name: 'signup_complete', params: { plan: form.plan_slug, organization_id: (data as any)?.organization_id ?? '' } });
+      toast.success('Empresa cadastrada! Complete o onboarding para começar.');
+      navigate(`/onboarding?checkout_token=${encodeURIComponent(checkoutToken)}&empresa=${encodeURIComponent(form.empresa)}&plano=${encodeURIComponent(form.plan_slug)}`);
     } catch (err: any) {
       toast.error(err.message || 'Erro no cadastro');
     } finally {

@@ -10,6 +10,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { formatCpfCnpj, formatCurrency, formatPhone, getErrorMessage, validateCpfCnpj } from '@/lib/formatters';
 import { mensagemDoErroFuncao } from '@/lib/functionsError';
 import { toast } from 'sonner';
+import { track } from '@/lib/analytics';
 
 type Pagador = { nome: string; cpfCnpj: string; email: string; telefone: string };
 
@@ -68,6 +69,7 @@ export default function CheckoutPublico() {
         const s = await chamar({ action: 'status' });
         if (s?.status === 'paid' || s?.fatura_status === 'pago') {
           setPago(true);
+          track({ name: 'checkout_complete', params: { plan: info?.plano?.slug ?? '', ciclo: info?.ciclo ?? '', valor: valor ?? 0 } });
           toast.success('Pagamento confirmado!');
         }
       } catch { /* segue tentando no próximo ciclo */ }
@@ -85,6 +87,7 @@ export default function CheckoutPublico() {
       const r = await chamar({ action: 'charge', ...pagador });
       setPagamento(r.pagamento ?? null);
       if (r.status === 'paid') setPago(true);
+      track({ name: 'checkout_start', params: { plan: info?.plano?.slug ?? '', ciclo: info?.ciclo ?? '', valor: valor ?? 0 } });
       toast.success('Cobrança gerada. Escolha a forma de pagamento.');
     } catch (e) {
       toast.error(getErrorMessage(e));
