@@ -98,7 +98,7 @@ serve(async (req) => {
     const planLimitsBySlug: Record<string, number> = {
       bronze: 2,
       prata: 5,
-      ouro: 10,
+      ouro: 15,
       cortesia: -1,
     };
     let plan: { max_users: number } | null = null;
@@ -118,9 +118,11 @@ serve(async (req) => {
     // Compatibilidade com organizações antigas: só usa o snapshot quando não
     // foi possível localizar um plano por id ou slug.
     const knownLimit = planLimitsBySlug[normalizeSlug(organization?.plan)];
-    if (knownLimit !== undefined) {
-      plan = { max_users: knownLimit };
-      planError = null;
+    if (!plan) {
+      if (knownLimit !== undefined) {
+        plan = { max_users: knownLimit };
+        planError = null;
+      }
     }
     if (!plan && !planError && typeof organization?.max_users === "number") {
       plan = { max_users: organization.max_users };

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { HostLink } from '@/components/routing/HostLink';
 import { loginUrlFor } from '@/lib/host-routing';
@@ -11,34 +11,35 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { toast } from 'sonner';
 import { Loader2, Rocket } from 'lucide-react';
 import { track } from '@/lib/analytics';
-
-interface Plan {
-  id: string;
-  name: string;
-  slug: string;
-  monthly_price: number;
-  max_users: number;
-  features: any;
-}
-
-const PUBLIC_PLAN_SLUGS = ['bronze', 'prata', 'ouro'] as const;
+import { usePublicPlans } from '@/hooks/usePublicPlans';
+import {
+  formatPlanPrice,
+  includedSummary,
+  isPublicPlanSlug,
+  osLimitLabel,
+  peopleCountLabel,
+  type PublicPlanSlug,
+} from '@/lib/plan-catalog';
 
 export default function CadastroEmpresa() {
-  const hostname = typeof window !== "undefined" ? window.location.hostname : "";
+  const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
   const loginHref = loginUrlFor(hostname);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [loading, setLoading] = useState(false);
-  const [plans, setPlans] = useState<Plan[]>([]);
+  const { plans } = usePublicPlans();
+  const planFromUrl = searchParams.get('plan');
   const [form, setForm] = useState(() => ({
-    empresa: '', cnpj: '', nome: '', email: '', telefone: '', password: '',
-    plan_slug: ['bronze', 'prata', 'ouro'].includes(searchParams.get('plan') || '') ? searchParams.get('plan')! : 'bronze',
+    empresa: '',
+    cnpj: '',
+    nome: '',
+    email: '',
+    telefone: '',
+    password: '',
+    plan_slug: (isPublicPlanSlug(planFromUrl) ? planFromUrl : 'bronze') as PublicPlanSlug,
   }));
 
-  useEffect(() => {
-    supabase.from('subscription_plans' as any).select('*').eq('active', true).in('slug', [...PUBLIC_PLAN_SLUGS]).order('monthly_price')
-      .then(({ data }) => setPlans(((data as any) || []).filter((plan: Plan) => PUBLIC_PLAN_SLUGS.includes(plan.slug as typeof PUBLIC_PLAN_SLUGS[number]))));
-  }, []);
+  const selectedPlan = plans.find((plan) => plan.slug === form.plan_slug) ?? plans[0];
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,7 +55,9 @@ export default function CadastroEmpresa() {
       if (!checkoutToken) throw new Error('Não foi possível criar a sessão de checkout.');
       track({ name: 'signup_complete', params: { plan: form.plan_slug, organization_id: (data as any)?.organization_id ?? '' } });
       toast.success('Empresa cadastrada! Complete o onboarding para começar.');
-      navigate(`/onboarding?checkout_token=${encodeURIComponent(checkoutToken)}&empresa=${encodeURIComponent(form.empresa)}&plano=${encodeURIComponent(form.plan_slug)}`);
+      navigate(
+        `/onboarding?checkout_token=${encodeURIComponent(checkoutToken)}&empresa=${encodeURIComponent(form.empresa)}&plano=${encodeURIComponent(form.plan_slug)}`,
+      );
     } catch (err: any) {
       toast.error(err.message || 'Erro no cadastro');
     } finally {
@@ -69,12 +72,14 @@ export default function CadastroEmpresa() {
           <Rocket className="h-12 w-12 text-primary" />
           <h1 className="text-4xl font-bold">Comece em 1 minuto</h1>
           <p className="text-muted-foreground">
-            Cadastre sua empresa, escolha um plano e tenha 7 dias grátis para testar tudo.
+            Cadastre sua empresa, escolha o plano e tenha 7 dias grátis para testar. Sem cartão de crédito e sem
+            compromisso.
           </p>
           <ul className="space-y-2 text-sm text-muted-foreground">
+            <li>✓ 7 dias para testar os recursos do plano escolhido</li>
             <li>✓ Sem cartão de crédito</li>
-            <li>✓ Cancele quando quiser</li>
-            <li>✓ Suporte humanizado</li>
+            <li>✓ Cancele quando quiser, na tela Assinatura</li>
+            <li>✓ Ajuda pelo menu Suporte, dentro do sistema</li>
           </ul>
         </div>
 
@@ -114,21 +119,55 @@ export default function CadastroEmpresa() {
 
               <div>
                 <Label>Escolha o plano</Label>
-                <RadioGroup value={form.plan_slug} onValueChange={(v) => setForm({ ...form, plan_slug: v })} className="grid sm:grid-cols-3 gap-2 mt-2">
+                <RadioGroup
+                  value={form.plan_slug}
+                  onValueChange={(v) => setForm({ ...form, plan_slug: v as PublicPlanSlug })}
+                  className="grid sm:grid-cols-3 gap-2 mt-2"
+                >
                   {plans.map((p) => (
-                    <label key={p.id} className={`border rounded-lg p-3 cursor-pointer ${form.plan_slug === p.slug ? 'border-primary bg-primary/5' : ''}`}>
+                    <label
+                      key={p.slug}
+                      className={`border rounded-lg p-3 cursor-pointer transition-colors ${
+                        form.plan_slug === p.slug ? 'border-primary bg-primary/5' : 'hover:border-primary/40'
+                      }`}
+                    >
                       <RadioGroupItem value={p.slug} className="sr-only" />
                       <div className="font-semibold">{p.name}</div>
-                      <div className="text-2xl font-bold text-primary">R$ {Number(p.monthly_price).toFixed(0)}<span className="text-xs text-muted-foreground">/mês</span></div>
-                      <div className="text-xs text-muted-foreground">{p.max_users} usuários</div>
+                      <div className="text-xl font-bold text-primary">
+                        {formatPlanPrice(p.monthly_price)}
+                        <span className="text-xs font-normal text-muted-foreground">/mês</span>
+                      </div>
+                      <div className="text-[11px] leading-4 text-muted-foreground">
+                        {peopleCountLabel(p.max_users)} · {osLimitLabel(p.max_os_per_month)}
+                      </div>
                     </label>
                   ))}
                 </RadioGroup>
               </div>
 
+              {selectedPlan && (
+                <div
+                  data-testid="signup-plan-summary"
+                  className="rounded-xl border border-primary/25 bg-primary/5 p-4 text-sm leading-6"
+                >
+                  <p className="font-semibold">Você escolheu o plano {selectedPlan.name}.</p>
+                  <p className="text-muted-foreground">
+                    Valor: <strong className="text-foreground">{formatPlanPrice(selectedPlan.monthly_price)} por mês</strong>.
+                  </p>
+                  <p className="text-muted-foreground">
+                    Inclui: {includedSummary(selectedPlan.max_users, selectedPlan.max_os_per_month)}.
+                  </p>
+                  <p className="text-muted-foreground">Teste inicial: 7 dias sem cartão.</p>
+                </div>
+              )}
+
               <Button type="submit" className="w-full" disabled={loading}>
-                {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Começar teste grátis (7 dias)'}
+                {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Começar teste grátis'}
               </Button>
+              <p className="text-xs text-center text-muted-foreground">
+                Preço e limites podem ser conferidos na tela Assinatura antes de pagar. Notas fiscais são contratadas
+                separadamente.
+              </p>
               <p className="text-xs text-center text-muted-foreground">
                 Já tem conta? <HostLink to={loginHref} className="text-primary underline">Entrar</HostLink>
               </p>

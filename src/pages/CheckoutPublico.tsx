@@ -11,6 +11,15 @@ import { CheckCircle2, Copy, Loader2, ShieldCheck, TriangleAlert } from 'lucide-
 import { supabase } from '@/integrations/supabase/client';
 import { formatCpfCnpj, formatCurrency, formatPhone, getErrorMessage, validateCpfCnpj } from '@/lib/formatters';
 import { mensagemDoErroFuncao } from '@/lib/functionsError';
+import {
+  FALLBACK_PLAN_NUMBERS,
+  NOTAS_FISCAIS_INFO,
+  PLAN_CATALOG,
+  formatPlanPrice,
+  includedSummary,
+  isPublicPlanSlug,
+  type PublicPlanSlug,
+} from '@/lib/plan-catalog';
 import { toast } from 'sonner';
 import { track } from '@/lib/analytics';
 
@@ -20,6 +29,12 @@ const CICLO_LABEL: Record<string, string> = {
   mensal: 'por mês',
   semestral: 'a cada 6 meses',
   anual: 'por ano',
+};
+
+const CICLO_MESES: Record<string, number> = {
+  mensal: 1,
+  semestral: 6,
+  anual: 12,
 };
 
 export default function CheckoutPublico() {
@@ -107,6 +122,14 @@ export default function CheckoutPublico() {
 
   const valor = pagamento?.valor ?? info?.valor;
   const vencimento = pagamento?.vencimento ?? info?.vencimento;
+  const planSlug: PublicPlanSlug = info && isPublicPlanSlug(info?.plano?.slug) ? info.plano.slug : 'bronze';
+  const catalogPlan = PLAN_CATALOG[planSlug];
+  const fallbackNumbers = FALLBACK_PLAN_NUMBERS[planSlug];
+  const planMonthly = Number(info?.plano?.mensal ?? fallbackNumbers.monthly_price);
+  const planMaxUsers = Number(info?.plano?.max_users ?? fallbackNumbers.max_users);
+  const planMaxOs = Number(info?.plano?.max_os_per_month ?? fallbackNumbers.max_os_per_month);
+  const cicloMeses = CICLO_MESES[info?.ciclo ?? 'mensal'] ?? 1;
+  const vencimentoFormatado = vencimento ? new Date(`${vencimento}T00:00:00`).toLocaleDateString('pt-BR') : '-';
 
   return (
     <div className="min-h-screen bg-background flex items-start justify-center p-4 sm:p-8">
@@ -136,10 +159,14 @@ export default function CheckoutPublico() {
         {!carregando && !erro && pago && (
           <Card className="p-8 space-y-3 text-center">
             <CheckCircle2 className="h-10 w-10 text-success mx-auto" />
-            <h1 className="text-2xl font-bold">Pagamento confirmado</h1>
+            <h1 className="text-2xl font-bold">Sua empresa está pronta.</h1>
             <p className="text-muted-foreground">
               {info?.empresa ? `A assinatura de ${info.empresa} está ativa.` : 'A assinatura está ativa.'} O plano
               {info?.plano?.nome ? ` ${info.plano.nome}` : ''} já pode ser usado por toda a equipe.
+            </p>
+            <p className="text-sm text-muted-foreground">
+              Próximo passo: cadastre seu primeiro cliente. Depois você poderá cadastrar produtos, registrar uma venda
+              ou criar uma Ordem de Serviço.
             </p>
             <Button asChild className="mt-2">
               <HostLink to={loginHref}>Entrar no sistema</HostLink>
@@ -168,7 +195,7 @@ export default function CheckoutPublico() {
                 </div>
                 <div>
                   <p className="text-muted-foreground">Vencimento</p>
-                  <p className="font-medium">{vencimento ? new Date(`${vencimento}T00:00:00`).toLocaleDateString('pt-BR') : '-'}</p>
+                  <p className="font-medium">{vencimentoFormatado}</p>
                 </div>
                 <div>
                   <p className="text-muted-foreground">Link válido até</p>
@@ -177,6 +204,60 @@ export default function CheckoutPublico() {
                   </p>
                 </div>
               </div>
+              <p className="text-sm text-muted-foreground">
+                Plano {catalogPlan.name}: {formatPlanPrice(planMonthly)} por mês ·{' '}
+                {includedSummary(planMaxUsers, planMaxOs)}.
+              </p>
+            </Card>
+
+            <Card className="p-6 space-y-4" data-testid="checkout-plan-included">
+              <div>
+                <h2 className="font-semibold">O que está incluído no plano {catalogPlan.name}</h2>
+                <p className="text-sm text-muted-foreground">{catalogPlan.tagline}</p>
+              </div>
+              <ul className="grid gap-2 text-sm sm:grid-cols-2">
+                {catalogPlan.youCan.map((item) => (
+                  <li key={item} className="flex items-start gap-2">
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="rounded-lg border bg-muted/40 p-3 text-xs leading-5 text-muted-foreground">
+                <strong className="text-foreground">{catalogPlan.notIncludedLabel}:</strong>{' '}
+                {catalogPlan.notIncluded.join(', ')}.
+              </div>
+            </Card>
+
+            <Card className="p-6 space-y-3" data-testid="checkout-before-pay">
+              <h2 className="font-semibold">Antes de pagar, você já sabe</h2>
+              <ul className="space-y-2 text-sm text-muted-foreground">
+                <li>
+                  <strong className="text-foreground">Renovação:</strong>{' '}
+                  {info.ciclo !== 'mensal' && (
+                    <>
+                      cobrança {CICLO_LABEL[info.ciclo] ?? info.ciclo} (
+                      {formatCurrency((valor ?? 0) / cicloMeses)} por mês).{' '}
+                    </>
+                  )}
+                  A próxima cobrança vence em {vencimentoFormatado}.
+                </li>
+                <li>
+                  <strong className="text-foreground">Cancelamento:</strong> dentro do sistema, na tela Assinatura. O
+                  acesso continua até o fim do período pago.
+                </li>
+                <li>
+                  <strong className="text-foreground">Ajuda:</strong> pelo menu Suporte, dentro do sistema.
+                </li>
+                <li>
+                  <strong className="text-foreground">Seus dados:</strong> os relatórios do sistema podem ser exportados
+                  em CSV e PDF.
+                </li>
+                <li>
+                  <strong className="text-foreground">Notas fiscais:</strong> módulo contratado separadamente —{' '}
+                  {NOTAS_FISCAIS_INFO.offer}
+                </li>
+              </ul>
             </Card>
 
             {!pagamento && (

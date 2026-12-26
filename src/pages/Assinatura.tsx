@@ -5,20 +5,31 @@ import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
-import { Check, Crown, Sparkles, Zap, Copy, Link2, Loader2 } from 'lucide-react';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Check, Crown, Sparkles, Zap, Copy, Link2, Loader2, type LucideIcon } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useOrganization } from '@/hooks/useOrganization';
+import { usePublicPlans } from '@/hooks/usePublicPlans';
+import { PlanComparison } from '@/components/plans/PlanComparison';
+import {
+  NOTAS_FISCAIS_INFO,
+  formatPlanPrice,
+  osLimitLabel,
+  peopleCountLabel,
+  planDisplayName,
+  type PublicPlanSlug,
+} from '@/lib/plan-catalog';
 import { toast } from 'sonner';
 import { mensagemDoErroFuncao } from '@/lib/functionsError';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 
 type Cycle = 'mensal' | 'semestral' | 'anual';
 
-const PLANS = [
-  { slug: 'bronze', name: 'Bronze', price: 39.90, icon: Zap, highlights: ['2 usuários', '30 OS / mês', 'Clientes, Estoque, Orçamentos'] },
-  { slug: 'prata', name: 'Prata', price: 59.90, icon: Sparkles, recommended: true, highlights: ['4 usuários', '60 OS / mês', 'Financeiro + Cobrança PIX/Boleto', 'WhatsApp'] },
-  { slug: 'ouro', name: 'Ouro', price: 69.90, icon: Crown, highlights: ['10 usuários', 'OS ilimitadas', 'White-label completo', 'Rotas, API REST, Suporte prioritário'] },
-];
+const PLAN_ICONS: Record<PublicPlanSlug, LucideIcon> = {
+  bronze: Zap,
+  prata: Sparkles,
+  ouro: Crown,
+};
 
 const CYCLES: { value: Cycle; label: string; months: number; discount: number; badge?: string }[] = [
   { value: 'mensal', label: 'Mensal', months: 1, discount: 0 },
@@ -28,6 +39,7 @@ const CYCLES: { value: Cycle; label: string; months: number; discount: number; b
 
 export default function Assinatura() {
   const { organization } = useOrganization();
+  const { plans } = usePublicPlans();
   const [cycle, setCycle] = useState<Cycle>('mensal');
   const [checkout, setCheckout] = useState<any>(null);
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
@@ -36,6 +48,7 @@ export default function Assinatura() {
   const [gerandoLink, setGerandoLink] = useState<string | null>(null);
   const [cancelDialog, setCancelDialog] = useState(false);
   const [cancelando, setCancelando] = useState(false);
+  const [comparisonOpen, setComparisonOpen] = useState(false);
 
   const cycleCfg = CYCLES.find(c => c.value === cycle)!;
 
@@ -112,10 +125,12 @@ export default function Assinatura() {
         <PageHeader
           dataTour="assinatura-page"
           title="Assinatura"
-          subtitle={<>Plano atual: <Badge variant="outline" className="ml-1 uppercase">{organization?.plan ?? '-'}</Badge></>}
+          subtitle={
+            <>Plano atual: <Badge variant="outline" className="ml-1 uppercase">{planDisplayName(organization?.plan)}</Badge></>
+          }
         />
 
-        <div className="flex justify-center">
+        <div className="flex flex-col items-center gap-3">
           <Tabs value={cycle} onValueChange={(v) => setCycle(v as Cycle)}>
             <TabsList>
               {CYCLES.map(c => (
@@ -126,47 +141,64 @@ export default function Assinatura() {
               ))}
             </TabsList>
           </Tabs>
+          <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => setComparisonOpen(true)}>
+            Ver todos os recursos
+          </Button>
         </div>
 
         <div className="grid md:grid-cols-3 gap-5">
-          {PLANS.map(p => {
-            const Icon = p.icon;
-            const total = calcPrice(p.price);
+          {plans.map(p => {
+            const Icon = PLAN_ICONS[p.slug];
+            const catalogPlan = p.catalog;
+            const total = calcPrice(p.monthly_price);
             const isCurrent = organization?.plan === p.slug;
+            const recommended = p.slug === 'prata';
             return (
-              <Card key={p.slug} className={`p-6 relative ${p.recommended ? 'border-primary ring-2 ring-primary/30' : ''}`}>
-                {p.recommended && (
+              <Card key={p.slug} className={`p-6 relative flex flex-col ${recommended ? 'border-primary ring-2 ring-primary/30' : ''}`}>
+                {recommended && (
                   <span className="absolute -top-3 left-1/2 -translate-x-1/2 bg-primary text-primary-foreground text-xs px-3 py-1 rounded-full font-medium">
                     Recomendado
                   </span>
                 )}
                 <Icon className="h-8 w-8 text-primary mb-2" />
-                <h3 className="text-2xl font-bold">{p.name}</h3>
+                <h3 className="text-2xl font-bold">{catalogPlan.name}</h3>
+                <p className="mt-1 text-sm text-muted-foreground">{catalogPlan.tagline}</p>
                 <div className="mt-3">
-                  <div className="text-4xl font-black">
-                    R$ {total.toFixed(2).replace('.', ',')}
-                  </div>
+                  <div className="text-4xl font-black">{formatPlanPrice(total)}</div>
                   <div className="text-sm text-muted-foreground">
                     {cycle === 'mensal' ? 'por mês' : cycle === 'semestral' ? 'a cada 6 meses' : 'por ano'}
-                    {cycle !== 'mensal' && ` · equivale a R$ ${(total / cycleCfg.months).toFixed(2).replace('.', ',')}/mês`}
+                    {cycle !== 'mensal' && ` · equivale a ${formatPlanPrice(total / cycleCfg.months)}/mês`}
+                  </div>
+                  <div className="mt-1 text-xs text-muted-foreground">
+                    {peopleCountLabel(p.max_users)} · {osLimitLabel(p.max_os_per_month)}
                   </div>
                 </div>
-                <ul className="mt-5 space-y-2 text-sm">
-                  {p.highlights.map(h => (
+
+                <p className="mt-5 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                  Você pode
+                </p>
+                <ul className="mt-2 flex-1 space-y-2 text-sm">
+                  {catalogPlan.youCan.map(h => (
                     <li key={h} className="flex items-start gap-2">
                       <Check className="h-4 w-4 text-primary mt-0.5 shrink-0" />
                       <span>{h}</span>
                     </li>
                   ))}
                 </ul>
+
+                <div className="mt-4 rounded-lg border bg-muted/40 p-3 text-xs leading-5 text-muted-foreground">
+                  <strong className="text-foreground">{catalogPlan.notIncludedLabel}:</strong>{' '}
+                  {catalogPlan.notIncluded.join(', ')}.
+                </div>
+
                 <Button
-                  className="w-full mt-6"
-                  variant={p.recommended ? 'default' : 'outline'}
+                  className="w-full mt-5"
+                  variant={recommended ? 'default' : 'outline'}
                   disabled={isCurrent || loadingPlan === p.slug}
                   onClick={() => handleSubscribe(p.slug)}
                 >
                   {loadingPlan === p.slug && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-                  {isCurrent ? 'Plano atual' : 'Assinar agora'}
+                  {isCurrent ? 'Plano atual' : 'Escolher este plano'}
                 </Button>
                 <Button
                   variant="ghost"
@@ -196,6 +228,10 @@ export default function Assinatura() {
             );
           })}
         </div>
+
+        <p className="text-center text-xs text-muted-foreground">
+          {NOTAS_FISCAIS_INFO.title} é contratado separadamente: {NOTAS_FISCAIS_INFO.offer}
+        </p>
 
         {link && (
           <Card className="p-6 space-y-3">
@@ -262,6 +298,19 @@ export default function Assinatura() {
             </div>
           </Card>
         )}
+
+        <Dialog open={comparisonOpen} onOpenChange={setComparisonOpen}>
+          <DialogContent className="max-w-5xl max-h-[85vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Recursos de cada plano</DialogTitle>
+              <DialogDescription>
+                Todos os recursos importantes, sem termos técnicos. O que não faz parte do plano aparece como “Não
+                incluído neste plano”.
+              </DialogDescription>
+            </DialogHeader>
+            <PlanComparison />
+          </DialogContent>
+        </Dialog>
 
         <AlertDialog open={cancelDialog} onOpenChange={setCancelDialog}>
           <AlertDialogContent>

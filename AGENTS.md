@@ -365,8 +365,8 @@ painel do Admin Master) ficam fora deste padrão.
 ### Landing pública (www.livreos.net)
 
 - Direção visual própria: hero escuro (`#03140f`) com brilho verde, mockup de painel em
-  camadas, bento de módulos, bloco de amplitude, planos com destaque no Prata, FAQ e CTA
-  final escuro. Seções alternam fundo escuro e claro.
+  camadas, bento de módulos, glossário de recursos, bloco de amplitude, planos com destaque no
+  Profissional, comparação de planos, FAQ e CTA final escuro. Seções alternam fundo escuro e claro.
 - Estilos escopados em `src/index.css` com prefixo `.lp-*` (`lp-dark`, `lp-grid`, `lp-glow`,
   `lp-float`, `lp-reveal`), todos desligados em `prefers-reduced-motion`. Não criar utilitário
   global para a landing.
@@ -401,3 +401,31 @@ painel do Admin Master) ficam fora deste padrão.
   `app` apontando para a mesma publicação; Redirect URLs do Supabase Auth incluindo
   `https://app.livreos.net/**` e `https://www.livreos.net/**`. Nada disso é alterado pelo
   código.
+
+## Catálogo público de planos (matriz 2027)
+
+- **Fonte única de conteúdo:** `src/lib/plan-catalog.ts` — nomes públicos (`bronze` → Essencial,
+  `prata` → Profissional, `ouro` → Escala), frases, listas “Você pode”, itens não incluídos,
+  tabela de comparação (`PLAN_COMPARISON_ROWS`), glossário (`FEATURE_GLOSSARY`), oferta do módulo
+  fiscal (`NOTAS_FISCAIS_INFO`) e FAQ (`PUBLIC_FAQ`). Landing, cadastro, onboarding, checkout e
+  Assinatura consomem esse arquivo; não duplicar listas de recursos nas telas.
+- **Fonte única de números:** `subscription_plans` via `src/hooks/usePublicPlans.ts`
+  (`mergePublicPlans` combina preço/limites do banco com o catálogo). `FALLBACK_PLAN_NUMBERS` só
+  vale se a consulta falhar. Preço/limite de plano não é constante de tela.
+- **Slugs são contrato:** `bronze`, `prata`, `ouro` são usados por `organizations.plan`,
+  `signup-tenant`, `create-subscription-checkout`, `create-customer-charge`, `create-user`,
+  `public-checkout` e webhook. Renomear plano é mudar `name`/conteúdo; trocar slug quebra dados.
+- **`subscription_plans.features` é permissão**, não vitrine: controla entitlements (ex.:
+  `cobrancas_asaas` na `create-customer-charge`). Não usar o array para montar card público nem
+  alterá-lo por causa de texto comercial.
+- **Regras de comunicação da matriz:** `—` na comparação sempre vira “Não incluído neste plano”;
+  recursos condicionais aparecem como “quando liberado/publicado” ou “contratado separadamente”;
+  nunca anunciar “OS ilimitadas” (Escala tem limite técnico de 2.000/mês), API REST, white label
+  incluso, WhatsApp oficial, Mercado Livre ou suporte 24h; botão evita “Assinar agora”.
+- **Notas fiscais:** apenas texto informativo (`Até 100 notas fiscais emitidas ou recebidas por
+  mês, para 1 empresa.`, contratado separadamente). Contador/limite de notas não foi implementado.
+- **Comparação visual:** `src/components/plans/PlanComparison.tsx` (tabela no desktop, blocos
+  expansíveis no celular) é reutilizada pela landing (`#comparar`) e pelo diálogo da Assinatura.
+- **`public-checkout` (info/create):** além de `slug` e `nome`, devolve `mensal`, `max_users` e
+  `max_os_per_month` dentro de `plano`; a tela de checkout usa fallback se a função estiver
+  defasada.

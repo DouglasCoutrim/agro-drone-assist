@@ -748,3 +748,44 @@ social real, a aposta foi demonstração do produto + clareza comercial.
 **Pendente.** Conferência visual no preview (desktop e 390px), `npm test`, `npm run lint`,
 `tsc`/`npm run build` e `npm run test:e2e` — sem runner de comandos nesta sessão.
 Nenhuma alteração em financeiro, fiscal, permissões, RLS ou banco.
+
+## 2026-12-26 (3) — Matriz pública de funcionalidades e planos 2027
+
+**Fonte.** `MATRIZ_PUBLICA_FUNCIONALIDADES_LIVREOS_2027.md` (anexada pelo usuário).
+**Escopo confirmado no questionário:** landing + cadastro (+ onboarding) + checkout + tela de
+assinatura; atualizar nomes/preços/limites em `subscription_plans`; explicitar recursos
+condicionais (“em breve” / “contratado separadamente”); notas fiscais só como texto informativo
+(sem contador/bloqueio). Central de Ajuda ficou para depois.
+
+**Banco (aplicado via SQL).** `subscription_plans`, mantendo os slugs `bronze`/`prata`/`ouro`:
+- bronze → **Essencial** · R$ 79,90/mês · anual 767,04 · 2 pessoas · 30 OS/mês
+- prata → **Profissional** · R$ 149,90/mês · anual 1.439,04 · 5 pessoas · 100 OS/mês
+- ouro → **Escala** · R$ 299,90/mês · anual 2.879,04 · 15 pessoas · 2.000 OS/mês
+- `features` **não** foi tocado (controla permissões, ex.: `cobrancas_asaas`).
+- Snapshots em `organizations` não foram alterados em massa.
+
+**Código.**
+- `src/lib/plan-catalog.ts` (fonte única de conteúdo: cards, comparação com 23 linhas, glossário de
+  18 recursos, oferta de notas fiscais, pitch, FAQ, `FALLBACK_PLAN_NUMBERS`, `mergePublicPlans`) +
+  `src/lib/plan-catalog.test.ts`.
+- `src/hooks/usePublicPlans.ts` (preços/limites do banco + catálogo).
+- `src/components/plans/PlanComparison.tsx` (tabela desktop / blocos mobile).
+- `Landing.tsx`: cards completos, `#notas-fiscais`, `#comparar`, `#recursos` (glossário), FAQ do
+  catálogo, textos sem “ERP modular/API REST/OS ilimitadas/white label”; `index.html` atualizado;
+  testids preservados + `landing-plan-cta-<slug>`.
+- `CadastroEmpresa.tsx`: hook + resumo do plano escolhido (`signup-plan-summary`).
+- `Onboarding.tsx`: hook + resumo + mensagem final “Sua empresa está pronta…”.
+- `CheckoutPublico.tsx`: cartões “O que está incluído”, “Antes de pagar, você já sabe” e mensagem
+  pós-pagamento; `public-checkout` devolve `mensal`, `max_users`, `max_os_per_month` em `plano`.
+- `Assinatura.tsx`: eliminada a lista hardcoded com preços errados (39,90/59,90/69,90); usa hook +
+  catálogo, botão “Escolher este plano”, diálogo “Ver todos os recursos”, nome público no cabeçalho.
+- `UpgradePlanModal.tsx`: hook + catálogo.
+- `useUsageLimits.tsx`: banco tem prioridade sobre o mapa; ouro = 15/2.000.
+- Edge Functions: `signup-tenant` (mensagem “Essencial, Profissional ou Escala” e fallback 79,90);
+  `create-user` (fallback ouro 15, banco com prioridade).
+- Testes: `e2e/planos-publicos.spec.ts`.
+- Docs: `docs/commits/matriz-publica-planos-2027.md`; seção nova em `AGENTS.md`.
+
+**Pendente.** Rodar `npm test`, `npm run lint`, `tsc`/`npm run build` e `npm run test:e2e` (sem
+runner de comandos nesta sessão); conferência visual da landing/checkout/assinatura; aplicar a
+matriz na Central de Ajuda em etapa futura. Contador de notas fiscais não foi implementado.

@@ -27,7 +27,7 @@ const normalizePlanSlug = (value: unknown) => {
 const PLAN_LIMITS_BY_SLUG: Record<string, PlanLimits> = {
   bronze: { max_users: 2, max_os_per_month: 30 },
   prata: { max_users: 5, max_os_per_month: 100 },
-  ouro: { max_users: 10, max_os_per_month: -1 },
+  ouro: { max_users: 15, max_os_per_month: 2000 },
   cortesia: { max_users: -1, max_os_per_month: -1 },
 };
 
@@ -73,7 +73,7 @@ export function useUsageLimits(): UsageLimits {
       : null;
     const plan: PlanLimits = organization.is_vip
       ? { max_users: -1, max_os_per_month: -1 }
-      : PLAN_LIMITS_BY_SLUG[slug] ?? planData ?? snapshot ?? { max_users: 2, max_os_per_month: 30 };
+      : planData ?? PLAN_LIMITS_BY_SLUG[slug] ?? snapshot ?? { max_users: 2, max_os_per_month: 30 };
     setState({
       loading: false,
       osUsed: (osRes.data as any) ?? 0,

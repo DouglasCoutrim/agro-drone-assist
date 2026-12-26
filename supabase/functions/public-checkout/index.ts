@@ -106,7 +106,7 @@ function chaveAsaas(): { chave: string; base: string; ambiente: string } | null 
 async function buscarPlano(admin: any, slug: string) {
   const { data } = await admin
     .from('subscription_plans')
-    .select('slug, name, monthly_price')
+    .select('slug, name, monthly_price, max_users, max_os_per_month')
     .eq('slug', slug)
     .maybeSingle();
   return data;
@@ -229,7 +229,13 @@ async function criarSessao(req: Request, admin: any, body: any) {
     token,
     url: new URL(`/checkout/${token}`, origem).href,
     expires_at: expiresAt,
-    plano: { slug: plano.slug, nome: plano.name },
+    plano: {
+      slug: plano.slug,
+      nome: plano.name,
+      mensal: plano.monthly_price,
+      max_users: plano.max_users,
+      max_os_per_month: plano.max_os_per_month,
+    },
     ciclo: cycle,
     valor: calcularValor(plano.monthly_price, cycle),
   });
@@ -279,7 +285,13 @@ async function infoSessao(admin: any, sessao: any) {
     ok: true,
     status: sessao.status,
     empresa: org?.name ?? null,
-    plano: { slug: plano.slug, nome: plano.name },
+    plano: {
+      slug: plano.slug,
+      nome: plano.name,
+      mensal: plano.monthly_price,
+      max_users: plano.max_users,
+      max_os_per_month: plano.max_os_per_month,
+    },
     ciclo: sessao.billing_cycle,
     valor: calcularValor(plano.monthly_price, sessao.billing_cycle),
     vencimento: vencimentoPrevisto(),

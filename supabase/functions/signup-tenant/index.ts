@@ -54,7 +54,7 @@ Deno.serve(async (req) => {
 
     const requestedSlug = (plan_slug || 'bronze').toLowerCase();
     if (!VALID_PLAN_SLUGS.includes(requestedSlug)) {
-      return new Response(JSON.stringify({ ok: false, error: 'Plano inválido. Escolha Bronze, Prata ou Ouro.' }), {
+      return new Response(JSON.stringify({ ok: false, error: 'Plano inválido. Escolha Essencial, Profissional ou Escala.' }), {
         status: 400, headers: { ...corsHeadersRestricted, 'Content-Type': 'application/json' },
       });
     }
@@ -118,7 +118,7 @@ Deno.serve(async (req) => {
       .from('subscription_plans').select('*').eq('slug', lookupSlug).maybeSingle();
     if (planErr) throw planErr;
 
-    const plan = planRow ?? { id: null, monthly_price: 49.90, max_users: 2, max_os_per_month: 30 };
+    const plan = planRow ?? { id: null, monthly_price: 79.90, max_users: 2, max_os_per_month: 30 };
     const orgPlan = isTrial ? 'trial' : requestedSlug;
     const monthlyFee = isTrial ? 0 : (plan.monthly_price ?? 0);
 

@@ -4,8 +4,19 @@ import { Button } from '@/components/ui/button';
 import { LivreOSLogo } from '@/components/brand/LivreOSLogo';
 import { HostLink } from '@/components/routing/HostLink';
 import { appUrlFor, loginUrlFor } from '@/lib/host-routing';
-import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
+import { usePublicPlans } from '@/hooks/usePublicPlans';
+import { PlanComparison } from '@/components/plans/PlanComparison';
+import {
+  FEATURE_GLOSSARY,
+  NOTAS_FISCAIS_INFO,
+  PUBLIC_FAQ,
+  PUBLIC_PITCH,
+  SYSTEM_EXPLANATION,
+  formatPlanPrice,
+  osLimitLabel,
+  peopleCountLabel,
+} from '@/lib/plan-catalog';
 import { cn } from '@/lib/utils';
 import { track } from '@/lib/analytics';
 import {
@@ -32,38 +43,6 @@ import {
   Zap,
   type LucideIcon,
 } from 'lucide-react';
-
-interface Plan {
-  id: string;
-  name: string;
-  slug: string;
-  monthly_price: number;
-  max_users: number;
-  max_os_per_month?: number;
-}
-
-const PUBLIC_PLAN_SLUGS = ['bronze', 'prata', 'ouro'] as const;
-
-const FALLBACK_PLANS: Plan[] = [
-  { id: 'bronze', name: 'Bronze', slug: 'bronze', monthly_price: 49.9, max_users: 2, max_os_per_month: 30 },
-  { id: 'prata', name: 'Prata', slug: 'prata', monthly_price: 89.9, max_users: 5, max_os_per_month: 100 },
-  { id: 'ouro', name: 'Ouro', slug: 'ouro', monthly_price: 149.9, max_users: 10, max_os_per_month: -1 },
-];
-
-const PLAN_DETAILS: Record<string, { description: string; features: string[] }> = {
-  bronze: {
-    description: 'O essencial para organizar vendas, clientes e estoque sem planilhas.',
-    features: ['Clientes, produtos e estoque', 'Vendas, orçamentos e PDV', 'Ordens de serviço', '2 usuários · 30 OS/mês'],
-  },
-  prata: {
-    description: 'Para equipes que precisam controlar caixa, cobranças e uma operação maior.',
-    features: ['Tudo do Bronze', 'Financeiro e contas a receber', 'Cobranças e modelos de WhatsApp', 'Relatórios e indicadores', '5 usuários · 100 OS/mês'],
-  },
-  ouro: {
-    description: 'Para operações com volume, equipe e processos avançados em campo.',
-    features: ['Tudo do Prata', 'OS ilimitadas e rotas', 'API REST e white label', 'Suporte prioritário', '10 usuários'],
-  },
-};
 
 const SEGMENTS = [
   { title: 'Lojas e comércio', text: 'Venda, estoque, clientes e caixa com menos retrabalho.', icon: ShoppingBag },
@@ -100,21 +79,9 @@ const MODULES_LEFT = [
 const MODULES_RIGHT = [
   { icon: Users, label: 'Clientes' },
   { icon: ClipboardList, label: 'Ordens de serviço' },
-  { icon: FileText, label: 'Notas fiscais' },
+  { icon: FileText, label: 'Notas fiscais (à parte)' },
   { icon: BarChart3, label: 'Relatórios' },
 ];
-
-const FAQ = [
-  { question: 'Preciso cadastrar cartão para testar?', answer: 'Não. O teste dura 7 dias e começa sem cartão de crédito. Você decide se quer continuar depois desse período.' },
-  { question: 'O LivreOS é só para assistência técnica?', answer: 'Não. A base é um ERP modular para lojas, empresas agropecuárias, prestadores de serviço e assistências técnicas. OS e recursos especializados são módulos opcionais.' },
-  { question: 'Posso mudar de plano depois?', answer: 'Sim. Você pode escolher outro plano conforme a equipe, o volume e os módulos necessários para a operação.' },
-  { question: 'O que acontece depois do cadastro?', answer: 'Você cria a empresa, acessa o painel e pode começar a configurar clientes, produtos e os módulos da sua rotina.' },
-  { question: 'Como funciona o pagamento?', answer: 'Depois do teste, o pagamento pode ser feito pelos meios disponíveis no checkout, como Pix, boleto ou cartão.' },
-];
-
-function formatPrice(value: number) {
-  return value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
 
 /** Revela o bloco com um fade-up discreto quando entra na viewport. */
 function Reveal({ children, className, delay = 0 }: { children: ReactNode; className?: string; delay?: number }) {
@@ -462,15 +429,15 @@ function DashboardMockup() {
 
 export default function Landing() {
   const { user } = useAuth();
-  const [plans, setPlans] = useState<Plan[]>(FALLBACK_PLANS);
+  const { plans } = usePublicPlans();
   const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
   const loginHref = loginUrlFor(hostname);
   const appEntryHref = appUrlFor(hostname, '/');
   const pricingRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    const title = 'LivreOS | ERP modular para o seu negócio';
-    const description = 'Organize vendas, clientes, estoque, serviços e financeiro em um ERP modular para lojas, agro, serviços e assistências técnicas.';
+    const title = 'LivreOS | Controle vendas, estoque, clientes, dinheiro e atendimentos';
+    const description = SYSTEM_EXPLANATION;
     document.title = title;
     const setMeta = (selector: string, attribute: string, value: string) => {
       let element = document.querySelector(selector);
@@ -497,22 +464,6 @@ export default function Landing() {
     canonical.href = 'https://www.livreos.net/';
 
     track({ name: 'landing_view', params: {} });
-
-    supabase
-      .from('subscription_plans')
-      .select('id,name,slug,monthly_price,max_users,max_os_per_month')
-      .eq('active', true)
-      .in('slug', [...PUBLIC_PLAN_SLUGS])
-      .then(({ data }) => {
-        const validPlans = ((data as Plan[]) || []).filter((plan) =>
-          PUBLIC_PLAN_SLUGS.includes(String(plan.slug).toLowerCase() as (typeof PUBLIC_PLAN_SLUGS)[number]),
-        );
-        setPlans(
-          FALLBACK_PLANS.map(
-            (fallback) => validPlans.find((plan) => String(plan.slug).toLowerCase() === fallback.slug) || fallback,
-          ),
-        );
-      });
   }, []);
 
   useEffect(() => {
@@ -547,7 +498,7 @@ export default function Landing() {
 
           <nav className="hidden items-center gap-8 text-sm font-medium text-emerald-50/65 lg:flex">
             <a href="#modulos" className="transition-colors hover:text-white">Módulos</a>
-            <a href="#sistema" className="transition-colors hover:text-white">O sistema</a>
+            <a href="#recursos" className="transition-colors hover:text-white">Recursos</a>
             <a href="#planos" className="transition-colors hover:text-white">Planos</a>
             <a href="#faq" className="transition-colors hover:text-white">Dúvidas</a>
           </nav>
@@ -599,7 +550,7 @@ export default function Landing() {
                 <span className="lp-glow absolute inline-flex h-full w-full rounded-full bg-emerald-300" />
                 <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-300" />
               </span>
-              ERP modular para empresas que vivem de operação
+              Sistema de gestão para empresas que vivem de operação
             </span>
 
             <h1 className="mt-6 text-[2.6rem] font-bold leading-[1.02] tracking-tight text-white sm:text-6xl lg:text-[4.25rem]">
@@ -610,8 +561,8 @@ export default function Landing() {
             </h1>
 
             <p className="mt-6 max-w-lg text-base leading-7 text-emerald-100/65 sm:text-lg sm:leading-8">
-              Vendas, estoque, clientes, financeiro e ordens de serviço em um só lugar. O LivreOS organiza a
-              operação da sua empresa para você decidir com clareza, sem depender de planilhas espalhadas.
+              {PUBLIC_PITCH} O LivreOS organiza a rotina da sua empresa para você decidir com clareza, sem depender
+              de planilhas espalhadas.
             </p>
 
             <div className="mt-9 flex flex-col gap-3 sm:flex-row">
@@ -683,7 +634,7 @@ export default function Landing() {
       </section>
 
       {/* Módulos em bento (claro) */}
-      <section id="modulos" className="relative bg-white py-20 lg:py-28">
+      <section id="modulos" className="relative scroll-mt-24 bg-white py-20 lg:py-28">
         <div className="mx-auto max-w-7xl px-5 sm:px-8">
           <Reveal className="mx-auto max-w-2xl text-center">
             <span className="inline-flex items-center rounded-full border border-emerald-600/15 bg-emerald-50 px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-emerald-700">
@@ -728,8 +679,34 @@ export default function Landing() {
         </div>
       </section>
 
+      {/* O que cada recurso significa (claro) */}
+      <section id="recursos" className="relative scroll-mt-24 border-t border-emerald-950/[0.06] bg-[#f5f9f7] py-20 lg:py-28">
+        <div className="mx-auto max-w-7xl px-5 sm:px-8">
+          <Reveal className="mx-auto max-w-2xl text-center">
+            <span className="inline-flex items-center rounded-full border border-emerald-600/15 bg-emerald-50 px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-emerald-700">
+              Sem termos técnicos
+            </span>
+            <h2 className="mt-5 text-3xl font-bold tracking-tight text-[#06231a] sm:text-4xl lg:text-[2.75rem] lg:leading-[1.1]">
+              O que cada recurso significa
+            </h2>
+            <p className="mt-4 text-base leading-7 text-slate-600">{SYSTEM_EXPLANATION}</p>
+          </Reveal>
+
+          <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {FEATURE_GLOSSARY.map((item, index) => (
+              <Reveal key={item.term} delay={(index % 3) * 60} className="h-full">
+                <div className="h-full rounded-2xl border border-emerald-950/[0.07] bg-white p-5 shadow-[0_18px_45px_-38px_rgba(3,20,15,0.45)]">
+                  <h3 className="text-sm font-semibold text-[#06231a] sm:text-base">{item.term}</h3>
+                  <p className="mt-2 text-sm leading-6 text-slate-600">{item.description}</p>
+                </div>
+              </Reveal>
+            ))}
+          </div>
+        </div>
+      </section>
+
       {/* Amplitude do sistema (escuro) */}
-      <section id="sistema" className="lp-dark relative overflow-hidden border-y border-white/[0.06] py-20 lg:py-28">
+      <section id="sistema" className="lp-dark relative scroll-mt-24 overflow-hidden border-y border-white/[0.06] py-20 lg:py-28">
         <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 h-[600px] w-[900px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-emerald-500/[0.12] blur-[140px]" />
         <div className="relative mx-auto max-w-6xl px-5 sm:px-8">
           <Reveal className="mx-auto max-w-2xl text-center">
@@ -737,7 +714,7 @@ export default function Landing() {
               Amplitude sob controle
             </span>
             <h2 className="mt-5 text-3xl font-bold tracking-tight text-white sm:text-4xl lg:text-[2.75rem] lg:leading-[1.1]">
-              Um ERP de verdade, sem o peso de um ERP genérico.
+              Tudo o que a empresa precisa, sem sistemas separados.
             </h2>
             <p className="mt-4 text-base leading-7 text-emerald-100/60">
               Você não precisa de vários sistemas para vender, controlar o estoque, receber e atender bem. No
@@ -800,7 +777,7 @@ export default function Landing() {
       </section>
 
       {/* Planos (claro) */}
-      <section id="planos" ref={pricingRef} className="relative border-b border-emerald-950/[0.06] bg-[#f5f9f7] py-20 lg:py-28">
+      <section id="planos" ref={pricingRef} className="relative scroll-mt-24 border-b border-emerald-950/[0.06] bg-[#f5f9f7] py-20 lg:py-28">
         <div className="mx-auto max-w-6xl px-5 sm:px-8">
           <Reveal className="mx-auto max-w-2xl text-center">
             <span className="inline-flex items-center rounded-full border border-emerald-600/15 bg-emerald-50 px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-emerald-700">
@@ -810,20 +787,17 @@ export default function Landing() {
               Pague pelo que sua operação precisa.
             </h2>
             <p className="mt-4 text-base leading-7 text-slate-600">
-              Todos os planos começam com 7 dias grátis, sem cartão de crédito. Você escolhe o porte e muda de plano
-              quando precisar.
+              Todos os planos começam com 7 dias grátis, sem cartão de crédito. Cada plano mostra exatamente o que
+              inclui — e o que não inclui.
             </p>
           </Reveal>
 
           <div className="mt-14 grid gap-6 lg:grid-cols-3 lg:items-stretch">
             {plans.map((plan, index) => {
-              const details = PLAN_DETAILS[plan.slug] || PLAN_DETAILS.bronze;
+              const catalogPlan = plan.catalog;
               const featured = plan.slug === 'prata';
-              const limits = `${plan.max_users === -1 ? 'Usuários ilimitados' : `${plan.max_users} usuários`} · ${
-                plan.max_os_per_month === -1 ? 'OS ilimitadas' : `${plan.max_os_per_month} OS/mês`
-              }`;
               return (
-                <Reveal key={plan.id} delay={index * 90} className="h-full">
+                <Reveal key={plan.slug} delay={index * 90} className="h-full">
                   <div
                     className={cn(
                       'relative flex h-full flex-col rounded-3xl border p-7',
@@ -840,41 +814,39 @@ export default function Landing() {
 
                     <div>
                       <h3 className={cn('text-lg font-bold tracking-tight', featured ? 'text-white' : 'text-[#06231a]')}>
-                        {plan.name}
+                        {catalogPlan.name}
                       </h3>
                       <p className={cn('mt-2 min-h-[48px] text-sm leading-6', featured ? 'text-emerald-100/60' : 'text-slate-600')}>
-                        {details.description}
+                        {catalogPlan.tagline}
                       </p>
                       <div className="mt-6 flex items-baseline gap-1.5">
-                        <span className={cn('text-sm font-medium', featured ? 'text-emerald-100/60' : 'text-slate-500')}>R$</span>
-                        <span className={cn('text-5xl font-bold tracking-tight tabular-nums', featured ? 'text-white' : 'text-[#06231a]')}>
-                          {formatPrice(Number(plan.monthly_price))}
+                        <span
+                          className={cn(
+                            'text-4xl font-bold tracking-tight tabular-nums sm:text-[2.6rem]',
+                            featured ? 'text-white' : 'text-[#06231a]',
+                          )}
+                        >
+                          {formatPlanPrice(plan.monthly_price)}
                         </span>
                         <span className={cn('text-sm', featured ? 'text-emerald-100/50' : 'text-slate-500')}>/mês</span>
                       </div>
-                      <p className={cn('mt-1.5 text-xs', featured ? 'text-emerald-100/50' : 'text-slate-500')}>{limits}</p>
+                      <p className={cn('mt-1.5 text-xs', featured ? 'text-emerald-100/55' : 'text-slate-500')}>
+                        {peopleCountLabel(plan.max_users)} · {osLimitLabel(plan.max_os_per_month)}
+                      </p>
                     </div>
-
-                    <Button
-                      asChild
-                      size="lg"
-                      className={cn(
-                        'mt-7 h-12 w-full rounded-xl text-sm font-semibold',
-                        featured
-                          ? 'bg-gradient-to-r from-emerald-400 to-lime-300 text-emerald-950 hover:from-emerald-300 hover:to-lime-200'
-                          : 'bg-[#06231a] text-white hover:bg-[#0a3226]',
-                      )}
-                      onClick={() => track({ name: 'signup_start', params: { plan: plan.slug } })}
-                    >
-                      <HostLink to={`/cadastro-empresa?plan=${encodeURIComponent(plan.slug)}`}>
-                        Escolher {plan.name} <ArrowRight className="h-4 w-4" />
-                      </HostLink>
-                    </Button>
 
                     <div className={cn('my-6 h-px', featured ? 'bg-white/10' : 'bg-emerald-950/[0.07]')} />
 
-                    <ul className="space-y-3 text-sm">
-                      {details.features.map((feature) => (
+                    <p
+                      className={cn(
+                        'text-[11px] font-semibold uppercase tracking-[0.16em]',
+                        featured ? 'text-emerald-300/80' : 'text-emerald-700',
+                      )}
+                    >
+                      Você pode
+                    </p>
+                    <ul className="mt-3 flex-1 space-y-2.5 text-sm">
+                      {catalogPlan.youCan.map((feature) => (
                         <li key={feature} className="flex items-start gap-2.5">
                           <span
                             className={cn(
@@ -888,6 +860,48 @@ export default function Landing() {
                         </li>
                       ))}
                     </ul>
+
+                    <div
+                      className={cn(
+                        'mt-5 rounded-xl border p-3 text-xs leading-5',
+                        featured
+                          ? 'border-white/10 bg-white/[0.03] text-emerald-100/60'
+                          : 'border-emerald-950/[0.06] bg-[#f7faf9] text-slate-600',
+                      )}
+                    >
+                      <span className={cn('font-semibold', featured ? 'text-white' : 'text-[#06231a]')}>
+                        {catalogPlan.notIncludedLabel}:
+                      </span>{' '}
+                      {catalogPlan.notIncluded.join(', ')}.
+                    </div>
+
+                    <Button
+                      asChild
+                      size="lg"
+                      className={cn(
+                        'mt-6 h-12 w-full rounded-xl text-sm font-semibold',
+                        featured
+                          ? 'bg-gradient-to-r from-emerald-400 to-lime-300 text-emerald-950 hover:from-emerald-300 hover:to-lime-200'
+                          : 'bg-[#06231a] text-white hover:bg-[#0a3226]',
+                      )}
+                      onClick={() => track({ name: 'signup_start', params: { plan: plan.slug } })}
+                    >
+                      <HostLink
+                        to={`/cadastro-empresa?plan=${encodeURIComponent(plan.slug)}`}
+                        data-testid={`landing-plan-cta-${plan.slug}`}
+                      >
+                        {catalogPlan.ctaLabel} <ArrowRight className="h-4 w-4" />
+                      </HostLink>
+                    </Button>
+                    <a
+                      href="#comparar"
+                      className={cn(
+                        'mt-3 inline-flex items-center justify-center text-xs font-medium underline-offset-4 hover:underline',
+                        featured ? 'text-emerald-200' : 'text-emerald-700',
+                      )}
+                    >
+                      Ver todos os recursos
+                    </a>
                   </div>
                 </Reveal>
               );
@@ -895,13 +909,54 @@ export default function Landing() {
           </div>
 
           <p className="mt-8 text-center text-xs text-slate-500">
-            O módulo fiscal é contratado conforme o volume de documentos, para manter o preço transparente.
+            Cobrança mensal, semestral ou anual: o valor equivalente do ciclo escolhido aparece na tela Assinatura
+            antes de pagar.
           </p>
+
+          <div id="notas-fiscais" className="mt-12 grid scroll-mt-24 gap-4 lg:grid-cols-[1.1fr_0.9fr]">
+            <div className="rounded-2xl border border-emerald-600/15 bg-white p-6 shadow-[0_20px_50px_-38px_rgba(3,20,15,0.35)]">
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-emerald-700">
+                {NOTAS_FISCAIS_INFO.title} · contratado separadamente
+              </p>
+              <p className="mt-3 text-xl font-bold tracking-tight text-[#06231a] sm:text-2xl">
+                {NOTAS_FISCAIS_INFO.offer}
+              </p>
+              <p className="mt-2 text-sm leading-6 text-slate-600">
+                {NOTAS_FISCAIS_INFO.summary} Fale com o suporte para contratar conforme a necessidade da sua empresa.
+              </p>
+            </div>
+            <div className="rounded-2xl border border-emerald-950/[0.06] bg-[#eef6f2] p-6">
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">O módulo cobre</p>
+              <ul className="mt-3 space-y-2 text-sm text-slate-700">
+                {NOTAS_FISCAIS_INFO.types.map((type) => (
+                  <li key={type} className="flex items-start gap-2">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                    <span>{type}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+
+          <div id="comparar" className="mt-16 scroll-mt-24">
+            <div className="mx-auto max-w-2xl text-center">
+              <h3 className="text-2xl font-bold tracking-tight text-[#06231a] sm:text-3xl">
+                Compare os planos recurso por recurso
+              </h3>
+              <p className="mt-3 text-sm leading-6 text-slate-600">
+                Todos os recursos importantes estão na tabela. O que não faz parte de um plano aparece como “Não
+                incluído neste plano”.
+              </p>
+            </div>
+            <div className="mt-8">
+              <PlanComparison />
+            </div>
+          </div>
         </div>
       </section>
 
       {/* FAQ (claro) */}
-      <section id="faq" className="border-b border-emerald-950/[0.06] bg-white py-20 lg:py-28">
+      <section id="faq" className="scroll-mt-24 border-b border-emerald-950/[0.06] bg-white py-20 lg:py-28">
         <div className="mx-auto grid max-w-6xl gap-12 px-5 sm:px-8 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-700">Dúvidas frequentes</p>
@@ -924,7 +979,7 @@ export default function Landing() {
           </div>
 
           <div className="space-y-3">
-            {FAQ.map(({ question, answer }) => (
+            {PUBLIC_FAQ.map(({ question, answer }) => (
               <details
                 key={question}
                 className="group rounded-2xl border border-emerald-950/[0.08] bg-[#f7faf9] px-5 py-4 transition-colors open:border-emerald-600/25 open:bg-white hover:border-emerald-600/20"
@@ -952,7 +1007,8 @@ export default function Landing() {
           </span>
           <h2 className="mt-6 text-3xl font-bold tracking-tight text-white sm:text-5xl">Coloque sua operação em ordem.</h2>
           <p className="mx-auto mt-5 max-w-xl text-base leading-7 text-emerald-100/65 sm:text-lg">
-            Teste o LivreOS por 7 dias e veja como uma gestão modular simplifica o dia a dia da sua empresa.
+            Teste o LivreOS por 7 dias e veja como um sistema de gestão simples organiza vendas, estoque, clientes,
+            dinheiro e atendimentos.
           </p>
           <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Button
@@ -982,8 +1038,8 @@ export default function Landing() {
             <div className="max-w-sm">
               <LivreOSLogo size="sm" tone="onDark" />
               <p className="mt-4 text-sm leading-6 text-emerald-100/55">
-                ERP modular para empresas que vivem de operação: vendas, estoque, financeiro, clientes e ordens de
-                serviço em um só lugar.
+                Sistema de gestão para empresas que vivem de operação: vendas, estoque, financeiro, clientes e ordens
+                de serviço em um só lugar.
               </p>
             </div>
             <div className="grid grid-cols-2 gap-10 sm:gap-16">
@@ -991,8 +1047,10 @@ export default function Landing() {
                 <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-300/70">Produto</p>
                 <ul className="mt-4 space-y-2.5 text-sm text-emerald-100/60">
                   <li><a href="#modulos" className="transition-colors hover:text-white">Módulos</a></li>
+                  <li><a href="#recursos" className="transition-colors hover:text-white">Recursos</a></li>
                   <li><a href="#sistema" className="transition-colors hover:text-white">O sistema</a></li>
                   <li><a href="#planos" className="transition-colors hover:text-white">Planos</a></li>
+                  <li><a href="#comparar" className="transition-colors hover:text-white">Comparar planos</a></li>
                   <li><a href="#faq" className="transition-colors hover:text-white">Dúvidas</a></li>
                 </ul>
               </div>
