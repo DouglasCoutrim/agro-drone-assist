@@ -78,7 +78,10 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 60_000, refetchOnWindowFocus: false, retry: 1 } },
 });
 
-useAnalytics();
+function AnalyticsTracker() {
+  useAnalytics();
+  return null;
+}
 
 const App = () => {
   const [isPWA, setIsPWA] = useState(() => {
@@ -117,6 +120,7 @@ const App = () => {
         <Toaster />
         <Sonner />
         <BrowserRouter>
+          <AnalyticsTracker />
           <AuthProvider>
             <EmpresaConfigProvider>
               <ConfirmProvider>
