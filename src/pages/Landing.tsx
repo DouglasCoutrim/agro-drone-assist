@@ -25,6 +25,8 @@ import {
 } from '@/lib/plan-catalog';
 import { cn } from '@/lib/utils';
 import { track } from '@/lib/analytics';
+import { supabase } from '@/integrations/supabase/client';
+import { LivreOSLogo } from '@/components/brand/LivreOSLogo';
 import {
   ArrowRight,
   BarChart3,
@@ -430,7 +432,7 @@ function DashboardMockup() {
         </div>
       </div>
     </div>
-  );
+  </div>;
 }
 
 export default function Landing() {

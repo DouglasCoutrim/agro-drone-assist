@@ -836,3 +836,31 @@ pagamento mensal, semestral e anual.
 **Pendente.** `npm test`, `npm run lint`, `tsc`/`npm run build`, `npm run test:e2e` (sem runner
 aqui); conferência visual. Limitação conhecida: `generate-monthly-invoices` (rotina manual do Super
 Admin) ainda gera faturas mensais sem olhar ciclo semestral/anual.
+
+## 2026-12-26 (5) — Login com a linguagem visual da landing (claro, logo em destaque)
+
+**Pedido do usuário.** Deixar a tela de login com a mesma pegada visual da landing page, sem ficar
+muito escura e com o logo em destaque.
+
+**O que mudou (somente visual).**
+- `src/pages/Auth.tsx`: composição nova em Tailwind (sem CSS próprio): fundo claro `#f4f9f6` com
+  `.lp-grid` e brilhos `.lp-glow` esmeralda; à esquerda (desktop) um painel escuro `.lp-dark`
+  arredondado com o `LivreOSLogo` grande (`size="xl"`, `tone="onDark"`, halo atrás), headline com
+  “Assistência Técnica” em gradiente esmeralda→lima e os cinco segmentos em chips de vidro; à
+  direita o formulário em cartão branco com botão em gradiente esmeralda→lima (mesmo CTA da
+  landing). No celular o painel escuro não aparece: logo (`size="lg"`, `tone="onLight"`) e headline
+  ficam sobre o fundo claro, com o formulário logo abaixo e os segmentos em cartões brancos.
+- `src/index.css`: removido todo o bloco escopado `.livreos-login*` do antigo kit “Liquid Glass /
+  Water Droplet” (o visual agora vive em utilitários Tailwind + `.lp-*` já existentes).
+- `Landing.tsx`: resolvidos os conflitos de merge que estavam no arquivo (mantida a versão nova
+  premiada pelo usuário; descartado o código antigo duplicado).
+
+**Preservado.** Lógica de autenticação intacta (Zod, `signIn`, `livreos:remember`, `?expired=1`,
+redirecionamento por perfil), textos e destinos (`/reset-password`, `/cadastro-empresa`) e todos os
+seletores do e2e (`login-screen`, `.livreos-login__brand`, `.livreos-login__headline`,
+`.livreos-login__description`, `login-form`, `login-submit`, `login-segments`,
+`.livreos-login__segment`).
+
+**Pendente.** `npm run lint`, `tsc`/`npm run build`, `npm run test:e2e` e `npm test` (sem runner
+aqui); conferência visual em desktop e celular. Registro em
+`docs/commits/login-visual-landing.md`.
