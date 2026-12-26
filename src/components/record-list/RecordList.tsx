@@ -57,6 +57,7 @@ export function RecordList<T>({
   title,
   subtitle,
   toolbarActions,
+  filterPanel,
   onErrorRetry,
   toastOnError = true,
 }: RecordListProps<T>) {
