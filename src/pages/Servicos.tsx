@@ -1,25 +1,29 @@
-import { useState, useEffect, useMemo } from "react";
-import { usePagination } from "@/hooks/usePagination";
-import { RecordPagination } from "@/components/RecordPagination";
+import { useState, useEffect, useCallback } from "react";
 import { MainLayout } from "@/components/layout/MainLayout";
-import { PainelOrdenavel } from "@/components/layout/PainelOrdenavel";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
 } from "@/components/ui/dialog";
-import { Wrench, Search, Plus, Edit, Trash2, Loader2, Clock } from "lucide-react";
+import { Wrench, Plus, Edit, Trash2, Loader2, Clock } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Tables } from "@/integrations/supabase/types";
-import { EmptyState } from "@/components/os/EmptyState";
 import { useOrganization } from "@/hooks/useOrganization";
 import { useConfirm } from "@/hooks/useConfirm";
 import { useAuth } from "@/hooks/useAuth";
 import { CsvImportExport, parseNumberBR, emptyToNull } from "@/components/CsvImportExport";
+import { RecordList } from "@/components/record-list";
+import { useUrlState } from "@/hooks/useUrlState";
+import type { RecordColumn } from "@/lib/record-list.types";
 
 type Servico = Tables<"servicos">;
 
@@ -28,13 +32,46 @@ const SERVICOS_CSV_COLUMNS = ["descricao", "preco", "tempo_estimado"];
 const formatCurrency = (v: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 
+const COLUNAS: RecordColumn<Servico>[] = [
+  {
+    key: "descricao",
+    label: "Descrição",
+    sortable: true,
+    render: (s) => <p className="text-sm font-medium truncate">{s.descricao}</p>,
+  },
+  {
+    key: "preco",
+    label: "Preço",
+    align: "right",
+    sortable: true,
+    render: (s) => <span className="text-sm font-mono text-primary">{formatCurrency(s.preco)}</span>,
+  },
+  {
+    key: "tempo_estimado",
+    label: "Tempo estimado",
+    render: (s) =>
+      s.tempo_estimado ? (
+        <span className="text-sm text-muted-foreground flex items-center gap-1">
+          <Clock className="h-3 w-3" /> {s.tempo_estimado}
+        </span>
+      ) : (
+        <span className="text-sm text-muted-foreground">—</span>
+      ),
+  },
+  {
+    key: "nivel_minimo",
+    label: "Nível",
+    align: "center",
+    render: (s) => (
+      <span className="text-sm font-mono text-muted-foreground">Nível {s.nivel_minimo}</span>
+    ),
+  },
+];
+
 export default function Servicos() {
   const { organization } = useOrganization();
   const { isAdmin } = useAuth();
   const confirm = useConfirm();
-  const [servicos, setServicos] = useState<Servico[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Servico | null>(null);
   const [formLoading, setFormLoading] = useState(false);
@@ -47,29 +84,82 @@ export default function Servicos() {
     desconto_maximo_percentual: 0,
   });
 
-  useEffect(() => {
-    if (organization?.id) fetchServicos();
-  }, [organization?.id]);
+  // --- Estado de listagem via URL ---
+  const {
+    page,
+    pageSize,
+    sort,
+    sortDir,
+    search,
+    setPage,
+    setPageSize,
+    setSort,
+    setSearch,
+    filters,
+    setFilters,
+    clearFilters,
+  } = useUrlState({
+    route: "/servicos",
+    defaults: {
+      page: 1,
+      pageSize: 10,
+      sort: "descricao",
+      sortDir: "asc",
+      search: "",
+      filters: {},
+    },
+  });
 
-  const fetchServicos = async () => {
+  // --- Dados ---
+  const [servicos, setServicos] = useState<Servico[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+
+  const fetchServicos = useCallback(async () => {
     if (!organization?.id) return;
+    setLoading(true);
     try {
-      const { data, error } = await supabase
+      let query = supabase
         .from("servicos")
-        .select("*")
-        .eq("organization_id", organization.id)
-        .order("descricao");
+        .select("*", { count: "exact" })
+        .eq("organization_id", organization.id);
+
+      // Busca textual
+      if (search) {
+        query = query.ilike("descricao", `%${search}%`);
+      }
+
+      // Ordenação
+      const sortField = sort || "descricao";
+      const sortDirection = sortDir || "asc";
+      query = query.order(sortField, { ascending: sortDirection === "asc" });
+
+      // Paginação server-side
+      const inicio = (page - 1) * pageSize;
+      const { data, error, count } = await query.range(inicio, inicio + pageSize - 1);
       if (error) throw error;
-      setServicos(data || []);
+      setServicos((data || []) as Servico[]);
+      setTotal(count || 0);
     } catch {
       toast.error("Erro ao carregar serviços");
     } finally {
       setLoading(false);
     }
-  };
+  }, [organization?.id, page, pageSize, sort, sortDir, search, filters]);
 
+  useEffect(() => {
+    fetchServicos();
+  }, [fetchServicos]);
+
+  // --- Formulário ---
   const resetForm = () => {
-    setFormData({ descricao: "", preco: 0, tempo_estimado: "", nivel_minimo: 1, desconto_maximo_percentual: 0 });
+    setFormData({
+      descricao: "",
+      preco: 0,
+      tempo_estimado: "",
+      nivel_minimo: 1,
+      desconto_maximo_percentual: 0,
+    });
     setEditing(null);
   };
 
@@ -91,7 +181,8 @@ export default function Servicos() {
           .limit(1);
         if (jaNoEstoque?.length) {
           toast.error("Esse item já existe no estoque.", {
-            description: "Cadastre/reutilize como peça na OS ou no orçamento, em vez de criar um serviço.",
+            description:
+              "Cadastre/reutilize como peça na OS ou no orçamento, em vez de criar um serviço.",
           });
           return;
         }
@@ -101,7 +192,10 @@ export default function Servicos() {
         preco: Number(formData.preco) || 0,
         tempo_estimado: formData.tempo_estimado.trim() || null,
         nivel_minimo: Number(formData.nivel_minimo) || 1,
-        desconto_maximo_percentual: Math.min(Math.max(Number(formData.desconto_maximo_percentual) || 0, 0), 100),
+        desconto_maximo_percentual: Math.min(
+          Math.max(Number(formData.desconto_maximo_percentual) || 0, 0),
+          100
+        ),
       };
       if (editing) {
         const { error } = await supabase
@@ -157,12 +251,22 @@ export default function Servicos() {
     }
   };
 
-  const filtered = useMemo(() => {
-    const term = searchTerm.toLowerCase();
-    return servicos.filter((s) => s.descricao.toLowerCase().includes(term));
-  }, [servicos, searchTerm]);
-
-  const pagination = usePagination(filtered, searchTerm);
+  const rowActions = [
+    {
+      label: "Editar",
+      icon: Edit,
+      onClick: handleEdit,
+    },
+    {
+      label: "Excluir",
+      variant: "destructive" as const,
+      icon: Trash2,
+      onClick: handleDelete,
+      requiresConfirmation: true,
+      confirmationTitle: "Excluir serviço",
+      confirmationDescription: (s: Servico) => `Deseja excluir o serviço "${s.descricao}"? Esta ação não pode ser desfeita.`,
+    },
+  ];
 
   return (
     <MainLayout>
@@ -264,7 +368,9 @@ export default function Servicos() {
                         <select
                           className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                           value={formData.nivel_minimo}
-                          onChange={(e) => setFormData({ ...formData, nivel_minimo: Number(e.target.value) })}
+                          onChange={(e) =>
+                            setFormData({ ...formData, nivel_minimo: Number(e.target.value) })
+                          }
                         >
                           <option value={1}>Nível 1 – Ajudante Técnico</option>
                           <option value={2}>Nível 2 – Técnico</option>
@@ -280,7 +386,15 @@ export default function Servicos() {
                         min={0}
                         max={100}
                         value={formData.desconto_maximo_percentual}
-                        onChange={(e) => setFormData({ ...formData, desconto_maximo_percentual: Math.min(Math.max(Number(e.target.value) || 0, 0), 100) })}
+                        onChange={(e) =>
+                          setFormData({
+                            ...formData,
+                            desconto_maximo_percentual: Math.min(
+                              Math.max(Number(e.target.value) || 0, 0),
+                              100
+                            ),
+                          })
+                        }
                         className="h-9"
                         disabled={!isAdmin}
                       />
@@ -321,91 +435,37 @@ export default function Servicos() {
           </div>
         </div>
 
-        <PainelOrdenavel tela="servicos">
-
-        <div data-bloco="busca" data-rotulo="Buscar serviços" className="relative">
-          <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            placeholder="Buscar serviço..."
-            className="pl-9 h-9 text-xs bg-muted/30 border-border/50"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
-        </div>
-
-        <div data-bloco="lista" data-rotulo="Catálogo de serviços">
-        <Card className="shadow-soft border-border/50">
-          <CardContent className="p-0">
-            {loading ? (
-              <div className="flex items-center justify-center py-8">
-                <Loader2 className="h-6 w-6 animate-spin text-primary" />
-              </div>
-            ) : filtered.length === 0 ? (
-              <EmptyState
-                icon={Wrench}
-                title={
-                  searchTerm
-                    ? "Nenhum serviço encontrado"
-                    : "Nenhum serviço cadastrado"
-                }
-                description={
-                  searchTerm
-                    ? "Tente buscar com outros termos."
-                    : "Cadastre seu primeiro serviço para usar nas Ordens de Serviço."
-                }
-                actionLabel={searchTerm ? undefined : "Cadastrar serviço"}
-                onAction={searchTerm ? undefined : () => setDialogOpen(true)}
-              />
-            ) : (
-              <div className="divide-y divide-border">
-                {pagination.items.map((s) => (
-                  <div
-                    key={s.id}
-                    className="flex items-center justify-between p-3 hover:bg-muted/30 transition-colors"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium truncate">
-                        {s.descricao}
-                      </p>
-                      <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                        <span className="font-mono text-primary">
-                          {formatCurrency(s.preco)}
-                        </span>
-                        {s.tempo_estimado && (
-                          <span className="flex items-center gap-1">
-                            <Clock className="h-3 w-3" />
-                            {s.tempo_estimado}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex gap-1 shrink-0">
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="h-7 w-7"
-                        onClick={() => handleEdit(s)}
-                      >
-                        <Edit className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="h-7 w-7"
-                        onClick={() => handleDelete(s)}
-                      >
-                        <Trash2 className="h-3.5 w-3.5 text-destructive" />
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-          {!loading && <RecordPagination {...pagination} />}
-        </Card>
-        </div>
-        </PainelOrdenavel>
+        <RecordList<Servico>
+          title="Serviços"
+          subtitle="Catálogo de serviços oferecidos"
+          items={servicos}
+          total={total}
+          loading={loading}
+          error={null}
+          hasPermission={true}
+          columns={COLUNAS}
+          getRowId={(s) => s.id}
+          page={page}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+          sort={sort}
+          sortDir={sortDir}
+          onSortChange={setSort}
+          search={search}
+          onSearchChange={setSearch}
+          filters={filters}
+          onFilterChange={setFilters}
+          onClearFilters={clearFilters}
+          rowActions={rowActions}
+          emptyMessage={search ? "Nenhum serviço encontrado" : "Nenhum serviço cadastrado"}
+          emptyAction={{
+            label: "Cadastrar serviço",
+            onClick: () => setDialogOpen(true),
+          }}
+          emptyIcon={<Wrench className="h-8 w-8" />}
+          toastOnError
+        />
       </div>
     </MainLayout>
   );

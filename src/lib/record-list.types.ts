@@ -1,0 +1,120 @@
+import type { ReactNode } from "react";
+
+export type SortDirection = "asc" | "desc";
+
+/**
+ * Definição de uma coluna da tabela padrão.
+ * T é o tipo do item da linha.
+ */
+export interface RecordColumn<T> {
+  key: string;
+  label: string;
+  width?: string;
+  align?: "left" | "center" | "right";
+  sortable?: boolean;
+  render: (item: T) => ReactNode;
+  hideable?: boolean;
+  hiddenByDefault?: boolean;
+}
+
+/**
+ * Definição de um filtro estruturado.
+ * sensitive: quando true, o valor não é serializado na URL (dado sensível).
+ */
+export interface RecordFilterDef {
+  key: string;
+  label: string;
+  type: "text" | "select" | "date" | "boolean" | "number";
+  options?: { value: string; label: string }[];
+  sensitive?: boolean;
+}
+
+/**
+ * Ação executada em uma linha individual.
+ */
+export interface RecordRowAction<T> {
+  label: string;
+  icon?: React.ComponentType<{ className?: string }>;
+  variant?: "default" | "ghost" | "outline" | "destructive";
+  disabled?: (item: T) => boolean;
+  onClick: (item: T) => void;
+  requiresConfirmation?: boolean;
+  confirmationTitle?: string;
+  confirmationDescription?: (item: T) => string;
+}
+
+/**
+ * Ação executada sobre a seleção em massa.
+ */
+export interface RecordBulkAction<T> {
+  label: string;
+  icon?: React.ComponentType<{ className?: string }>;
+  variant?: "default" | "destructive";
+  disabled?: (selected: T[]) => boolean;
+  onClick: (items: T[]) => void;
+  requiresConfirmation?: boolean;
+}
+
+/**
+ * Props do componente padrão de listagem.
+ * O componente é agnóstico de negócio: regras de validação, exclusão e
+ * persistência ficam a cargo da página consumidora.
+ */
+export interface RecordListProps<T> {
+  // Dados da página atual
+  items: T[];
+  total: number;
+  loading: boolean;
+  error: Error | null;
+  hasPermission: boolean;
+
+  // Colunas
+  columns: RecordColumn<T>[];
+
+  // Identificador estável de cada linha
+  getRowId: (item: T) => string;
+
+  // Paginação (server-side)
+  page: number;
+  pageSize: number;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (size: number) => void;
+
+  // Ordenação
+  sort?: string;
+  sortDir?: SortDirection;
+  onSortChange: (sort: string, dir: SortDirection) => void;
+
+  // Busca textual
+  search: string;
+  onSearchChange: (value: string) => void;
+
+  // Filtros estruturados
+  filters: Record<string, string | number | boolean | null>;
+  onFilterChange: (filters: Record<string, string | number | boolean | null>) => void;
+  onClearFilters?: () => void;
+  filterDefs?: RecordFilterDef[];
+
+  // Ações por linha
+  rowActions?: RecordRowAction<T>[];
+
+  // Seleção em massa
+  bulkActions?: RecordBulkAction<T>[];
+  selectedIds: Set<string>;
+  onSelectionChange: (ids: Set<string>) => void;
+  selectAllEnabled?: boolean;
+
+  // Personalização do estado vazio
+  emptyMessage?: string;
+  emptyAction?: { label: string; onClick: () => void };
+  emptyIcon?: ReactNode;
+
+  // Cabeçalho
+  title?: string;
+  subtitle?: string;
+  toolbarActions?: ReactNode;
+
+  // Callbacks
+  onErrorRetry?: () => void;
+  toastOnError?: boolean;
+}

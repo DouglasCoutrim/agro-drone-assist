@@ -1,0 +1,443 @@
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Badge } from "@/components/ui/badge";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Search, ChevronUp, ChevronDown, Loader2 } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { useToast } from "@/hooks/use-toast";
+import { useConfirm } from "@/hooks/useConfirm";
+import {
+  DataTableEmpty,
+  DataTableError,
+  DataTableShell,
+  DataTableSkeleton,
+  DataTableToolbar,
+} from "@/components/data-table";
+import { RecordPagination } from "@/components/RecordPagination";
+import type { RecordColumn, RecordFilterDef, RecordRowAction, RecordBulkAction, RecordListProps, SortDirection } from "@/lib/record-list.types";
+
+function ChevronIcon({ dir }: { dir: SortDirection }) {
+  return dir === "asc" ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />;
+}
+
+export function RecordList<T>({
+  items,
+  total,
+  loading,
+  error,
+  hasPermission,
+  columns,
+  getRowId,
+  page,
+  pageSize,
+  onPageChange,
+  onPageSizeChange,
+  sort,
+  sortDir,
+  onSortChange,
+  search,
+  onSearchChange,
+  filters,
+  onFilterChange,
+  onClearFilters,
+  filterDefs = [],
+  rowActions = [],
+  bulkActions = [],
+  selectedIds,
+  onSelectionChange,
+  selectAllEnabled = true,
+  emptyMessage = "Nenhum registro encontrado",
+  emptyAction,
+  emptyIcon,
+  title,
+  subtitle,
+  toolbarActions,
+  onErrorRetry,
+  toastOnError = true,
+}: RecordListProps<T>) {
+  const { toast } = useToast();
+  const confirm = useConfirm();
+  const [isSelectAll, setIsSelectAll] = useState(false);
+  const [errorToastShown, setErrorToastShown] = useState(false);
+
+  const allSelected = useMemo(() => {
+    if (items.length === 0) return false;
+    return items.every((item) => selectedIds.has(getRowId(item)));
+  }, [items, selectedIds, getRowId]);
+
+  const indeterminate = useMemo(() => {
+    if (items.length === 0) return false;
+    const selectedCount = items.filter((item) => selectedIds.has(getRowId(item))).length;
+    return selectedCount > 0 && selectedCount < items.length;
+  }, [items, selectedIds, getRowId]);
+
+  // Toast automático de erro (apenas uma vez por erro)
+  useEffect(() => {
+    if (error && toastOnError && !errorToastShown) {
+      toast.error("Erro ao carregar registros", { description: error.message });
+      setErrorToastShown(true);
+    }
+    if (!error) {
+      setErrorToastShown(false);
+    }
+  }, [error, toastOnError, errorToastShown, toast]);
+
+  const handleToggleSelectAll = () => {
+    if (allSelected) {
+      const next = new Set(selectedIds);
+      items.forEach((item) => next.delete(getRowId(item)));
+      onSelectionChange(next);
+      setIsSelectAll(false);
+    } else {
+      const next = new Set(selectedIds);
+      items.forEach((item) => next.add(getRowId(item)));
+      onSelectionChange(next);
+      setIsSelectAll(true);
+    }
+  };
+
+  const handleToggleRow = (item: T) => {
+    const id = getRowId(item);
+    const next = new Set(selectedIds);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    onSelectionChange(next);
+  };
+
+  const handleRowAction = (action: RecordRowAction<T>, item: T, e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    if (action.disabled?.(item)) return;
+    if (action.requiresConfirmation) {
+      void confirm({
+        title: action.confirmationTitle || "Confirmar ação",
+        description: action.confirmationDescription ? action.confirmationDescription(item) : `Deseja executar "${action.label}" neste registro?`,
+        confirmText: "Confirmar",
+        cancelText: "Cancelar",
+        variant: action.variant === "destructive" ? "destructive" : "default",
+      }).then((ok) => {
+        if (ok) action.onClick(item);
+      });
+      return;
+    }
+    action.onClick(item);
+  };
+
+  const handleBulkAction = (action: RecordBulkAction<T>) => {
+    const selectedItems = items.filter((item) => selectedIds.has(getRowId(item)));
+    if (selectedItems.length === 0) return;
+    if (action.disabled?.(selectedItems)) return;
+    if (action.requiresConfirmation) {
+      void confirm({
+        title: "Confirmar ação em massa",
+        description: `Deseja executar "${action.label}" em ${selectedItems.length} registro(s)?`,
+        confirmText: "Confirmar",
+        cancelText: "Cancelar",
+        variant: action.variant === "destructive" ? "destructive" : "default",
+      }).then((ok) => {
+        if (ok) action.onClick(selectedItems);
+      });
+      return;
+    }
+    action.onClick(selectedItems);
+  };
+
+  const handleSort = (columnKey: string) => {
+    if (sort === columnKey) {
+      onSortChange(columnKey, sortDir === "asc" ? "desc" : "asc");
+    } else {
+      onSortChange(columnKey, "asc");
+    }
+  };
+
+  const visibleColumns = useMemo(
+    () => columns.filter((c) => !(c.hiddenByDefault && true)),
+    [columns]
+  );
+
+  // Estado de erro (separado do prop loading)
+  const [errorVisible, setErrorVisible] = useState(false);
+
+  if (!hasPermission) {
+    return (
+      <DataTableShell>
+        <DataTableToolbar title={title} subtitle={subtitle} />
+        <div className="flex flex-col items-center justify-center gap-3 px-6 py-12 text-center">
+          <Badge variant="outline" className="text-muted-foreground">
+            Sem permissão
+          </Badge>
+          <p className="text-sm text-muted-foreground">
+            Você não tem permissão para visualizar esta lista.
+          </p>
+        </div>
+      </DataTableShell>
+    );
+  }
+
+  if (loading) {
+    return (
+      <DataTableShell>
+        <DataTableToolbar title={title} subtitle={subtitle} />
+        <DataTableSkeleton columns={Math.max(visibleColumns.length, 1)} />
+      </DataTableShell>
+    );
+  }
+
+  if (error && !errorVisible) {
+    return (
+      <DataTableShell>
+        <DataTableToolbar title={title} subtitle={subtitle} />
+        <DataTableError
+          message="Não foi possível carregar os registros."
+          onRetry={() => {
+            setErrorVisible(true);
+            onErrorRetry?.();
+          }}
+        />
+      </DataTableShell>
+    );
+  }
+
+  const hasBulkActions = bulkActions.length > 0 && selectedIds.size > 0;
+
+  return (
+    <DataTableShell>
+      <DataTableToolbar
+        title={title}
+        subtitle={subtitle}
+        count={total}
+        actions={toolbarActions}
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          {filterDefs.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {filterDefs.map((def) => {
+                const value = filters[def.key];
+                const isActive = value !== null && value !== undefined && value !== "";
+                if (def.type === "select") {
+                  return (
+                    <Select
+                      key={def.key}
+                      value={value ?? ""}
+                      onValueChange={(v) => {
+                        onFilterChange({ ...filters, [def.key]: v === "" ? null : v });
+                      }}
+                    >
+                      <SelectTrigger className="h-8 w-[140px]">
+                        <SelectValue placeholder={def.label} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="" key="__all__">Todos</SelectItem>
+                        {def.options?.map((opt) => (
+                          <SelectItem key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  );
+                }
+                if (def.type === "boolean") {
+                  return (
+                    <Select
+                      key={def.key}
+                      value={value === true ? "true" : value === false ? "false" : ""}
+                      onValueChange={(v) => {
+                        onFilterChange({ ...filters, [def.key]: v === "" ? null : v === "true" });
+                      }}
+                    >
+                      <SelectTrigger className="h-8 w-[140px]">
+                        <SelectValue placeholder={def.label} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="" key="__all__">Todos</SelectItem>
+                        <SelectItem value="true" key="__true__">Sim</SelectItem>
+                        <SelectItem value="false" key="__false__">Não</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  );
+                }
+                return (
+                  <Input
+                    key={def.key}
+                    placeholder={def.label}
+                    value={value ?? ""}
+                    onChange={(e) => onFilterChange({ ...filters, [def.key]: e.target.value })}
+                    className="h-8 text-xs w-[160px]"
+                  />
+                );
+              })}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={onClearFilters}
+                disabled={
+                  !onClearFilters ||
+                  !Object.values(filters).some((v) => v !== null && v !== undefined && v !== "")
+                }
+              >
+                Limpar filtros
+              </Button>
+            </div>
+          )}
+          <div className="relative min-w-[200px]">
+            <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              placeholder="Buscar..."
+              value={search}
+              onChange={(e) => onSearchChange(e.target.value)}
+              className="pl-9 h-9 text-xs bg-muted/30 border-border/50"
+            />
+          </div>
+          {bulkActions.length > 0 && selectedIds.size > 0 && (
+            <div className="flex items-center gap-2">
+              <Badge variant="secondary">
+                {selectedIds.size} selecionado(s)
+              </Badge>
+              {bulkActions.map((action) => (
+                <Button
+                  key={action.label}
+                  size="sm"
+                  variant={action.variant === "destructive" ? "destructive" : "default"}
+                  disabled={action.disabled?.(items.filter((i) => selectedIds.has(getRowId(i))))}
+                  onClick={() => handleBulkAction(action)}
+                >
+                  {action.icon && <action.icon className="mr-1.5 h-3.5 w-3.5" />}
+                  {action.label}
+                </Button>
+              ))}
+            </div>
+          )}
+        </div>
+      </DataTableToolbar>
+
+      {items.length === 0 ? (
+        <DataTableEmpty
+          message={emptyMessage}
+          icon={emptyIcon}
+          action={emptyAction}
+          filtered={Boolean(search || Object.values(filters).some((v) => v !== null && v !== undefined && v !== ""))}
+        />
+      ) : (
+        <>
+          <div className="overflow-x-auto">
+            <Table data-listing-table="true">
+              <TableHeader>
+                <TableRow className="data-table-header-row">
+                  {selectAllEnabled && bulkActions.length > 0 && (
+                    <TableHead className="w-10 px-4 text-[11px] font-bold uppercase tracking-wide text-secondary-foreground">
+                      <Checkbox
+                        checked={isSelectAll}
+                        indeterminate={indeterminate}
+                        onCheckedChange={handleToggleSelectAll}
+                        aria-label="Selecionar todos"
+                      />
+                    </TableHead>
+                  )}
+                  {visibleColumns.map((column) => (
+                    <TableHead
+                      key={column.key}
+                      className={cn(
+                        "h-12 px-4 text-[11px] font-bold uppercase tracking-wide text-secondary-foreground",
+                        column.width,
+                        column.align === "center" && "text-center",
+                        column.align === "right" && "text-right",
+                        column.sortable && "cursor-pointer select-none hover:bg-muted/50 transition-colors"
+                      )}
+                      onClick={column.sortable ? () => handleSort(column.key) : undefined}
+                      aria-sort={sort === column.key ? (sortDir === "asc" ? "ascending" : "descending") : "none"}
+                      aria-label={column.sortable ? `Ordenar por ${column.label}` : undefined}
+                    >
+                      {column.label}
+                      {column.sortable && sort === column.key && (
+                        <ChevronIcon dir={sortDir} className="ml-1 h-3 w-3 text-muted-foreground" />
+                      )}
+                    </TableHead>
+                  ))}
+                  {rowActions.length > 0 && (
+                    <TableHead className="w-20 px-4 text-[11px] font-bold uppercase tracking-wide text-secondary-foreground text-right">
+                      Ações
+                    </TableHead>
+                  )}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {items.map((item) => {
+                  const id = getRowId(item);
+                  const isSelected = selectedIds.has(id);
+                  return (
+                    <TableRow
+                      key={id}
+                      className={cn(
+                        "border-border/70",
+                        isSelected && "bg-primary/[0.05]",
+                        "hover:bg-primary/[0.035] transition-colors"
+                      )}
+                    >
+                      {selectAllEnabled && bulkActions.length > 0 && (
+                        <TableCell className="px-4 py-3 w-10">
+                          <Checkbox
+                            checked={isSelected}
+                            onCheckedChange={() => handleToggleRow(item)}
+                            aria-label={`Selecionar ${id}`}
+                          />
+                        </TableCell>
+                      )}
+                      {visibleColumns.map((column) => (
+                        <TableCell
+                          key={column.key}
+                          className={cn("px-4 py-3 text-sm", column.width, column.align === "center" && "text-center", column.align === "right" && "text-right")}
+                        >
+                          {column.render(item)}
+                        </TableCell>
+                      ))}
+                      {rowActions.length > 0 && (
+                        <TableCell className="px-4 py-3 text-right">
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button size="icon" variant="ghost" className="h-7 w-7" aria-label="Ações">
+                                <Loader2 className="h-3.5 w-3.5" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              {rowActions.map((action) => {
+                                const disabled = action.disabled?.(item);
+                                return (
+                                  <DropdownMenuItem
+                                    key={action.label}
+                                    disabled={disabled}
+                                    className={cn(disabled && "text-muted-foreground", action.variant === "destructive" && "text-destructive")}
+                                    onClick={(e) => handleRowAction(action, item, e)}
+                                  >
+                                    {action.icon && <action.icon className="mr-2 h-3.5 w-3.5" />}
+                                    {action.label}
+                                  </DropdownMenuItem>
+                                );
+                              })}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </TableCell>
+                      )}
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
+          <RecordPagination
+            total={total}
+            page={page}
+            pageSize={pageSize}
+            setPage={onPageChange}
+            setPageSize={onPageSizeChange}
+          />
+        </>
+      )}
+    </DataTableShell>
+  );
+}
+
