@@ -1,3 +1,5 @@
+# SPA fallback para hospedagem Apache/LiteSpeed (ex.: Hostinger).
+# Acessos diretos a /auth, /dashboard, /landing e /checkout/... são servidos pelo index.html.
 <IfModule mod_rewrite.c>
   RewriteEngine On
   RewriteBase /
@@ -5,4 +7,11 @@
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d
   RewriteRule . /index.html [L]
+</IfModule>
+
+<IfModule mod_headers.c>
+  # O service worker e o index não devem ficar presos em cache antigo.
+  <FilesMatch "^(index\.html|sw\.js|push-sw\.js)$">
+    Header set Cache-Control "no-cache, must-revalidate"
+  </FilesMatch>
 </IfModule>

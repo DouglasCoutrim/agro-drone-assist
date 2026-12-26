@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { HostLink } from '@/components/routing/HostLink';
+import { loginUrlFor } from '@/lib/host-routing';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -22,6 +24,8 @@ interface Plan {
 const PUBLIC_PLAN_SLUGS = ['bronze', 'prata', 'ouro'] as const;
 
 export default function CadastroEmpresa() {
+  const hostname = typeof window !== "undefined" ? window.location.hostname : "";
+  const loginHref = loginUrlFor(hostname);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [loading, setLoading] = useState(false);
@@ -126,7 +130,7 @@ export default function CadastroEmpresa() {
                 {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Começar teste grátis (7 dias)'}
               </Button>
               <p className="text-xs text-center text-muted-foreground">
-                Já tem conta? <Link to="/auth" className="text-primary underline">Entrar</Link>
+                Já tem conta? <HostLink to={loginHref} className="text-primary underline">Entrar</HostLink>
               </p>
             </form>
           </CardContent>

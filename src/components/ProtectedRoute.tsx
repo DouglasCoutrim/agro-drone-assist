@@ -7,6 +7,8 @@ import { useOrganization } from '@/hooks/useOrganization';
 import { Loader2, ShieldX } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { MainLayout } from '@/components/layout/MainLayout';
+import { ExternalRedirect } from '@/components/routing/ExternalRedirect';
+import { appUrlFor, isPublicSiteHost, loginUrlFor } from '@/lib/host-routing';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -22,6 +24,13 @@ export default function ProtectedRoute({ children, requiredRole, allowBlocked, r
   const location = useLocation();
   const { blocked, loading: permsLoading } = usePermissions();
   const { organization, isPlatformAdmin, loading: orgLoading } = useOrganization();
+  const hostname = typeof window !== "undefined" ? window.location.hostname : "";
+
+  // No domínio comercial (www/apex) nenhuma rota autenticada é renderizada:
+  // o usuário é levado ao subdomínio do app preservando caminho e query.
+  if (isPublicSiteHost(hostname)) {
+    return <ExternalRedirect to={appUrlFor(hostname, `${location.pathname}${location.search}`)} />;
+  }
 
   if (loading || permsLoading || orgLoading) {
     return (
@@ -35,7 +44,7 @@ export default function ProtectedRoute({ children, requiredRole, allowBlocked, r
   }
 
   if (!user) {
-    return <Navigate to="/auth" replace />;
+    return <Navigate to={loginUrlFor(hostname)} replace />;
   }
 
   if (requiredPlatformAdmin && !isPlatformAdmin) {

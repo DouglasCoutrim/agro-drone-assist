@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { HostLink } from "@/components/routing/HostLink";
+import { loginUrlFor } from "@/lib/host-routing";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,6 +13,8 @@ import { LivreOSLogo } from "@/components/brand/LivreOSLogo";
 
 export default function ResetPassword() {
   const navigate = useNavigate();
+  const hostname = typeof window !== "undefined" ? window.location.hostname : "";
+  const loginHref = loginUrlFor(hostname);
   const [mode, setMode] = useState<"request" | "update">("request");
   const [loading, setLoading] = useState(false);
   const [email, setEmail] = useState("");
@@ -59,7 +63,8 @@ export default function ResetPassword() {
     }
     toast.success("Senha atualizada! Faça login com a nova senha.");
     await supabase.auth.signOut();
-    navigate("/auth", { replace: true });
+    if (loginHref !== "/auth") window.location.replace(loginHref);
+    else navigate("/auth", { replace: true });
   };
 
   return (
@@ -96,13 +101,12 @@ export default function ResetPassword() {
               <Button type="submit" className="w-full gradient-primary" disabled={loading}>
                 {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Enviar link de recuperação"}
               </Button>
-              <button
-                type="button"
-                onClick={() => navigate("/auth")}
+              <HostLink
+                to={loginHref}
                 className="w-full text-xs text-muted-foreground flex items-center justify-center gap-1 hover:text-primary"
               >
                 <ArrowLeft className="h-3 w-3" /> Voltar para o login
-              </button>
+              </HostLink>
             </form>
           ) : (
             <form onSubmit={handleUpdate} className="space-y-4">

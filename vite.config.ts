@@ -52,6 +52,7 @@ export default defineConfig(({ mode }) => {
   server: {
     host: "::",
     port: 8080,
+    allowedHosts: ["www.livreos.net", "app.livreos.net"],
   },
   plugins: [dyadComponentTagger(),
     react(),

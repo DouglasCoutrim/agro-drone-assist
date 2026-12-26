@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
+import { HostLink } from '@/components/routing/HostLink';
+import { loginUrlFor } from '@/lib/host-routing';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -22,6 +24,8 @@ const CICLO_LABEL: Record<string, string> = {
 
 export default function CheckoutPublico() {
   const { token } = useParams<{ token: string }>();
+  const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
+  const loginHref = loginUrlFor(hostname);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [info, setInfo] = useState<any>(null);
@@ -138,7 +142,7 @@ export default function CheckoutPublico() {
               {info?.plano?.nome ? ` ${info.plano.nome}` : ''} já pode ser usado por toda a equipe.
             </p>
             <Button asChild className="mt-2">
-              <a href="/auth">Entrar no sistema</a>
+              <HostLink to={loginHref}>Entrar no sistema</HostLink>
             </Button>
           </Card>
         )}

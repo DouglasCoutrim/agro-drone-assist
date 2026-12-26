@@ -361,3 +361,30 @@ As telas seguem este desenho, de cima para baixo: **cabeçalho**, **indicadores*
 
 Páginas com identidade própria (login, landing, PDV, Oficina ao Vivo, Central de Ajuda,
 painel do Admin Master) ficam fora deste padrão.
+
+## Domínios e roteamento público x app (www x app.livreos.net)
+
+- **Um build, dois domínios:** `www.livreos.net` (e o apex `livreos.net`) é o site
+  comercial; `app.livreos.net` é o login e o sistema autenticado. A decisão é feita no
+  React por `window.location.hostname` com os helpers puros de `src/lib/host-routing.ts`
+  (`isAppHost`, `isPublicSiteHost`, `rootSurfaceFor`, `loginUrlFor`, `appUrlFor`), cobertos
+  por `src/lib/host-routing.test.ts`. Hosts unificados (localhost, preview, domínio
+  próprio) continuam servindo as duas superfícies na mesma origem e usam rotas relativas.
+- **Rotas:** `/` renderiza `Landing` no site público e `Auth` (login/dashboard conforme a
+  sessão) em `app.livreos.net` (`RootEntry`); `/landing` e `/auth` continuam existindo;
+  `/login` redireciona para o login e `/app` para o sistema. Nenhuma rota interna foi
+  movida para `/app` — `/dashboard`, `/ordens-servico`, etc. permanecem nos caminhos atuais.
+- **Autenticação não duplicada:** `ProtectedRoute` continua sendo a única barreira. No
+  domínio público ele redireciona para `https://app.livreos.net<mesmo caminho+query>` sem
+  renderizar a rota; nos demais hosts, sem sessão vai para `/auth`. Links de login/retorno
+  usam `HostLink` + `loginUrlFor` (em `www` apontam para `https://app.livreos.net/auth`).
+- **Landing sem dados de tenant:** a landing só consulta `subscription_plans` (catálogo
+  público) e usa apenas `useAuth()` para saber se há sessão; não usa `useOrganization`.
+- **Fallback de SPA:** `public/_redirects` (Netlify/Cloudflare Pages) e `public/.htaccess`
+  (Apache/LiteSpeed) versionados; Lovable Publishing já aplica fallback automático. O
+  `server.allowedHosts` do `vite.config.ts` libera `www.livreos.net`/`app.livreos.net` no
+  dev server para os testes e2e com `--host-resolver-rules`.
+- **Configuração externa (documentada em `docs/hospedagem-dominios.md`):** DNS de `www` e
+  `app` apontando para a mesma publicação; Redirect URLs do Supabase Auth incluindo
+  `https://app.livreos.net/**` e `https://www.livreos.net/**`. Nada disso é alterado pelo
+  código.

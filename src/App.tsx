@@ -12,6 +12,7 @@ import ProtectedRoute from "@/components/ProtectedRoute";
 import { useEffect, useState, lazy, Suspense } from "react";
 import { Loader2 } from "lucide-react";
 import { useAnalytics } from "@/hooks/useAnalytics";
+import { AppEntry, LoginRedirect, RootEntry } from "@/components/routing/HostRouting";
 
 // Eager: critical entry pages
 import Auth from "./pages/Auth";
@@ -127,6 +128,8 @@ const App = () => {
               <Suspense fallback={<PageFallback />}>
                 <Routes>
                   <Route path="/auth" element={<Auth />} />
+                  <Route path="/login" element={<LoginRedirect />} />
+                  <Route path="/app" element={<AppEntry />} />
                   <Route path="/admin/login" element={<AdminAuth />} />
                   <Route path="/reset-password" element={<ResetPassword />} />
                   <Route path="/cadastro-empresa" element={<CadastroEmpresa />} />
@@ -136,7 +139,7 @@ const App = () => {
                   <Route path="/mensalidade-em-atraso" element={<ProtectedRoute allowBlocked><MensalidadeAtraso /></ProtectedRoute>} />
                   <Route path="/admin/dashboard" element={<ProtectedRoute requiredPlatformAdmin><AdminMaster /></ProtectedRoute>} />
                   <Route path="/admin" element={<Navigate to="/admin/login" replace />} />
-                  <Route path="/" element={window.location.pathname.startsWith('/admin') ? <Navigate to="/admin/login" replace /> : <Auth />} />
+                  <Route path="/" element={<RootEntry />} />
                   <Route path="/landing" element={<Landing />} />
                   <Route path="/dashboard" element={<ProtectedRoute><Index /></ProtectedRoute>} />
                   <Route path="/ordens-servico" element={<ProtectedRoute requiredPermission="acesso_os"><OrdensServico /></ProtectedRoute>} />

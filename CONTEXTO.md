@@ -675,3 +675,46 @@ confirmação, resultado e coleta de dados faltantes.
 orçamento, emissão/cancelamento fiscal, cobranças, permissões/usuários, dados bancários e
 plano; PDF/relatório de período e comparação de períodos; testes de integração com banco
 real e publicação/verificação das Edge Functions em homologação.
+
+## 2026-12-26 — Preparação SaaS: separação de domínios (www x app)
+
+**Objetivo.** `www.livreos.net` abre a landing comercial; `app.livreos.net` concentra login
+(`/auth`) e sistema autenticado. Mesmo build, roteamento por `window.location.hostname`,
+mantendo todas as rotas internas atuais (nada foi movido para `/app`).
+
+**Implementado.**
+- `src/lib/host-routing.ts` (helpers puros) + `src/lib/host-routing.test.ts` (Vitest).
+- `src/components/routing/`: `HostLink`, `ExternalRedirect`, `HostRouting`
+  (`RootEntry`, `LoginRedirect`, `AppEntry`).
+- `src/App.tsx`: `/` → `RootEntry` (Landing no site público; Auth no app), novas rotas
+  `/login` e `/app`, preservadas `/auth`, `/landing` e todas as demais.
+- `ProtectedRoute`: no domínio público redireciona para `https://app.livreos.net<path+query>`;
+  sem sessão nos demais hosts continua `/auth`. Autenticação não duplicada.
+- `Landing`: botões “Entrar no sistema” (`https://app.livreos.net/auth` no site público) e
+  “Criar minha conta” (`/cadastro-empresa`) em cabeçalho, hero e rodapé; removido
+  `useOrganization` (sem dados de tenant na landing); canonical/og:url para
+  `https://www.livreos.net/`.
+- Links de login/retorno em `CadastroEmpresa`, `CheckoutPublico`, `ResetPassword` e
+  `NotFound` passam a usar o helper de domínio.
+- `public/_redirects` (Netlify/Cloudflare) e `public/.htaccess` (Apache/LiteSpeed/Hostinger)
+  para fallback de SPA; `vite.config.ts` com `server.allowedHosts` para www/app; canonical
+  e og:url em `index.html`.
+- `e2e/dominios.spec.ts`: host unificado, www e app via `--host-resolver-rules`, rotas
+  públicas, login inválido, fluxo autenticado (gated por `E2E_USER_EMAIL`/`E2E_USER_PASSWORD`)
+  e celular 390×844.
+- Documentação: `docs/hospedagem-dominios.md` (diagnóstico, DNS, provedor, fallback,
+  rollback, teste manual) e `docs/commits/dominios-livreos-landing-app.md`.
+
+**Diagnóstico.** Repo é SPA Vite sem config de hospedagem versionada (publicação pelo
+Lovable; `livreos.net` já tem fallback de SPA ativo). CI só valida; workflow de deploy só
+publica Edge Functions. Env do front: apenas `VITE_SUPABASE_URL` e
+`VITE_SUPABASE_PUBLISHABLE_KEY` (públicas).
+
+**Pendente / próximo (aguardando autorização).**
+- Publicar; configurar DNS (`www` e `app` CNAME para o destino atual) e domínios no
+  provedor; adicionar `https://app.livreos.net/**` e `https://www.livreos.net/**` nas
+  Redirect URLs do Supabase Auth (Site URL = `https://app.livreos.net`).
+- Executar `npm test`, `npm run lint`, `tsc`/`npm run build` e `npm run test:e2e` (com
+  credenciais de teste) — sem runner de comandos nesta sessão.
+- Teste manual em janela anônima (roteiro na seção 8 de `docs/hospedagem-dominios.md`).
+- Não iniciar os próximos prompts de padronização de tabelas até liberação.

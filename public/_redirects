@@ -1,0 +1,3 @@
+# SPA fallback — qualquer rota direta (/auth, /dashboard, /landing, /checkout/...)
+# deve servir o index.html com status 200 (Netlify / Cloudflare Pages).
+/*    /index.html   200
