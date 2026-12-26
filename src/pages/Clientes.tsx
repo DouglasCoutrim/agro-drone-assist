@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { validarClienteFiscal } from "@/lib/fiscal-validation";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { PainelOrdenavel } from "@/components/layout/PainelOrdenavel";
@@ -19,23 +19,86 @@ import { formatCpfCnpj, formatPhone, getErrorMessage } from "@/lib/formatters";
 import { useOrganization } from "@/hooks/useOrganization";
 import { useConfirm } from "@/hooks/useConfirm";
 import { CsvImportExport, emptyToNull } from "@/components/CsvImportExport";
-import { PremiumCard, KpiCard, PremiumTable, AlertBox } from "@/components/premium";
+import { PremiumCard, KpiCard, AlertBox } from "@/components/premium";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { RecordList } from "@/components/record-list";
+import { useUrlState } from "@/hooks/useUrlState";
+import type { RecordColumn } from "@/lib/record-list.types";
 
-const CLIENTES_CSV_COLUMNS = [
-  "nome", "telefone", "email", "cpf_cnpj",
-  "endereco", "cidade", "estado", "cep", "observacoes",
-];
+const CLIENTES_CSV_COLUMNS = ["nome", "telefone", "email", "cpf_cnpj", "endereco", "cidade", "estado", "cep", "observacoes"];
 
 type Cliente = Tables<"clientes">;
+
+const COLUNAS: RecordColumn<Cliente>[] = [
+  {
+    key: "tipo",
+    label: "Tipo",
+    width: "w-[50px]",
+    align: "center",
+    render: (c) => (
+      <div className="p-1 rounded-full bg-primary/10 flex items-center justify-center">
+        {c.cpf_cnpj && c.cpf_cnpj.replace(/\D/g, "").length > 11 ? (
+          <Building className="h-3.5 w-3.5 text-primary" />
+        ) : (
+          <User className="h-3.5 w-3.5 text-primary" />
+        )}
+      </div>
+    ),
+  },
+  {
+    key: "nome",
+    label: "Nome",
+    sortable: true,
+    render: (c) => (
+      <div>
+        <p className="font-medium text-sm truncate" title={c.nome}>{c.nome}</p>
+        <p className="text-xs text-muted-foreground truncate max-w-xs">{c.endereco || "Sem endereço"}</p>
+      </div>
+    ),
+  },
+  {
+    key: "telefone",
+    label: "Telefone",
+    render: (c) => <span className="text-sm">{c.telefone}</span>,
+  },
+  {
+    key: "cidade",
+    label: "Cidade",
+    sortable: true,
+    render: (c) => <span className="text-sm text-muted-foreground">{c.cidade || "-"}</span>,
+  },
+  {
+    key: "documento",
+    label: "CPF/CNPJ",
+    render: (c) => <span className="text-sm font-mono text-muted-foreground">{c.cpf_cnpj || "-"}</span>,
+  },
+  {
+    key: "asaas",
+    label: "Asaas",
+    width: "w-[80px]",
+    align: "center",
+    render: (c) =>
+      (c as any).asaas_id ? (
+        <span className="inline-flex items-center gap-1 text-xs text-green-600 bg-green-50 px-2 py-0.5 rounded-full">
+          <span className="h-1.5 w-1.5 rounded-full bg-green-500" />
+          Sincronizado
+        </span>
+      ) : (
+        <span className="text-xs text-muted-foreground">Pendente</span>
+      ),
+  },
+  {
+    key: "actions",
+    label: "",
+    width: "w-[90px]",
+    align: "right",
+    render: () => null, // renderizado via rowActions
+  },
+];
 
 export default function Clientes() {
   const { organization } = useOrganization();
   const confirm = useConfirm();
-  const [clientes, setClientes] = useState<Cliente[]>([]);
-  const [loading, setLoading] = useState(true);
-  const { fetchCep, loading: cepLoading } = useViaCep();
-  const [searchTerm, setSearchTerm] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingCliente, setEditingCliente] = useState<Cliente | null>(null);
   const [viewingCliente, setViewingCliente] = useState<Cliente | null>(null);
@@ -45,7 +108,7 @@ export default function Clientes() {
   const [formData, setFormData] = useState({
     nome: "", telefone: "", email: "", cpf_cnpj: "",
     endereco: "", cidade: "", estado: "", cep: "", observacoes: "",
-    numero: "", complemento: "", bairro: "", codigo_municipio: "", indicador_ie: 9, inscricao_estadual: ""
+    numero: "", complemento: "", bairro: "", codigo_municipio: "", indicador_ie: 9, inscricao_estadual: "",
   });
 
   const isFormDirty = useMemo(
@@ -53,25 +116,66 @@ export default function Clientes() {
     [editingCliente, formData]
   );
 
+  // --- Estado de listagem via URL ---
+  const {
+    page, pageSize, sort, sortDir, search,
+    setPage, setPageSize, setSort, setSearch,
+    filters, setFilters, clearFilters,
+  } = useUrlState({
+    route: "/clientes",
+    defaults: {
+      page: 1, pageSize: 10, sort: "nome", sortDir: "asc", search: "", filters: {},
+    },
+  });
+
+  // --- Dados ---
+  const [clientes, setClientes] = useState<Cliente[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+
+  const fetchClientes = useCallback(async () => {
+    if (!organization?.id) return;
+    setLoading(true);
+    try {
+      let query = supabase
+        .from("clientes")
+        .select("*", { count: "exact" })
+        .eq("organization_id", organization.id);
+
+      if (search) {
+        query = query.ilike("nome", `%${search}%`);
+      }
+
+      const sortField = sort || "nome";
+      const sortDirection = sortDir || "asc";
+      query = query.order(sortField, { ascending: sortDirection === "asc" });
+
+      const inicio = (page - 1) * pageSize;
+      const { data, error, count } = await query.range(inicio, inicio + pageSize - 1);
+      if (error) throw error;
+      setClientes((data || []) as Cliente[]);
+      setTotal(count || 0);
+    } catch {
+      toast.error("Erro ao carregar clientes");
+    } finally {
+      setLoading(false);
+    }
+  }, [organization?.id, page, pageSize, sort, sortDir, search]);
+
+  useEffect(() => {
+    fetchClientes();
+  }, [fetchClientes]);
+
+  const { fetchCep, loading: cepLoading } = useViaCep();
+
   // Stats para KpiCard
   const totalClientes = clientes.length;
   const syncedCount = clientes.filter(c => (c as any).asaas_id).length;
   const withDocCount = clientes.filter(c => c.cpf_cnpj).length;
 
-  useEffect(() => { if (organization?.id) fetchClientes(); }, [organization?.id]);
-
-  const fetchClientes = async () => {
-    if (!organization?.id) return;
-    try {
-      const { data, error } = await supabase.from('clientes').select('*').eq('organization_id', organization.id).order('nome');
-      if (error) throw error;
-      setClientes(data || []);
-    } catch { toast.error('Erro ao carregar clientes'); } finally { setLoading(false); }
-  };
-
   const checkDuplicate = async (cpfCnpj: string) => {
-    if (!cpfCnpj || cpfCnpj.replace(/\D/g, '').length < 11) { setDuplicateWarning(null); return; }
-    const { data } = await supabase.from('clientes').select('id, nome').eq('cpf_cnpj', cpfCnpj).maybeSingle();
+    if (!cpfCnpj || cpfCnpj.replace(/\D/g, "").length < 11) { setDuplicateWarning(null); return; }
+    const { data } = await supabase.from("clientes").select("id, nome").eq("cpf_cnpj", cpfCnpj).maybeSingle();
     if (data && data.id !== editingCliente?.id) {
       setDuplicateWarning(`Cliente já cadastrado: ${data.nome}`);
     } else {
@@ -81,17 +185,17 @@ export default function Clientes() {
 
   const createAsaasCustomer = async (clienteData: typeof formData, clienteId: string) => {
     try {
-      const { data: result, error } = await supabase.functions.invoke('asaas-customer-sync', {
+      const { data: result, error } = await supabase.functions.invoke("asaas-customer-sync", {
         body: { nome: clienteData.nome, email: clienteData.email, telefone: clienteData.telefone, cpf_cnpj: clienteData.cpf_cnpj, cep: clienteData.cep, endereco: clienteData.endereco, cidade: clienteData.cidade, clienteId },
       });
       if (error) throw error;
       if (result?.asaas_id) {
-        await supabase.from('clientes').update({ asaas_id: result.asaas_id } as any).eq('id', clienteId);
-        toast.success(result.reused ? 'Cliente vinculado ao Asaas!' : 'Sincronizado com Asaas!');
+        await supabase.from("clientes").update({ asaas_id: result.asaas_id } as any).eq("id", clienteId);
+        toast.success(result.reused ? "Cliente vinculado ao Asaas!" : "Sincronizado com Asaas!");
       } else if (result?.error) {
-        toast.warning('Sincronização Asaas pendente.');
+        toast.warning("Sincronização Asaas pendente.");
       }
-    } catch { toast.warning('Cliente salvo. Sincronização Asaas pendente.'); }
+    } catch { toast.warning("Cliente salvo. Sincronização Asaas pendente."); }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -100,18 +204,18 @@ export default function Clientes() {
     if (!formData.telefone) { toast.error("Informe o telefone"); return; }
     const faltando = validarClienteFiscal(formData as any);
     if (faltando.length) { toast.error("Preencha os dados exigidos pela nota fiscal", { description: faltando.join(" • "), duration: 10000 }); return; }
-    
+
     setFormLoading(true);
     try {
       if (editingCliente) {
-        const { error } = await supabase.from('clientes').update(formData).eq('id', editingCliente.id);
+        const { error } = await supabase.from("clientes").update(formData).eq("id", editingCliente.id);
         if (error) throw error;
-        toast.success('Cliente atualizado!');
+        toast.success("Cliente atualizado!");
         if (!(editingCliente as any).asaas_id) createAsaasCustomer(formData, editingCliente.id);
       } else {
-        const { data, error } = await supabase.from('clientes').insert({ ...formData, organization_id: organization?.id } as any).select('id').single();
+        const { data, error } = await supabase.from("clientes").insert({ ...formData, organization_id: organization?.id } as any).select("id").single();
         if (error) throw error;
-        toast.success('Cliente criado!');
+        toast.success("Cliente criado!");
         if (data?.id) createAsaasCustomer(formData, data.id);
       }
       setDialogOpen(false); resetForm(); fetchClientes();
@@ -127,7 +231,7 @@ export default function Clientes() {
       cep: cliente.cep || "", observacoes: cliente.observacoes || "",
       numero: (cliente as any).numero || "", complemento: (cliente as any).complemento || "",
       bairro: (cliente as any).bairro || "", codigo_municipio: (cliente as any).codigo_municipio || "",
-      indicador_ie: (cliente as any).indicador_ie ?? 9, inscricao_estadual: (cliente as any).inscricao_estadual || ""
+      indicador_ie: (cliente as any).indicador_ie ?? 9, inscricao_estadual: (cliente as any).inscricao_estadual || "",
     });
     setDuplicateWarning(null);
     setDialogOpen(true);
@@ -136,25 +240,29 @@ export default function Clientes() {
   const handleDelete = async (cliente: Cliente) => {
     try {
       const { count: osCount } = await supabase
-        .from('ordens_servico')
-        .select('id', { count: 'exact', head: true })
-        .eq('cliente_id', cliente.id);
+        .from("ordens_servico")
+        .select("id", { count: "exact", head: true })
+        .eq("cliente_id", cliente.id);
       const impacto = osCount && osCount > 0
         ? `Este cliente possui ${osCount} Ordem(ns) de Serviço vinculada(s). `
-        : '';
+        : "";
       const ok = await confirm({
         title: `⚠️ Deletar ${cliente.nome}?`,
         description: `Atenção: ${impacto}Deletar este cliente irá apagar permanentemente todas as Ordens de Serviço, itens, históricos e anexos vinculados a ele. Esta ação não pode ser desfeita. Deseja continuar?`,
-        variant: 'destructive',
-        confirmText: 'Sim, deletar tudo',
-        cancelText: 'Cancelar',
+        variant: "destructive",
+        confirmText: "Sim, deletar tudo",
+        cancelText: "Cancelar",
       });
       if (!ok) return;
-      const { error } = await supabase.from('clientes').delete().eq('id', cliente.id);
+      const { error } = await supabase.from("clientes").delete().eq("id", cliente.id);
       if (error) throw error;
-      toast.success('Cliente e dados vinculados excluídos.');
+      toast.success("Cliente e dados vinculados excluídos.");
       fetchClientes();
     } catch (error: any) { toast.error(getErrorMessage(error)); }
+  };
+
+  const handleView = (cliente: Cliente) => {
+    setViewingCliente(cliente);
   };
 
   const resetForm = () => {
@@ -187,15 +295,27 @@ export default function Clientes() {
     void requestCloseDialog();
   };
 
-  const filteredClientes = useMemo(() => {
-    const term = searchTerm.toLowerCase();
-    return clientes.filter(c =>
-      c.nome.toLowerCase().includes(term) ||
-      c.telefone.includes(searchTerm) ||
-      c.email?.toLowerCase().includes(term) ||
-      c.cpf_cnpj?.includes(searchTerm)
-    );
-  }, [clientes, searchTerm]);
+  const rowActions = [
+    {
+      label: "Ver",
+      icon: Eye,
+      onClick: handleView,
+    },
+    {
+      label: "Editar",
+      icon: Edit,
+      onClick: handleEdit,
+    },
+    {
+      label: "Excluir",
+      variant: "destructive" as const,
+      icon: Trash2,
+      onClick: handleDelete,
+      requiresConfirmation: true,
+      confirmationTitle: "Excluir cliente",
+      confirmationDescription: (c: Cliente) => `Deseja excluir o cliente "${c.nome}"? Esta ação não pode ser desfeita.`,
+    },
+  ];
 
   return (
     <MainLayout>
@@ -278,42 +398,18 @@ export default function Clientes() {
                       </div>
                       <div className="space-y-2"><Label>Bairro</Label><Input value={formData.bairro} onChange={(e) => setFormData({ ...formData, bairro: e.target.value })} /></div>
                       <div className="grid grid-cols-2 gap-4">
-                        <div className="space-y-2">
-                          <Label>Cidade</Label>
-                          <Input value={formData.cidade} onChange={(e) => setFormData({ ...formData, cidade: e.target.value })} placeholder="Cidade" />
-                        </div>
-                        <div className="space-y-2">
-                          <Label>Estado</Label>
-                          <Select value={formData.estado} onValueChange={(v) => setFormData({ ...formData, estado: v })}>
-                            <SelectTrigger><SelectValue placeholder="UF" /></SelectTrigger>
-                            <SelectContent>{UF_LIST.map(uf => <SelectItem key={uf} value={uf}>{uf}</SelectItem>)}</SelectContent>
-                          </Select>
+                        <div className="space-y-2"><Label>Cidade</Label><Input value={formData.cidade} onChange={(e) => setFormData({ ...formData, cidade: e.target.value })} placeholder="Cidade" /></div>
+                        <div className="space-y-2"><Label>Estado</Label><Select value={formData.estado} onValueChange={(v) => setFormData({ ...formData, estado: v })}><SelectTrigger><SelectValue placeholder="UF" /></SelectTrigger><SelectContent>{UF_LIST.map(uf => <SelectItem key={uf} value={uf}>{uf}</SelectItem>)}</SelectContent></Select></div>
                       </div>
-                      <div className="space-y-2">
-                        <Label>Código IBGE do município</Label>
-                        <Input value={formData.codigo_municipio} onChange={(e) => setFormData({ ...formData, codigo_municipio: e.target.value.replace(/\D/g, "").slice(0, 7) })} placeholder="Preenchido pelo CEP (7 dígitos)" inputMode="numeric" maxLength={7} />
-                      </div>
+                      <div className="space-y-2"><Label>Código IBGE do município</Label><Input value={formData.codigo_municipio} onChange={(e) => setFormData({ ...formData, codigo_municipio: e.target.value.replace(/\D/g, "").slice(0, 7) })} placeholder="Preenchido pelo CEP (7 dígitos)" inputMode="numeric" maxLength={7} /></div>
                       </div>
                       <Separator className="my-2" />
                       <p className="text-xs font-semibold text-muted-foreground uppercase">Dados para nota fiscal</p>
                       <div className="grid grid-cols-2 gap-4">
-                        <div className="space-y-2">
-                          <Label>Contribuinte de ICMS?</Label>
-                          <Select value={String(formData.indicador_ie)} onValueChange={(v) => setFormData({ ...formData, indicador_ie: Number(v) })}>
-                            <SelectTrigger><SelectValue /></SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="9">Não contribuinte</SelectItem>
-                              <SelectItem value="1">Contribuinte (com IE)</SelectItem>
-                              <SelectItem value="2">Contribuinte isento</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
+                        <div className="space-y-2"><Label>Contribuinte de ICMS?</Label><Select value={String(formData.indicador_ie)} onValueChange={(v) => setFormData({ ...formData, indicador_ie: Number(v) })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="9">Não contribuinte</SelectItem><SelectItem value="1">Contribuinte (com IE)</SelectItem><SelectItem value="2">Contribuinte isento</SelectItem></SelectContent></Select></div>
                         <div className="space-y-2"><Label>Inscrição estadual</Label><Input value={formData.inscricao_estadual} onChange={(e) => setFormData({ ...formData, inscricao_estadual: e.target.value })} disabled={formData.indicador_ie !== 1} /></div>
                       </div>
-                      <div className="space-y-2">
-                        <Label>Observações</Label>
-                        <Textarea value={formData.observacoes} onChange={(e) => setFormData({ ...formData, observacoes: e.target.value })} rows={3} placeholder="Observações gerais..." />
-                      </div>
+                      <div className="space-y-2"><Label>Observações</Label><Textarea value={formData.observacoes} onChange={(e) => setFormData({ ...formData, observacoes: e.target.value })} rows={3} placeholder="Observações gerais..." /></div>
                     </form>
                   </div>
                   <DialogFooter className="shrink-0 border-t bg-background">
@@ -343,79 +439,37 @@ export default function Clientes() {
         {/* Search + Table */}
         <div data-bloco="lista" data-rotulo="Buscar e listar clientes" data-tour="clientes-lista">
         <PremiumCard delay={100}>
-          <div className="p-4 border-b border-border">
-            <div data-tour="clientes-busca" className="relative max-w-xs">
-              <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input placeholder="Buscar por nome, telefone, e-mail ou documento..." className="pl-9 h-9 text-xs bg-muted/30 border-border/50" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
-            </div>
-          </div>
-          <PremiumTable
-            columns={[
-              { key: "tipo", label: "Tipo", width: "w-[50px]" },
-              { key: "nome", label: "Nome" },
-              { key: "telefone", label: "Telefone" },
-              { key: "cidade", label: "Cidade" },
-              { key: "documento", label: "CPF/CNPJ" },
-              { key: "asaas", label: "Asaas", width: "w-[80px]" },
-              { key: "actions", label: "", width: "w-[90px]" },
-            ]}
-            data={filteredClientes}
+          <RecordList<Cliente>
+            title="Clientes"
+            subtitle="Cadastro e gestão de clientes"
+            items={clientes}
+            total={total}
             loading={loading}
-            emptyMessage={searchTerm ? "Nenhum cliente encontrado" : "Nenhum cliente cadastrado"}
-            emptyIcon={<Users className="h-8 w-8" />}
+            error={null}
+            hasPermission={true}
+            columns={COLUNAS}
+            getRowId={(c) => c.id}
+            page={page}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+            sort={sort}
+            sortDir={sortDir}
+            onSortChange={setSort}
+            search={search}
+            onSearchChange={setSearch}
+            debounceMs={300}
+            filters={filters}
+            onFilterChange={setFilters}
+            onClearFilters={clearFilters}
+            rowActions={rowActions}
+            emptyMessage={search ? "Nenhum cliente encontrado" : "Nenhum cliente cadastrado"}
             emptyAction={{
               label: "Cadastrar primeiro cliente",
-              onClick: () => setDialogOpen(true)
+              onClick: () => setDialogOpen(true),
             }}
-            rowKey={(cliente) => cliente.id}
-            striped
-            hoverable
-            animateRows={true}
-            renderCell={(cliente, columnKey) => {
-              switch (columnKey) {
-                case "tipo":
-                  return (
-                    <div className="p-1 rounded-full bg-primary/10">
-                      {cliente.cpf_cnpj && cliente.cpf_cnpj.replace(/\D/g, '').length > 11 ? (
-                        <Building className="h-3.5 w-3.5 text-primary" />
-                      ) : (
-                        <User className="h-3.5 w-3.5 text-primary" />
-                      )}
-                    </div>
-                  );
-                case "nome":
-                  return (
-                    <div>
-                      <p className="font-medium text-sm">{cliente.nome}</p>
-                      <p className="text-xs text-muted-foreground truncate max-w-xs">{cliente.endereco || "Sem endereço"}</p>
-                    </div>
-                  );
-                case "telefone":
-                  return <span className="text-sm">{cliente.telefone}</span>;
-                case "cidade":
-                  return <span className="text-sm text-muted-foreground">{cliente.cidade || "-"}</span>;
-                case "documento":
-                  return <span className="text-sm font-mono text-muted-foreground">{cliente.cpf_cnpj || "-"}</span>;
-                case "asaas":
-                  return (cliente as any).asaas_id ? (
-                    <span className="inline-flex items-center gap-1 text-xs text-green-600 bg-green-50 px-2 py-0.5 rounded-full">
-                      <span className="h-1.5 w-1.5 rounded-full bg-green-500" />
-                      Sincronizado
-                    </span>
-                  ) : (
-                    <span className="text-xs text-muted-foreground">Pendente</span>
-                  );
-                case "actions":
-                  return (
-                    <div className="flex items-center justify-end gap-1">
-                      <Button size="icon" variant="ghost" className="h-7 w-7" onClick={(e) => { e.stopPropagation(); handleEdit(cliente); }}><Edit className="h-3.5 w-3.5" /></Button>
-                      <Button size="icon" variant="ghost" className="h-7 w-7" onClick={(e) => { e.stopPropagation(); handleDelete(cliente); }}><Trash2 className="h-3.5 w-3.5 text-destructive" /></Button>
-                    </div>
-                  );
-                default:
-                  return null;
-              }
-            }}
+            emptyIcon={<Users className="h-8 w-8" />}
+            toastOnError
           />
         </PremiumCard>
         </div>
@@ -437,7 +491,7 @@ export default function Clientes() {
                     <div className="col-span-2"><p className="text-[10px] text-muted-foreground uppercase">Endereço</p><p className="text-sm">{viewingCliente.endereco || "-"}</p></div>
                     <div><p className="text-[10px] text-muted-foreground uppercase">Cidade</p><p className="text-sm">{viewingCliente.cidade || "-"}</p></div>
                     <div><p className="text-[10px] text-muted-foreground uppercase">Estado</p><p className="text-sm">{viewingCliente.estado || "-"}</p></div>
-                    {(viewingCliente as any).asaas_id && <div className="col-span-2"><p className="text-[10px] text-muted-foreground uppercase">ID Asaas</p><p className="text-sm text-primary">{(viewingCliente as any).asaas_id}</p></div>}
+                    {(viewingCliente as any).asaas_id && <div className="col-span-2"><p className="text-[10px] text-muted-foreground uppercase">ID Asaas</p><p className="text-sm text-primary">{ (viewingCliente as any).asaas_id }</p></div>}
                     {viewingCliente.observacoes && <div className="col-span-2"><p className="text-[10px] text-muted-foreground uppercase">Observações</p><p className="text-sm">{viewingCliente.observacoes}</p></div>}
                   </div>
                   <Separator />

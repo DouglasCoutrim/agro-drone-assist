@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -64,6 +64,7 @@ export function RecordList<T>({
   const confirm = useConfirm();
   const [isSelectAll, setIsSelectAll] = useState(false);
   const [errorToastShown, setErrorToastShown] = useState(false);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const allSelected = useMemo(() => {
     if (items.length === 0) return false;
@@ -86,6 +87,13 @@ export function RecordList<T>({
       setErrorToastShown(false);
     }
   }, [error, toastOnError, errorToastShown, toast]);
+
+  // Limpa o timer de debounce ao desmontar
+  useEffect(() => {
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+    };
+  }, []);
 
   const handleToggleSelectAll = () => {
     if (allSelected) {
@@ -284,15 +292,28 @@ export function RecordList<T>({
               </Button>
             </div>
           )}
-          <div className="relative min-w-[200px]">
-            <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              placeholder="Buscar..."
-              value={search}
-              onChange={(e) => onSearchChange(e.target.value)}
-              className="pl-9 h-9 text-xs bg-muted/30 border-border/50"
-            />
-          </div>
+          {filterPanel ? (
+            <div className="flex-1 max-w-[400px]">{filterPanel}</div>
+          ) : (
+            <div className="relative min-w-[200px]">
+              <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                placeholder="Buscar..."
+                value={search}
+                onChange={(e) => {
+                  if (debounceMs && debounceMs > 0) {
+                    if (debounceRef.current) clearTimeout(debounceRef.current);
+                    debounceRef.current = setTimeout(() => {
+                      onSearchChange(e.target.value);
+                    }, debounceMs);
+                  } else {
+                    onSearchChange(e.target.value);
+                  }
+                }}
+                className="pl-9 h-9 text-xs bg-muted/30 border-border/50"
+              />
+            </div>
+          )}
           {bulkActions.length > 0 && selectedIds.size > 0 && (
             <div className="flex items-center gap-2">
               <Badge variant="secondary">

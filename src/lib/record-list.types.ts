@@ -114,6 +114,12 @@ export interface RecordListProps<T> {
   subtitle?: string;
   toolbarActions?: ReactNode;
 
+  // Painel de filtros customizado (renderizado acima da busca)
+  filterPanel?: ReactNode;
+
+  // Debounce em ms para a busca (padrão: 0 = sem debounce)
+  debounceMs?: number;
+
   // Callbacks
   onErrorRetry?: () => void;
   toastOnError?: boolean;

@@ -1,5 +1,5 @@
 import { Switch } from "@/components/ui/switch";
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { validarProdutoFiscal } from "@/lib/fiscal-validation";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { MainLayout } from "@/components/layout/MainLayout";
@@ -26,14 +26,14 @@ import { useAuth } from "@/hooks/useAuth";
 import { useNavigate } from "react-router-dom";
 import { CsvImportExport, parseNumberBR, emptyToNull } from "@/components/CsvImportExport";
 import { getErrorMessage } from "@/lib/formatters";
-import { PremiumCard, KpiCard, PremiumTable, AlertBox } from "@/components/premium";
+import { PremiumCard, KpiCard, AlertBox } from "@/components/premium";
 import { ProductImageHover, ProductPhotoPanel, buscarFotos } from "@/components/estoque/ProductImage";
 import { useTeamMembers } from "@/hooks/useTeamMembers";
+import { RecordList } from "@/components/record-list";
+import { useUrlState } from "@/hooks/useUrlState";
+import type { RecordColumn } from "@/lib/record-list.types";
 
-const ESTOQUE_CSV_COLUMNS = [
-  "codigo", "descricao", "categoria", "quantidade", "estoque_minimo",
-  "custo_unitario", "preco_venda", "fornecedor", "localizacao",
-];
+const ESTOQUE_CSV_COLUMNS = ["codigo", "descricao", "categoria", "quantidade", "estoque_minimo", "custo_unitario", "preco_venda", "fornecedor", "localizacao"];
 
 const FINALIDADES = [
   { value: "revenda", label: "Revenda", description: "Aparece em OS, orçamentos, PDV e vendas." },
@@ -44,21 +44,185 @@ const FINALIDADES = [
 const finalidadeLabel = (v?: string | null) =>
   FINALIDADES.find((f) => f.value === (v || "revenda"))?.label || "Revenda";
 
-/** Item vendável: aparece em OS, orçamentos, PDV e vendas. */
 const ehRevenda = (v?: string | null) => (v || "revenda") === "revenda";
-/** Item de uso próprio da empresa (consumo interno e ferramentas) — fica no Inventário. */
 const ehInventario = (v?: string | null) => !ehRevenda(v);
 
 type ItemEstoque = Tables<"itens_estoque">;
+
+const COLUNAS_PRODUTOS: RecordColumn<ItemEstoque>[] = [
+  {
+    key: "codigo",
+    label: "Código",
+    width: "w-[80px]",
+    sortable: true,
+    render: (i) => <span className="text-sm font-mono">{i.codigo}</span>,
+  },
+  {
+    key: "descricao",
+    label: "Descrição",
+    width: "flex-1",
+    sortable: true,
+    render: (i) => <ProductImageHover url={i.imagem_url}><span className="text-sm">{i.descricao}</span></ProductImageHover>,
+  },
+  {
+    key: "categoria",
+    label: "Categoria",
+    width: "w-[120px]",
+    align: "center",
+    sortable: true,
+    render: (i) => <Badge variant="outline">{i.categoria}</Badge>,
+  },
+  {
+    key: "quantidade",
+    label: "Qtd",
+    width: "w-[80px]",
+    align: "right",
+    render: (i) => (
+      <div className="text-right">
+        <span className="font-bold">{i.quantidade}</span>
+        <span className="text-xs text-gray-500 block">mín: {i.estoque_minimo}</span>
+      </div>
+    ),
+  },
+  {
+    key: "custo_unitario",
+    label: "Custo",
+    width: "w-[100px]",
+    align: "right",
+    render: (i) => <span className="font-medium">{new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(i.custo_unitario)}</span>,
+  },
+  {
+    key: "preco_venda",
+    label: "Preço Venda",
+    width: "w-[120px]",
+    align: "right",
+    render: (i) => <span className="font-medium text-green-700">{new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(i.preco_venda)}</span>,
+  },
+  {
+    key: "status",
+    label: "Status",
+    width: "w-[100px]",
+    align: "center",
+    render: (i) => {
+      const statusInfo = getStatusInfo(i);
+      const variantMap = {
+        destructive: "bg-red-50 text-red-700",
+        secondary: "bg-yellow-50 text-yellow-700",
+        default: "bg-green-50 text-green-700",
+      };
+      return (
+        <Badge variant="outline" className={`gap-1 ${variantMap[statusInfo.variant]}`}>
+          <statusInfo.icon className="h-3 w-3" /> {statusInfo.status}
+        </Badge>
+      );
+    },
+  },
+  {
+    key: "acoes",
+    label: "Ações",
+    width: "w-[120px]",
+    align: "right",
+    render: () => null,
+  },
+];
+
+const COLUNAS_INVENTARIO: RecordColumn<ItemEstoque>[] = [
+  {
+    key: "codigo",
+    label: "Código",
+    width: "w-[80px]",
+    sortable: true,
+    render: (i) => <span className="text-sm font-mono">{i.codigo}</span>,
+  },
+  {
+    key: "descricao",
+    label: "Descrição",
+    width: "flex-1",
+    sortable: true,
+    render: (i) => <span className="text-sm">{i.descricao}</span>,
+  },
+  {
+    key: "categoria",
+    label: "Categoria",
+    width: "w-[120px]",
+    align: "center",
+    sortable: true,
+    render: (i) => <Badge variant="outline">{i.categoria}</Badge>,
+  },
+  {
+    key: "finalidade",
+    label: "Tipo",
+    width: "w-[130px]",
+    align: "center",
+    render: (i) => {
+      const fin = i.finalidade || "revenda";
+      const styles: Record<string, string> = {
+        revenda: "bg-blue-50 text-blue-700",
+        ferramenta: "bg-purple-50 text-purple-700",
+        uso_interno: "bg-amber-50 text-amber-700",
+      };
+      return <Badge variant="outline" className={styles[fin]}>{finalidadeLabel(fin)}</Badge>;
+    },
+  },
+  {
+    key: "quantidade",
+    label: "Qtd",
+    width: "w-[80px]",
+    align: "right",
+    render: (i) => (
+      <div className="text-right">
+        <span className="font-bold">{i.quantidade}</span>
+        <span className="text-xs text-gray-500 block">mín: {i.estoque_minimo}</span>
+      </div>
+    ),
+  },
+  {
+    key: "custo_unitario",
+    label: "Custo",
+    width: "w-[100px]",
+    align: "right",
+    render: (i) => <span className="font-medium">{new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(i.custo_unitario)}</span>,
+  },
+  {
+    key: "status",
+    label: "Status",
+    width: "w-[100px]",
+    align: "center",
+    render: (i) => {
+      const statusInfo = getStatusInfo(i);
+      const variantMap = {
+        destructive: "bg-red-50 text-red-700",
+        secondary: "bg-yellow-50 text-yellow-700",
+        default: "bg-green-50 text-green-700",
+      };
+      return (
+        <Badge variant="outline" className={`gap-1 ${variantMap[statusInfo.variant]}`}>
+          <statusInfo.icon className="h-3 w-3" /> {statusInfo.status}
+        </Badge>
+      );
+    },
+  },
+  {
+    key: "acoes",
+    label: "Ações",
+    width: "w-[120px]",
+    align: "right",
+    render: () => null,
+  },
+];
+
+const getStatusInfo = (item: ItemEstoque) => {
+  if (item.quantidade <= 0) return { status: "Sem Estoque", variant: "destructive" as const, icon: TrendingDown };
+  if (item.quantidade <= item.estoque_minimo) return { status: "Baixo", variant: "destructive" as const, icon: AlertTriangle };
+  if (item.quantidade <= item.estoque_minimo * 1.5) return { status: "Atenção", variant: "secondary" as const, icon: AlertTriangle };
+  return { status: "Ok", variant: "default" as const, icon: TrendingUp };
+};
 
 export default function Estoque() {
   const { organization } = useOrganization();
   const { isAdmin } = useAuth();
   const confirm = useConfirm();
   const navigate = useNavigate();
-  const [itens, setItens] = useState<ItemEstoque[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<ItemEstoque | null>(null);
   const [formLoading, setFormLoading] = useState(false);
@@ -78,18 +242,51 @@ export default function Estoque() {
   const [transferItem, setTransferItem] = useState<ItemEstoque | null>(null);
   const [transferForm, setTransferForm] = useState({ tecnico_id: "", quantidade: 1, saving: false });
 
-  useEffect(() => {
-    if (organization?.id) fetchItens();
-  }, [organization?.id]);
+  // --- Estado de listagem via URL ---
+  const {
+    page, pageSize, sort, sortDir, search,
+    setPage, setPageSize, setSort, setSearch,
+    filters, setFilters, clearFilters,
+  } = useUrlState({
+    route: "/estoque",
+    defaults: {
+      page: 1, pageSize: 10, sort: "descricao", sortDir: "asc", search: "", filters: {},
+    },
+  });
 
-  const fetchItens = async () => {
+  // --- Dados ---
+  const [itens, setItens] = useState<ItemEstoque[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+
+  const fetchItens = useCallback(async () => {
     if (!organization?.id) return;
+    setLoading(true);
     try {
-      const { data, error } = await supabase.from('itens_estoque').select('*').eq('organization_id', organization.id).order('descricao');
+      let query = supabase
+        .from("itens_estoque")
+        .select("*", { count: "exact" })
+        .eq("organization_id", organization.id);
+
+      if (search) {
+        query = query.ilike("descricao", `%${search}%`);
+      }
+
+      const sortField = sort || "descricao";
+      const sortDirection = sortDir || "asc";
+      query = query.order(sortField, { ascending: sortDirection === "asc" });
+
+      const inicio = (page - 1) * pageSize;
+      const { data, error, count } = await query.range(inicio, inicio + pageSize - 1);
       if (error) throw error;
-      setItens(data || []);
-    } catch (error: any) { toast.error('Erro ao carregar estoque'); } finally { setLoading(false); }
-  };
+      setItens((data || []) as ItemEstoque[]);
+      setTotal(count || 0);
+    } catch (error: any) { toast.error("Erro ao carregar estoque"); } finally { setLoading(false); }
+  }, [organization?.id, page, pageSize, sort, sortDir, search]);
+
+  useEffect(() => {
+    fetchItens();
+  }, [fetchItens]);
 
   const ensureActiveSession = async (): Promise<string | null> => {
     const { data: { session }, error } = await supabase.auth.getSession();
@@ -109,21 +306,21 @@ export default function Estoque() {
 
   const redirectToLogin = () => {
     supabase.auth.signOut().catch(() => {});
-    toast.error('Sessão expirada. Faça login novamente para continuar.');
-    navigate('/auth', { replace: true });
+    toast.error("Sessão expirada. Faça login novamente para continuar.");
+    navigate("/auth", { replace: true });
   };
 
   // Auto-generate code for new items
   const generateCode = async () => {
     try {
-      const { data } = await supabase.from('itens_estoque').select('codigo').eq('organization_id', organization?.id || '').order('codigo', { ascending: false });
+      const { data } = await supabase.from("itens_estoque").select("codigo").eq("organization_id", organization?.id || "").order("codigo", { ascending: false });
       const codes = (data || []).map(i => i.codigo).filter(c => /^P-\d+$/.test(c));
       let nextNum = 1;
       if (codes.length > 0) {
-        const maxNum = Math.max(...codes.map(c => parseInt(c.replace('P-', ''), 10)));
+        const maxNum = Math.max(...codes.map(c => parseInt(c.replace("P-", ""), 10)));
         nextNum = maxNum + 1;
       }
-      return `P-${String(nextNum).padStart(5, '0')}`;
+      return `P-${String(nextNum).padStart(5, "0")}`;
     } catch {
       return `P-${String(Date.now()).slice(-5)}`;
     }
@@ -142,7 +339,7 @@ export default function Estoque() {
     e.preventDefault();
     if (isSubmittingRef.current) return;
     if (!organization?.id) {
-      toast.error('Sua conta não está vinculada a uma empresa. Contate o administrador.');
+      toast.error("Sua conta não está vinculada a uma empresa. Contate o administrador.");
       return;
     }
     const faltando = formData.emite_nfe ? validarProdutoFiscal(formData as any) : [];
@@ -151,30 +348,30 @@ export default function Estoque() {
     setFormLoading(true);
     try {
       if (editingItem) {
-        const { error } = await supabase.from('itens_estoque').update(fiscalClean(formData) as any).eq('id', editingItem.id);
+        const { error } = await supabase.from("itens_estoque").update(fiscalClean(formData) as any).eq("id", editingItem.id);
         if (error) throw error;
-        toast.success('Item atualizado com sucesso!');
+        toast.success("Item atualizado com sucesso!");
       } else {
         const payload = { ...fiscalClean(formData), organization_id: organization.id };
-        const { error } = await supabase.from('itens_estoque').insert(payload as any);
+        const { error } = await supabase.from("itens_estoque").insert(payload as any);
 
-        if (error?.code === '23505') {
+        if (error?.code === "23505") {
           const nextCode = await generateCode();
           const { error: retryError } = await supabase
-            .from('itens_estoque')
+            .from("itens_estoque")
             .insert({ ...payload, codigo: nextCode } as any);
           if (retryError) throw retryError;
         } else if (error) {
           throw error;
         }
-        toast.success('Item criado com sucesso!');
+        toast.success("Item criado com sucesso!");
       }
       setDialogOpen(false); resetForm(); fetchItens();
     } catch (error: any) {
-      const message = error?.code === '23505'
-        ? 'Não foi possível reservar um código único para este produto. Tente novamente.'
-        : error?.message || 'Não foi possível salvar o produto.';
-      toast.error('Erro ao salvar item: ' + message);
+      const message = error?.code === "23505"
+        ? "Não foi possível reservar um código único para este produto. Tente novamente."
+        : error?.message || "Não foi possível salvar o produto.";
+      toast.error("Erro ao salvar item: " + message);
     } finally {
       isSubmittingRef.current = false;
       setFormLoading(false);
@@ -197,12 +394,16 @@ export default function Estoque() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!await confirm({ title: 'Excluir item', description: 'Esta ação não pode ser desfeita.', variant: 'destructive', confirmText: 'Excluir' })) return;
+    if (!await confirm({ title: "Excluir item", description: "Esta ação não pode ser desfeita.", variant: "destructive", confirmText: "Excluir" })) return;
     try {
-      const { error } = await supabase.from('itens_estoque').delete().eq('id', id);
+      const { error } = await supabase.from("itens_estoque").delete().eq("id", id);
       if (error) throw error;
-      toast.success('Item excluído com sucesso!'); fetchItens();
-    } catch (error: any) { toast.error('Erro ao excluir item: ' + error.message); }
+      toast.success("Item excluído com sucesso!"); fetchItens();
+    } catch (error: any) { toast.error("Erro ao excluir item: " + error.message); }
+  };
+
+  const handleView = (item: ItemEstoque) => {
+    setViewingItem(item);
   };
 
   const resetForm = () => {
@@ -243,33 +444,15 @@ export default function Estoque() {
     setDialogOpen(true);
   };
 
-  const getStatusInfo = (item: ItemEstoque) => {
-    if (item.quantidade <= 0) return { status: 'Sem Estoque', variant: 'destructive' as const, icon: TrendingDown };
-    if (item.quantidade <= item.estoque_minimo) return { status: 'Baixo', variant: 'destructive' as const, icon: AlertTriangle };
-    if (item.quantidade <= item.estoque_minimo * 1.5) return { status: 'Atenção', variant: 'secondary' as const, icon: AlertTriangle };
-    return { status: 'Ok', variant: 'default' as const, icon: TrendingUp };
-  };
+  const categorias = useMemo(() => [...new Set(itens.map(i => i.categoria).filter(Boolean))], [itens]);
+  const fornecedores = useMemo(() => [...new Set(itens.map(i => i.fornecedor).filter(Boolean) as string[])], [itens]);
 
-  const filteredItens = useMemo(() => {
-    const term = searchTerm.toLowerCase();
-    return itens.filter(item =>
-      item.descricao.toLowerCase().includes(term) ||
-      item.codigo.toLowerCase().includes(term) ||
-      item.categoria.toLowerCase().includes(term)
-    );
-  }, [itens, searchTerm]);
-
-  // Estoque vendável (produtos e peças) e inventário da empresa (uso interno e
-  // ferramentas) são separados: o primeiro alimenta OS, orçamentos, PDV e vendas;
-  // o segundo é o patrimônio/consumo da própria empresa.
+  // Separa produtos (revenda) e inventário
   const todosProdutos = useMemo(() => itens.filter(i => ehRevenda((i as any).finalidade)), [itens]);
   const todosInventario = useMemo(() => itens.filter(i => ehInventario((i as any).finalidade)), [itens]);
-  const itensProdutos = useMemo(() => filteredItens.filter(i => ehRevenda((i as any).finalidade)), [filteredItens]);
-  const itensInventario = useMemo(() => filteredItens.filter(i => ehInventario((i as any).finalidade)), [filteredItens]);
 
   const itensEstoqueBaixo = useMemo(() => todosProdutos.filter(item => item.quantidade <= item.estoque_minimo), [todosProdutos]);
   const valorTotal = useMemo(() => todosProdutos.reduce((acc, item) => acc + (item.quantidade * item.custo_unitario), 0), [todosProdutos]);
-  const formatCurrency = (v: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
 
   const [loteLoading, setLoteLoading] = useState(false);
   const buscarFotosLote = async () => {
@@ -292,99 +475,50 @@ export default function Estoque() {
       toast.success(`${ok} de ${semFoto.length} produtos receberam foto. Confira e troque as que vierem erradas.`);
     }
   };
-  const categorias = useMemo(() => [...new Set(itens.map(i => i.categoria).filter(Boolean))], [itens]);
-  const fornecedores = useMemo(() => [...new Set(itens.map(i => i.fornecedor).filter(Boolean) as string[])], [itens]);
 
-  // Transform data for PremiumTable
-  const tabelaProdutos = itensProdutos.map(item => ({
-    ...item,
-    statusInfo: getStatusInfo(item),
-  }));
-
-  const tabelaInventario = itensInventario.map(item => ({
-    ...item,
-    statusInfo: getStatusInfo(item),
-  }));
-
-  const colunasProdutos = [
-    { key: "codigo", label: "Código", width: "w-[80px]" },
-    { key: "descricao", label: "Descrição", width: "flex-1" },
-    { key: "categoria", label: "Categoria", width: "w-[120px]", align: "center" as const },
-    { key: "quantidade", label: "Qtd", width: "w-[80px]", align: "right" as const },
-    { key: "custo_unitario", label: "Custo", width: "w-[100px]", align: "right" as const },
-    { key: "preco_venda", label: "Preço Venda", width: "w-[120px]", align: "right" as const },
-    { key: "status", label: "Status", width: "w-[100px]", align: "center" as const },
-    { key: "acoes", label: "Ações", width: "w-[120px]" },
+  const rowActionsProdutos = [
+    {
+      label: "Ver",
+      icon: Eye,
+      onClick: handleView,
+    },
+    {
+      label: "Editar",
+      icon: Edit,
+      onClick: handleEdit,
+    },
+    ...(isAdmin ? [{
+      label: "Excluir",
+      variant: "destructive" as const,
+      icon: Trash2,
+      onClick: (item: ItemEstoque) => handleDelete(item.id),
+      requiresConfirmation: true,
+      confirmationTitle: "Excluir item",
+      confirmationDescription: () => "Deseja excluir este item de estoque? Esta ação não pode ser desfeita.",
+    }] : []),
   ];
 
-  const colunasInventario = [
-    { key: "codigo", label: "Código", width: "w-[80px]" },
-    { key: "descricao", label: "Descrição", width: "flex-1" },
-    { key: "categoria", label: "Categoria", width: "w-[120px]", align: "center" as const },
-    { key: "finalidade", label: "Tipo", width: "w-[130px]", align: "center" as const },
-    { key: "quantidade", label: "Qtd", width: "w-[80px]", align: "right" as const },
-    { key: "custo_unitario", label: "Custo", width: "w-[100px]", align: "right" as const },
-    { key: "status", label: "Status", width: "w-[100px]", align: "center" as const },
-    { key: "acoes", label: "Ações", width: "w-[120px]" },
+  const rowActionsInventario = [
+    {
+      label: "Ver",
+      icon: Eye,
+      onClick: handleView,
+    },
+    {
+      label: "Editar",
+      icon: Edit,
+      onClick: handleEdit,
+    },
+    ...(isAdmin ? [{
+      label: "Excluir",
+      variant: "destructive" as const,
+      icon: Trash2,
+      onClick: (item: ItemEstoque) => handleDelete(item.id),
+      requiresConfirmation: true,
+      confirmationTitle: "Excluir item",
+      confirmationDescription: () => "Deseja excluir este item de inventário? Esta ação não pode ser desfeita.",
+    }] : []),
   ];
-
-  const renderCell = (item: any, key: string) => {
-    if (key === "quantidade") {
-      return (
-        <div className="text-right">
-          <span className="font-bold">{item.quantidade}</span>
-          <span className="text-xs text-gray-500 block">min: {item.estoque_minimo}</span>
-        </div>
-      );
-    }
-    if (key === "custo_unitario") {
-      return <span className="font-medium">{formatCurrency(item.custo_unitario)}</span>;
-    }
-    if (key === "preco_venda") {
-      return <span className="font-medium text-green-700">{formatCurrency(item.preco_venda)}</span>;
-    }
-    if (key === "categoria") {
-      return <Badge variant="outline">{item.categoria}</Badge>;
-    }
-    if (key === "finalidade") {
-      const fin = item.finalidade || "revenda";
-      const styles: Record<string, string> = {
-        revenda: "bg-blue-50 text-blue-700",
-        ferramenta: "bg-purple-50 text-purple-700",
-        uso_interno: "bg-amber-50 text-amber-700",
-      };
-      return <Badge variant="outline" className={styles[fin]}>{finalidadeLabel(fin)}</Badge>;
-    }
-    if (key === "status") {
-      const { status, variant, icon: Icon } = item.statusInfo;
-      const variantMap = {
-        destructive: "bg-red-50 text-red-700",
-        secondary: "bg-yellow-50 text-yellow-700",
-        default: "bg-green-50 text-green-700",
-      };
-      return (
-        <Badge variant="outline" className={`gap-1 ${variantMap[variant]}`}>
-          <Icon className="h-3 w-3" />{status}
-        </Badge>
-      );
-    }
-    if (key === "acoes") {
-      return (
-        <div className="flex gap-1 justify-end" onClick={(e) => e.stopPropagation()}>
-          {isAdmin && (item.finalidade || "revenda") === "ferramenta" && (
-            <Button variant="ghost" size="icon" className="h-8 w-8" title="Entregar a um técnico" onClick={() => abrirTransferencia(item)}><ArrowRightLeft className="h-4 w-4" /></Button>
-          )}
-          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setViewingItem(item)}><Eye className="h-4 w-4" /></Button>
-          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleEdit(item)}><Edit className="h-4 w-4" /></Button>
-          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleDelete(item.id)}><Trash2 className="h-4 w-4 text-red-600" /></Button>
-        </div>
-      );
-    }
-    if (key === "descricao") {
-      return <ProductImageHover url={item.imagem_url}><span>{item.descricao}</span></ProductImageHover>;
-    }
-    return item[key];
-  };
 
   return (
     <MainLayout>
@@ -440,35 +574,10 @@ export default function Estoque() {
 
         {/* KPI Grid */}
         <div data-bloco="indicadores" data-rotulo="Indicadores" data-tour="estoque-indicadores" className="grid gap-4 grid-cols-1 sm:grid-cols-2 md:grid-cols-4">
-          <KpiCard
-            label="Produtos e Peças"
-            value={todosProdutos.length}
-            icon={Package}
-            color="blue"
-            delay={0}
-          />
-          <KpiCard
-            label="Estoque Baixo"
-            value={itensEstoqueBaixo.length}
-            trend={{ value: itensEstoqueBaixo.length > 0 ? 1 : 0, label: itensEstoqueBaixo.length > 0 ? "itens críticos" : "tudo ok" }}
-            icon={AlertTriangle}
-            color="yellow"
-            delay={100}
-          />
-          <KpiCard
-            label="Valor em Estoque (Custo)"
-            value={formatCurrency(valorTotal)}
-            icon={TrendingUp}
-            color="green"
-            delay={200}
-          />
-          <KpiCard
-            label="Itens no Inventário"
-            value={todosInventario.length}
-            icon={Package}
-            color="purple"
-            delay={300}
-          />
+          <KpiCard label="Produtos e Peças" value={todosProdutos.length} icon={Package} color="blue" delay={0} />
+          <KpiCard label="Estoque Baixo" value={itensEstoqueBaixo.length} trend={{ value: itensEstoqueBaixo.length > 0 ? 1 : 0, label: itensEstoqueBaixo.length > 0 ? "itens críticos" : "tudo ok" }} icon={AlertTriangle} color="yellow" delay={100} />
+          <KpiCard label="Valor em Estoque (Custo)" value={new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(valorTotal)} icon={TrendingUp} color="green" delay={200} />
+          <KpiCard label="Itens no Inventário" value={todosInventario.length} icon={Package} color="purple" delay={300} />
         </div>
 
         {/* Busca */}
@@ -478,8 +587,8 @@ export default function Estoque() {
             <Input
               placeholder="Buscar por código, nome ou categoria..."
               className="pl-9 h-10 text-sm bg-gray-50 border-gray-200"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
             />
           </div>
         </div>
@@ -495,19 +604,33 @@ export default function Estoque() {
             {loading && <Loader2 className="h-5 w-5 animate-spin text-primary" />}
           </div>
 
-          <PremiumTable
-            columns={colunasProdutos}
-            data={tabelaProdutos}
-            renderCell={renderCell}
-            onRowClick={(item) => setViewingItem(item)}
+          <RecordList<ItemEstoque>
+            title="Estoque de Produtos e Peças"
+            items={todosProdutos}
+            total={todosProdutos.length}
             loading={loading}
+            error={null}
+            hasPermission={true}
+            columns={COLUNAS_PRODUTOS}
+            getRowId={(i) => i.id}
+            page={page}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+            sort={sort}
+            sortDir={sortDir}
+            onSortChange={setSort}
+            search={search}
+            onSearchChange={setSearch}
+            debounceMs={300}
+            rowActions={rowActionsProdutos}
             emptyMessage="Nenhum produto ou peça encontrado"
             emptyIcon={<Package className="h-8 w-8" />}
             emptyAction={{
               label: "Adicionar primeiro item",
-              onClick: handleOpenNewDialog
+              onClick: handleOpenNewDialog,
             }}
-            animateRows={true}
+            toastOnError
           />
         </PremiumCard>
         </div>
@@ -523,15 +646,29 @@ export default function Estoque() {
             {loading && <Loader2 className="h-5 w-5 animate-spin text-primary" />}
           </div>
 
-          <PremiumTable
-            columns={colunasInventario}
-            data={tabelaInventario}
-            renderCell={renderCell}
-            onRowClick={(item) => setViewingItem(item)}
+          <RecordList<ItemEstoque>
+            title="Inventário"
+            items={todosInventario}
+            total={todosInventario.length}
             loading={loading}
+            error={null}
+            hasPermission={true}
+            columns={COLUNAS_INVENTARIO}
+            getRowId={(i) => i.id}
+            page={page}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+            sort={sort}
+            sortDir={sortDir}
+            onSortChange={setSort}
+            search={search}
+            onSearchChange={setSearch}
+            debounceMs={300}
+            rowActions={rowActionsInventario}
             emptyMessage="Nenhum item de inventário encontrado"
             emptyIcon={<Package className="h-8 w-8" />}
-            animateRows={true}
+            toastOnError
           />
         </PremiumCard>
         </div>
@@ -557,7 +694,7 @@ export default function Estoque() {
         <Dialog open={dialogOpen} onOpenChange={(open) => { if (!open) { setDialogOpen(false); resetForm(); } }}>
           <DialogContent className="max-w-md max-h-[90vh] flex flex-col">
             <DialogHeader className="shrink-0">
-              <DialogTitle>{editingItem ? 'Editar Item' : 'Novo Item'}</DialogTitle>
+              <DialogTitle>{editingItem ? "Editar Item" : "Novo Item"}</DialogTitle>
               <DialogDescription>Preencha os dados do item de estoque</DialogDescription>
             </DialogHeader>
             <div className="flex-1 overflow-y-auto p-4 pb-24">
@@ -612,14 +749,8 @@ export default function Estoque() {
                   <div className="space-y-2"><Label htmlFor="estoque_minimo">Estoque Mínimo</Label><NumberInput id="estoque_minimo" value={formData.estoque_minimo} onChange={(v) => setFormData(prev => ({ ...prev, estoque_minimo: v }))} placeholder="0" className="h-10" /></div>
                 </div>
                 <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="custo_unitario">Custo Unitário (R$)</Label>
-                    <NumberInput id="custo_unitario" step="0.01" value={formData.custo_unitario} onChange={(v) => setFormData(prev => ({ ...prev, custo_unitario: v }))} placeholder="0,00" min={0} className="h-10" />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="preco_venda">Preço de Venda (R$)</Label>
-                    <NumberInput id="preco_venda" step="0.01" value={formData.preco_venda} onChange={(v) => setFormData(prev => ({ ...prev, preco_venda: v }))} placeholder="0,00" min={0} className="h-10" />
-                  </div>
+                  <div className="space-y-2"><Label htmlFor="custo_unitario">Custo Unitário (R$)</Label><NumberInput id="custo_unitario" step="0.01" value={formData.custo_unitario} onChange={(v) => setFormData(prev => ({ ...prev, custo_unitario: v }))} placeholder="0,00" min={0} className="h-10" /></div>
+                  <div className="space-y-2"><Label htmlFor="preco_venda">Preço de Venda (R$)</Label><NumberInput id="preco_venda" step="0.01" value={formData.preco_venda} onChange={(v) => setFormData(prev => ({ ...prev, preco_venda: v }))} placeholder="0,00" min={0} className="h-10" /></div>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="desconto_maximo_percentual">Desconto máximo (%)</Label>
@@ -697,14 +828,14 @@ export default function Estoque() {
                   <div className="space-y-1.5 col-span-2 sm:col-span-3"><Label htmlFor="gtin">Código de barras (GTIN/EAN)</Label><Input id="gtin" value={formData.gtin} onChange={(e) => setFormData(p => ({ ...p, gtin: e.target.value.replace(/\D/g, "") }))} placeholder="Opcional" inputMode="numeric" className="h-10 font-mono" /></div>
                 </div>
               </div>
-            </form>
-          </div>
+              </form>
+            </div>
             <DialogFooter className="shrink-0 border-t bg-background">
               <div className="flex justify-end gap-2 w-full p-4">
                 <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>Cancelar</Button>
                 <Button type="submit" form="estoque-item-form" className="bg-primary-600 hover:bg-primary-700 text-white" disabled={formLoading}>
                   {formLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                  {editingItem ? 'Salvar' : 'Criar'}
+                  {editingItem ? "Salvar" : "Criar"}
                 </Button>
               </div>
             </DialogFooter>
@@ -730,8 +861,8 @@ export default function Estoque() {
                       <div><p className="text-xs text-gray-500">Finalidade</p><Badge variant="outline">{finalidadeLabel((viewingItem as any).finalidade)}</Badge></div>
                       <div><p className="text-xs text-gray-500">Quantidade</p><p className="font-bold text-lg">{viewingItem.quantidade}</p></div>
                       <div><p className="text-xs text-gray-500">Estoque Mínimo</p><p className="font-medium">{viewingItem.estoque_minimo}</p></div>
-                      <div><p className="text-xs text-gray-500">Custo Unitário</p><p className="font-medium">{formatCurrency(viewingItem.custo_unitario)}</p></div>
-                      <div><p className="text-xs text-gray-500">Preço de Venda</p><p className="font-medium text-green-700">{formatCurrency(viewingItem.preco_venda)}</p></div>
+                      <div><p className="text-xs text-gray-500">Custo Unitário</p><p className="font-medium">{new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(viewingItem.custo_unitario)}</p></div>
+                      <div><p className="text-xs text-gray-500">Preço de Venda</p><p className="font-medium text-green-700">{new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(viewingItem.preco_venda)}</p></div>
                       <div><p className="text-xs text-gray-500">Fornecedor</p><p className="font-medium">{viewingItem.fornecedor || "-"}</p></div>
                       <div><p className="text-xs text-gray-500">Localização</p><p className="font-medium">{viewingItem.localizacao || "-"}</p></div>
                     </div>
