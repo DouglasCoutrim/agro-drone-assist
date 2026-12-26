@@ -4,27 +4,29 @@
 
 @layer base {
   :root {
-    /* Backgrounds */
-    --background: 150 14% 97%;
-    --foreground: 215 35% 21%;
+    /* Backgrounds — mesmo canvas claro do login/landing (#f4f9f6 sobre #06231a) */
+    --background: 150 33% 97%;
+    --foreground: 160 70% 8%;
     --card: 0 0% 100%;
-    --card-foreground: 215 35% 21%;
+    --card-foreground: 160 70% 8%;
     --popover: 0 0% 100%;
-    --popover-foreground: 215 35% 21%;
+    --popover-foreground: 160 70% 8%;
 
-    /* Primary - Green */
-    --primary: 160 83% 26%;
+    /* Primary - Green (esmeralda da marca) */
+    --primary: 161 94% 25%;
     --primary-foreground: 0 0% 100%;
+    /* Verde claro dos gráficos/realces (emerald-400 do Tailwind) */
+    --primary-glow: 158 64% 52%;
 
     /* Secondary */
-    --secondary: 152 47% 94%;
-    --secondary-foreground: 160 83% 26%;
+    --secondary: 152 60% 95%;
+    --secondary-foreground: 161 80% 22%;
 
-    --muted: 220 22% 95%;
-    --muted-foreground: 215 16% 45%;
+    --muted: 152 24% 95%;
+    --muted-foreground: 158 14% 42%;
 
-    --accent: 152 47% 94%;
-    --accent-foreground: 160 83% 26%;
+    --accent: 152 60% 95%;
+    --accent-foreground: 161 80% 22%;
 
     /* Status */
     --success: 142 72% 37%;
@@ -35,25 +37,25 @@
     --destructive-foreground: 0 0% 100%;
 
     /* Interface */
-    --border: 225 21% 93%;
-    --border-subtle: 220 22% 95%;
-    --input: 152 18% 86%;
-    --ring: 160 84% 34%;
+    --border: 155 22% 91%;
+    --border-subtle: 155 26% 94%;
+    --input: 155 20% 85%;
+    --ring: 161 94% 35%;
     --field-focus: #009b3c;
     --radius: 0.75rem;
     --radius-control: 0.625rem;
-    --radius-card: 0.75rem;
-    --radius-feature: 1rem;
+    --radius-card: 1rem;
+    --radius-feature: 1.25rem;
 
-    /* Sidebar - always dark */
-    --sidebar-background: 158 72% 13%;
-    --sidebar-foreground: 150 30% 92%;
-    --sidebar-primary: 152 62% 34%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 158 55% 18%;
+    /* Sidebar - always dark (mesmo #03140f do painel da marca no login) */
+    --sidebar-background: 162 70% 5%;
+    --sidebar-foreground: 150 28% 90%;
+    --sidebar-primary: 158 64% 52%;
+    --sidebar-primary-foreground: 162 70% 8%;
+    --sidebar-accent: 162 45% 12%;
     --sidebar-accent-foreground: 0 0% 100%;
-    --sidebar-border: 158 45% 20%;
-    --sidebar-ring: 152 62% 34%;
+    --sidebar-border: 162 38% 14%;
+    --sidebar-ring: 158 64% 52%;
 
     /* Semantic status colors */
     --green: 142 72% 37%;
@@ -79,16 +81,16 @@
     --ko-bg: #FFF3E3; --ko-bd: #FBDDB5; --ko-tx: #B45309;
     --kp-bg: #F3EBFF; --kp-bd: #E2D0FB; --kp-tx: #7E22CE;
 
-    /* Shadows */
-    --shadow-xs: 0 1px 2px rgba(0,0,0,0.05);
-    --shadow-sm: 0 1px 3px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.04);
-    --shadow-md: 0 4px 12px rgba(0,0,0,0.08), 0 2px 4px rgba(0,0,0,0.04);
-    --shadow-lg: 0 10px 30px rgba(0,0,0,0.10), 0 4px 8px rgba(0,0,0,0.06);
+    /* Shadows — sombras suaves com tinta esmeralda, como os cartões do login/landing */
+    --shadow-xs: 0 1px 2px rgba(3,20,15,0.04);
+    --shadow-sm: 0 1px 2px rgba(3,20,15,0.04), 0 14px 34px -24px rgba(3,20,15,0.35);
+    --shadow-md: 0 1px 2px rgba(3,20,15,0.05), 0 26px 60px -36px rgba(3,20,15,0.4);
+    --shadow-lg: 0 1px 2px rgba(3,20,15,0.06), 0 36px 80px -38px rgba(3,20,15,0.45);
 
     /* Layout */
     --sidebar-width: 248px;
     --header-height: 64px;
-    --gradient-brand: linear-gradient(135deg, hsl(158 72% 13%), hsl(156 70% 22%) 60%, hsl(150 60% 30%));
+    --gradient-brand: linear-gradient(135deg, #03140f 0%, #06231a 55%, #0b3b2c 100%);
     --bottom-nav-height: 64px;
   }
 

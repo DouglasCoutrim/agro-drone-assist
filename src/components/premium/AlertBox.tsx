@@ -41,7 +41,7 @@ export function AlertBox({
   return (
     <div
       className={cn(
-        "bg-white border rounded-lg p-4 hover:shadow-sm transition-all duration-300",
+        "bg-white border rounded-2xl p-4 transition-all duration-300 hover:shadow-[0_24px_60px_-38px_rgba(3,20,15,0.35)]",
         styles.border,
         className,
         visible ? "opacity-100 translate-y-0 scale-100" : "opacity-0 translate-y-2 scale-95"

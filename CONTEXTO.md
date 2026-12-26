@@ -864,3 +864,31 @@ seletores do e2e (`login-screen`, `.livreos-login__brand`, `.livreos-login__head
 **Pendente.** `npm run lint`, `tsc`/`npm run build`, `npm run test:e2e` e `npm test` (sem runner
 aqui); conferência visual em desktop e celular. Registro em
 `docs/commits/login-visual-landing.md`.
+
+## 2026-12-26 (6) — Sistema interno com a linguagem visual do login
+
+**Pedido do usuário.** A parte interna do sistema também deve seguir o estilo visual aplicado
+no login: canvas claro esmeralda, cartões brancos arredondados, verde profundo na navegação e
+verde esmeralda como cor de ação.
+
+**Feito (somente visual; nenhuma regra de negócio, dado ou permissão alterados).**
+- `src/index.css` (`:root`): `--background` `#f4f9f6`, `--foreground` `#06231a`, `--primary`
+  esmeralda (hsl 161 94% 25%), `--secondary`/`--accent`/`--muted`/`--border` com tinta
+  esmeralda, `--radius-card: 1rem`, `--sidebar-*` no verde profundo `#03140f` (com
+  `--sidebar-primary` esmeralda claro), sombras `--shadow-*` com tinta esmeralda no estilo dos
+  cartões do login/landing e `--gradient-brand` escuro. Criado `--primary-glow` (emerald-400),
+  que já era referenciado pelo dashboard e por gráficos mas não existia.
+- `MainLayout` / `AdminMaster`: fundo do conteúdo com a mesma grade esmaecida (`.lp-grid`) e os
+  brilhos `.lp-glow` do login, presos à área de conteúdo (não rolam com a página).
+- `Header` (desktop): faixa translúcida `#f4f9f6/85` com blur, busca em pílula branca e avatar
+  com gradiente esmeralda. `MobileHeader` e `Sidebar` no verde profundo `#03140f`, com brilho
+  esmeralda no topo da sidebar e logo separado por um fio.
+- `BottomNav`: barra branca translúcida e botão “Adicionar” no gradiente esmeralda→lima do CTA
+  do login (mesmo gradiente nos atalhos do menu “Adicionar”).
+- Componentes compartilhados: `PremiumCard`, `KpiCard` e `DataTableShell` com cartão branco
+  `rounded-2xl`, borda `emerald-950/[0.07]` e a sombra suave dos cartões do login; `PremiumTable`
+  com hover esmeralda; `PageHeader` com travessão em gradiente antes do módulo (eyebrow);
+  `AlertBox` arredondado como os demais cartões.
+
+**Pendente.** `npm run lint`, `tsc`/`npm run build` e conferência visual (desktop e celular).
+Registro em `docs/commits/interno-visual-login.md`.

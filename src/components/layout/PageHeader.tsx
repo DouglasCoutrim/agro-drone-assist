@@ -29,13 +29,16 @@ export function PageHeader({ title, eyebrow, subtitle, actions, className, dataT
     <div
       data-tour={dataTour}
       className={cn(
-        "flex flex-col items-start justify-between gap-4 border-b border-border/80 pb-5 sm:flex-row sm:items-end",
+        "flex flex-col items-start justify-between gap-4 border-b border-emerald-950/[0.07] pb-5 sm:flex-row sm:items-end",
         className
       )}
     >
       <div className="min-w-0">
         {eyebrow && (
-          <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-primary">{eyebrow}</p>
+          <p className="mb-1.5 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-emerald-700">
+            <span aria-hidden="true" className="h-1 w-6 rounded-full bg-gradient-to-r from-emerald-500 to-lime-400" />
+            {eyebrow}
+          </p>
         )}
         <h1 className="font-display text-[24px] font-bold leading-tight tracking-[-0.025em] text-foreground md:text-[30px]">{title}</h1>
         {subtitle && <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-muted-foreground">{subtitle}</p>}

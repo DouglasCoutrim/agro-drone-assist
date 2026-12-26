@@ -90,7 +90,7 @@ export function PremiumTable({
                     onClick={() => onRowClick?.(item)}
                     className={cn(
                       "border-border/70",
-                      hoverable && "hover:bg-primary/[0.035]",
+                      hoverable && "hover:bg-emerald-600/[0.04]",
                       onRowClick && "cursor-pointer",
                       striped && index % 2 === 0 && "bg-muted/20",
                     )}
@@ -145,7 +145,7 @@ function MobileRow({ item, columns, renderCell, onRowClick }: MobileRowProps) {
         type="button"
         aria-expanded={expandable ? open : undefined}
         onClick={() => (expandable ? setOpen((current) => !current) : onRowClick?.(item))}
-        className="flex min-h-[60px] w-full min-w-0 items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-primary/[0.035] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary active:bg-muted/40"
+        className="flex min-h-[60px] w-full min-w-0 items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-emerald-600/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary active:bg-muted/40"
       >
         <div className="flex min-w-0 flex-1 items-center gap-3 overflow-hidden">
           {summary.map((column, index) => (

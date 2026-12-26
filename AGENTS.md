@@ -321,9 +321,21 @@ A partir de 2026-12-01, novas listagens devem reutilizar `src/components/data-ta
 - **Módulo no cabeçalho**: `PageHeader` aceita `eyebrow` (nome do módulo, maiúsculas em
   verde) acima do título. É o único lugar do título de página — telas novas não devem
   montar `<h1>` próprio.
-- **Superfícies**: cards `rounded-lg` (12px, o `--radius`) com `border-border` e sombra
-  mínima (`shadow-sm`); destaque/elevação usa `shadow-md`; modais/drawers 16–20px.
-  Pílula só para badge, filtro e seletor — não arredondar cards nem botões em pílula.
+- **Superfícies (linguagem do login/landing, 2026-12-26)**: canvas claro `#f4f9f6`
+  (token `--background`) com grade esmaecida (`.lp-grid`) e brilhos `.lp-glow` atrás do
+  conteúdo (`MainLayout` e `AdminMaster`). Cards brancos `rounded-2xl` com
+  `border-emerald-950/[0.07]` e sombra `shadow-[0_1px_2px_rgba(3,20,15,0.04),0_24px_60px_-38px_rgba(3,20,15,0.35)]`
+  (hover: `hover:-translate-y-0.5 hover:border-emerald-600/25 hover:shadow-[0_34px_70px_-34px_rgba(4,120,87,0.4)]`).
+  É o que `PremiumCard`, `KpiCard` e `DataTableShell` já aplicam — telas novas devem usar
+  esses componentes em vez de recriar o cartão. Sidebar e cabeçalho móvel usam o verde
+  profundo `#03140f` (tokens `--sidebar-*`), com brilho esmeralda no topo da sidebar. O
+  botão flutuante “Adicionar” da `BottomNav` usa o gradiente esmeralda→lima do CTA do login
+  (`from-emerald-400 to-lime-300 text-emerald-950`). Pílula só para badge, filtro e seletor —
+  não arredondar cards nem botões em pílula.
+- **Tokens**: `--background` `#f4f9f6`, `--foreground` `#06231a`, `--primary` esmeralda
+  (hsl 161 94% 25%), `--border` com tinta esmeralda, `--radius-card: 1rem`,
+  `--primary-glow` (emerald-400) para gráficos/sparklines e `--gradient-brand` com o
+  `#03140f`. O tema é forçado claro em `useTheme`.
 - **Cor por token**: `primary`, `foreground`, `muted`, `success`/`vc-green`,
   `warning`/`vc-amber`, `info`/`vc-blue`, `destructive`, `border`, `card`. Os tokens
   `--green/--amber/--red/--blue/--slate` (e as variantes `-light`/`-text`) têm valor

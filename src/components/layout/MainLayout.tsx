@@ -23,11 +23,18 @@ export function MainLayout({ children }: MainLayoutProps) {
 
       {/* Main Content Wrapper */}
       <div className="flex-1 min-w-0 flex flex-col h-full overflow-hidden relative">
+        {/* Fundo do sistema: grade esmaecida + brilhos esmeralda (mesma linguagem do login) */}
+        <div aria-hidden className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
+          <div className="lp-grid absolute inset-0 opacity-70" />
+          <div className="lp-glow absolute -right-40 -top-28 h-[460px] w-[460px] rounded-full bg-emerald-400/10 blur-[130px]" />
+          <div className="absolute -bottom-48 left-1/4 h-[420px] w-[420px] rounded-full bg-lime-300/10 blur-[140px]" />
+        </div>
+
         {/* Mobile Header */}
         <MobileHeader />
         <Header />
 
-        <main className="flex-1 overflow-y-auto overflow-x-hidden w-full scroll-smooth pt-[calc(var(--header-height)+env(safe-area-inset-top))] pb-[calc(var(--bottom-nav-height)+env(safe-area-inset-bottom)+2rem)] lg:pt-0 lg:pb-0 overscroll-contain">
+        <main className="relative z-10 flex-1 overflow-y-auto overflow-x-hidden w-full scroll-smooth pt-[calc(var(--header-height)+env(safe-area-inset-top))] pb-[calc(var(--bottom-nav-height)+env(safe-area-inset-bottom)+2rem)] lg:pt-0 lg:pb-0 overscroll-contain">
           <div className="mx-auto w-full max-w-[1600px] min-w-0 px-3 py-4 sm:px-6 sm:py-6 lg:px-8 animate-in fade-in duration-500">
             {children}
           </div>

@@ -54,8 +54,8 @@ export function BottomNav() {
           <div className="mt-4 grid grid-cols-3 gap-3">
             {actions.map(a => (
               <button key={a.label} onClick={() => { setAddOpen(false); navigate(a.href); }}
-                className="flex flex-col items-center gap-2 rounded-2xl border border-border bg-card p-4 text-sm font-medium active:scale-95">
-                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-primary text-primary-foreground"><a.icon className="h-5 w-5" /></span>
+                className="flex flex-col items-center gap-2 rounded-2xl border border-emerald-950/[0.07] bg-white p-4 text-sm font-medium shadow-[0_14px_34px_-28px_rgba(3,20,15,0.5)] active:scale-95">
+                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-emerald-400 to-lime-300 text-emerald-950"><a.icon className="h-5 w-5" /></span>
                 {a.label}
               </button>
             ))}
@@ -64,13 +64,13 @@ export function BottomNav() {
       </Sheet>
 
       <nav aria-label="Navegação principal"
-        className="fixed bottom-0 left-0 right-0 z-[100] w-full border-t border-border bg-card pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_hsl(var(--foreground)/0.06)] lg:hidden">
+        className="fixed bottom-0 left-0 right-0 z-[100] w-full border-t border-emerald-950/[0.07] bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-14px_40px_-26px_rgba(3,20,15,0.4)] backdrop-blur-xl lg:hidden">
         <div className="flex h-[var(--bottom-nav-height)] items-center px-2">
           <Tab to="/dashboard" icon={Home} label="Início" match={["/dashboard"]} />
           <Tab to="/ordens-servico" icon={ClipboardList} label="Operação" match={["/ordens-servico", "/orcamentos"]} />
           <div className="flex flex-1 justify-center">
             <button aria-label="Adicionar" onClick={() => setAddOpen(true)}
-              className="-mt-8 flex h-16 w-16 items-center justify-center rounded-full border-4 border-card bg-primary text-primary-foreground shadow-lg transition-transform active:scale-90">
+              className="-mt-8 flex h-16 w-16 items-center justify-center rounded-full border-4 border-[#f4f9f6] bg-gradient-to-br from-emerald-400 to-lime-300 text-emerald-950 shadow-[0_16px_40px_-14px_rgba(16,185,129,0.85)] transition-transform active:scale-90">
               <Plus className="h-8 w-8" />
             </button>
           </div>

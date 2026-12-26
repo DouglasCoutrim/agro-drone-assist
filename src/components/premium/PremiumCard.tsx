@@ -48,11 +48,11 @@ export function PremiumCard({
   return (
     <div
       className={cn(
-        "bg-card text-card-foreground rounded-[var(--radius-card)]",
-        bordered && "border border-border",
-        "shadow-xs",
+        "bg-card text-card-foreground rounded-2xl",
+        bordered && "border border-emerald-950/[0.07]",
+        "shadow-[0_1px_2px_rgba(3,20,15,0.04),0_24px_60px_-38px_rgba(3,20,15,0.35)]",
         hover &&
-          "hover:shadow-md hover:border-primary/30 hover:-translate-y-0.5 transition-all duration-300 cursor-pointer",
+          "cursor-pointer transition-all duration-300 hover:-translate-y-0.5 hover:border-emerald-600/25 hover:shadow-[0_34px_70px_-34px_rgba(4,120,87,0.4)]",
         paddingClass,
         className,
         visible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-2"

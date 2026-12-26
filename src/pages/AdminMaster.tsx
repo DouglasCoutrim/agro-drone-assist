@@ -49,14 +49,20 @@ export default function AdminMaster() {
   };
 
   return (
-    <div className="flex flex-col md:flex-row min-h-screen w-full bg-background text-foreground selection:bg-primary/20 pb-[env(safe-area-inset-bottom)]">
+    <div className="relative isolate flex min-h-screen w-full flex-col overflow-x-clip bg-background pb-[env(safe-area-inset-bottom)] text-foreground selection:bg-primary/20 md:flex-row">
+      {/* Fundo claro com grade e brilhos, igual ao restante do sistema */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+        <div className="lp-grid absolute inset-0 opacity-60" />
+        <div className="lp-glow absolute -right-32 -top-24 h-[420px] w-[420px] rounded-full bg-emerald-400/10 blur-[130px]" />
+      </div>
+
       <div className="hidden md:block border-r border-border">
         <PlatformSidebar />
       </div>
       
       <main className="flex-1 flex flex-col min-w-0">
         {/* Header contextual */}
-        <header className="h-16 border-b border-border bg-card/30 flex items-center px-4 md:px-8 justify-between shrink-0 backdrop-blur-sm sticky top-0 z-30">
+        <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between border-b border-emerald-950/[0.06] bg-[#f4f9f6]/85 px-4 backdrop-blur-xl md:px-8">
           <div className="flex items-center gap-4">
             <Sheet open={isSidebarOpen} onOpenChange={setIsSidebarOpen}>
               <SheetTrigger asChild className="md:hidden">

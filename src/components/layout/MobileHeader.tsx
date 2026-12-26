@@ -25,7 +25,7 @@ export function MobileHeader() {
 
   return (
     <header
-      className="fixed top-0 left-0 right-0 z-[100] w-full pt-[env(safe-area-inset-top)] text-sidebar-accent-foreground bg-sidebar lg:hidden">
+      className="fixed top-0 left-0 right-0 z-[100] w-full border-b border-white/[0.06] bg-sidebar pt-[env(safe-area-inset-top)] text-sidebar-accent-foreground shadow-[0_16px_36px_-26px_rgba(3,20,15,0.85)] lg:hidden">
       <div className="flex h-[var(--header-height)] items-center justify-between px-4">
         <Link to="/dashboard" className="flex items-center" aria-label="LivreOS Enterprise - início">
           <LivreOSLogo size="md" tone="onDark" />

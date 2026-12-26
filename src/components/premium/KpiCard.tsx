@@ -33,8 +33,8 @@ export function KpiCard({ label, value, trend, color, onClick, className }: KpiC
   return (
     <div
       className={cn(
-        'min-w-0 rounded-xl border border-border bg-card p-4 text-card-foreground shadow-sm',
-        onClick && 'cursor-pointer transition-colors hover:border-primary/30',
+        'min-w-0 rounded-2xl border border-emerald-950/[0.07] bg-card p-4 text-card-foreground shadow-[0_1px_2px_rgba(3,20,15,0.04),0_24px_60px_-38px_rgba(3,20,15,0.35)]',
+        onClick && 'cursor-pointer transition-all duration-300 hover:-translate-y-0.5 hover:border-emerald-600/25 hover:shadow-[0_34px_70px_-34px_rgba(4,120,87,0.4)]',
         className,
       )}
       onClick={onClick}

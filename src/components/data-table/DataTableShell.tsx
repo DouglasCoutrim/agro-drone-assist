@@ -8,7 +8,7 @@ interface DataTableShellProps {
 
 export function DataTableShell({ children, className }: DataTableShellProps) {
   return (
-    <section className={cn("overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-sm", className)}>
+    <section className={cn("overflow-hidden rounded-2xl border border-emerald-950/[0.07] bg-card text-card-foreground shadow-[0_1px_2px_rgba(3,20,15,0.04),0_24px_60px_-38px_rgba(3,20,15,0.35)]", className)}>
       {children}
     </section>
   );

@@ -31,20 +31,20 @@ export function Header() {
   const isAdmin = roles.includes("admin");
 
   return (
-    <header className="hidden lg:flex h-[68px] shrink-0 items-center gap-6 border-b border-border bg-card px-8">
+    <header className="relative z-20 hidden h-[68px] shrink-0 items-center gap-6 border-b border-emerald-950/[0.06] bg-[#f4f9f6]/85 px-8 backdrop-blur-xl lg:flex">
       <nav aria-label="Você está em" className="flex min-w-0 items-center gap-3 text-sm">
-        <Link to="/dashboard" aria-label="Início" className="text-foreground hover:text-primary"><Home className="h-5 w-5" /></Link>
+        <Link to="/dashboard" aria-label="Início" className="text-foreground transition-colors hover:text-primary"><Home className="h-5 w-5" /></Link>
         <span className="truncate font-semibold text-foreground">{pageTitleFor(pathname)}</span>
       </nav>
 
       <button
         type="button"
         onClick={openGlobalSearch}
-        className="mx-auto flex h-10 w-full max-w-md items-center gap-3 rounded-full border border-border bg-background px-4 text-sm text-muted-foreground transition-colors hover:border-primary/40"
+        className="mx-auto flex h-10 w-full max-w-md items-center gap-3 rounded-full border border-emerald-950/[0.08] bg-white px-4 text-sm text-muted-foreground shadow-[0_12px_30px_-24px_rgba(3,20,15,0.6)] transition-colors hover:border-emerald-600/35"
       >
         <Search className="h-4 w-4" />
         <span className="flex-1 text-left">Buscar em todo o sistema...</span>
-        <kbd className="rounded-md border border-border bg-card px-2 py-0.5 font-mono text-[11px]">Ctrl + K</kbd>
+        <kbd className="rounded-md border border-emerald-950/10 bg-[#f4f9f6] px-2 py-0.5 font-mono text-[11px] text-emerald-800/80">Ctrl + K</kbd>
       </button>
 
       <div className="flex items-center gap-2">
@@ -62,7 +62,7 @@ export function Header() {
               <span className="relative">
                 <Avatar className="h-9 w-9">
                   {avatarUrl ? <AvatarImage src={avatarUrl} alt="" /> : null}
-                  <AvatarFallback className="bg-primary text-primary-foreground text-sm font-bold">{user?.email?.charAt(0)?.toUpperCase() || "U"}</AvatarFallback>
+                  <AvatarFallback className="bg-gradient-to-br from-emerald-600 to-emerald-400 text-sm font-bold text-white">{user?.email?.charAt(0)?.toUpperCase() || "U"}</AvatarFallback>
                 </Avatar>
                 <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-card bg-primary-glow" />
               </span>
