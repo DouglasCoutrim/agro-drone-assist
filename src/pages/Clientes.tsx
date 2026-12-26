@@ -402,7 +402,6 @@ export default function Clientes() {
                         <div className="space-y-2"><Label>Estado</Label><Select value={formData.estado} onValueChange={(v) => setFormData({ ...formData, estado: v })}><SelectTrigger><SelectValue placeholder="UF" /></SelectTrigger><SelectContent>{UF_LIST.map(uf => <SelectItem key={uf} value={uf}>{uf}</SelectItem>)}</SelectContent></Select></div>
                       </div>
                       <div className="space-y-2"><Label>Código IBGE do município</Label><Input value={formData.codigo_municipio} onChange={(e) => setFormData({ ...formData, codigo_municipio: e.target.value.replace(/\D/g, "").slice(0, 7) })} placeholder="Preenchido pelo CEP (7 dígitos)" inputMode="numeric" maxLength={7} /></div>
-                      </div>
                       <Separator className="my-2" />
                       <p className="text-xs font-semibold text-muted-foreground uppercase">Dados para nota fiscal</p>
                       <div className="grid grid-cols-2 gap-4">
