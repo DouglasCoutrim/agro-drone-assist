@@ -61,11 +61,11 @@ export function useUrlState({
 
   // --- Leitura inicial da URL (montagem) ---
   useEffect(() => {
-    const page = Number(searchParams.get("page")) || defaults.page ?? 1;
-    const pageSize = Number(searchParams.get("pageSize")) || defaults.pageSize ?? 10;
-    const sort = searchParams.get("sort") || defaults.sort ?? "";
-    const sortDir = (searchParams.get("sortDir") as "asc" | "desc") || defaults.sortDir ?? "asc";
-    const search = searchParams.get("search") || defaults.search ?? "";
+    const page = (Number(searchParams.get("page")) || defaults.page) ?? 1;
+    const pageSize = (Number(searchParams.get("pageSize")) || defaults.pageSize) ?? 10;
+    const sort = (searchParams.get("sort") || defaults.sort) ?? "";
+    const sortDir = ((searchParams.get("sortDir") as "asc" | "desc") || defaults.sortDir) ?? "asc";
+    const search = (searchParams.get("search") || defaults.search) ?? "";
 
     const filters: Record<string, string | number | boolean | null> = {};
     for (const def of filterDefs) {
