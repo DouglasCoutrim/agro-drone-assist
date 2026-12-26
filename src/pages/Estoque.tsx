@@ -604,34 +604,39 @@ export default function Estoque() {
             {loading && <Loader2 className="h-5 w-5 animate-spin text-primary" />}
           </div>
 
-          <RecordList<ItemEstoque>
-            title="Estoque de Produtos e Peças"
-            items={todosProdutos}
-            total={todosProdutos.length}
-            loading={loading}
-            error={null}
-            hasPermission={true}
-            columns={COLUNAS_PRODUTOS}
-            getRowId={(i) => i.id}
-            page={page}
-            pageSize={pageSize}
-            onPageChange={setPage}
-            onPageSizeChange={setPageSize}
-            sort={sort}
-            sortDir={sortDir}
-            onSortChange={setSort}
-            search={search}
-            onSearchChange={setSearch}
-            debounceMs={300}
-            rowActions={rowActionsProdutos}
-            emptyMessage="Nenhum produto ou peça encontrado"
-            emptyIcon={<Package className="h-8 w-8" />}
-            emptyAction={{
-              label: "Adicionar primeiro item",
-              onClick: handleOpenNewDialog,
-            }}
-            toastOnError
-          />
+          {(() => {
+            const RecordListProduto = RecordList<ItemEstoque>;
+            return (
+              <RecordListProduto
+                title="Estoque de Produtos e Peças"
+                items={todosProdutos}
+                total={todosProdutos.length}
+                loading={loading}
+                error={null}
+                hasPermission={true}
+                columns={COLUNAS_PRODUTOS}
+                getRowId={(i) => i.id}
+                page={page}
+                pageSize={pageSize}
+                onPageChange={setPage}
+                onPageSizeChange={setPageSize}
+                sort={sort}
+                sortDir={sortDir}
+                onSortChange={setSort}
+                search={search}
+                onSearchChange={setSearch}
+                debounceMs={300}
+                rowActions={rowActionsProdutos}
+                emptyMessage="Nenhum produto ou peça encontrado"
+                emptyIcon={<Package className="h-8 w-8" />}
+                emptyAction={{
+                  label: "Adicionar primeiro item",
+                  onClick: handleOpenNewDialog,
+                }}
+                toastOnError
+              />
+            );
+          })()}
         </PremiumCard>
         </div>
 
@@ -646,30 +651,35 @@ export default function Estoque() {
             {loading && <Loader2 className="h-5 w-5 animate-spin text-primary" />}
           </div>
 
-          <RecordList<ItemEstoque>
-            title="Inventário"
-            items={todosInventario}
-            total={todosInventario.length}
-            loading={loading}
-            error={null}
-            hasPermission={true}
-            columns={COLUNAS_INVENTARIO}
-            getRowId={(i) => i.id}
-            page={page}
-            pageSize={pageSize}
-            onPageChange={setPage}
-            onPageSizeChange={setPageSize}
-            sort={sort}
-            sortDir={sortDir}
-            onSortChange={setSort}
-            search={search}
-            onSearchChange={setSearch}
-            debounceMs={300}
-            rowActions={rowActionsInventario}
-            emptyMessage="Nenhum item de inventário encontrado"
-            emptyIcon={<Package className="h-8 w-8" />}
-            toastOnError
-          />
+          {(() => {
+            const RecordListInventario = RecordList<ItemEstoque>;
+            return (
+              <RecordListInventario
+                title="Inventário"
+                items={todosInventario}
+                total={todosInventario.length}
+                loading={loading}
+                error={null}
+                hasPermission={true}
+                columns={COLUNAS_INVENTARIO}
+                getRowId={(i) => i.id}
+                page={page}
+                pageSize={pageSize}
+                onPageChange={setPage}
+                onPageSizeChange={setPageSize}
+                sort={sort}
+                sortDir={sortDir}
+                onSortChange={setSort}
+                search={search}
+                onSearchChange={setSearch}
+                debounceMs={300}
+                rowActions={rowActionsInventario}
+                emptyMessage="Nenhum item de inventário encontrado"
+                emptyIcon={<Package className="h-8 w-8" />}
+                toastOnError
+              />
+            );
+          })()}
         </PremiumCard>
         </div>
         </PainelOrdenavel>

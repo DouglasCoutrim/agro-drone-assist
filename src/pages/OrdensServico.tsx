@@ -1380,42 +1380,47 @@ export default function OrdensServico() {
               </Select>
             </div>
           </div>
-          <RecordList<OrdemServico>
-            title="Ordens de Serviço"
-            subtitle="Gestão completa de reparos e manutenção"
-            items={ordens}
-            total={ordens.length}
-            loading={loading}
-            error={null}
-            hasPermission={true}
-            columns={COLUNAS_OS}
-            getRowId={(o) => o.id}
-            page={page}
-            pageSize={pageSize}
-            onPageChange={setPage}
-            onPageSizeChange={setPageSize}
-            sort={sort}
-            sortDir={sortDir}
-            onSortChange={setSort}
-            search={search}
-            onSearchChange={setSearch}
-            debounceMs={300}
-            filters={filters}
-            onFilterChange={setFilters}
-            onClearFilters={clearFilters}
-            rowActions={rowActionsOS}
-            emptyMessage={filters.status !== "todas" ? "Nenhuma OS com este filtro" : "Nenhuma OS encontrada"}
-            emptyIcon={<FileText className="h-8 w-8" />}
-            emptyAction={{
-              label: "Nova OS",
-              onClick: () => {
-                if (!canEdit) { toast.error(readOnlyOsMessage); return; }
-                if (!canCreateOS) { setShowUpgrade(true); return; }
-                resetForm(); setDialogOpen(true);
-              },
-            }}
-            toastOnError
-          />
+          {(() => {
+            const RecordListOS = RecordList<OrdemServico>;
+            return (
+              <RecordListOS
+                title="Ordens de Serviço"
+                subtitle="Gestão completa de reparos e manutenção"
+                items={ordens}
+                total={ordens.length}
+                loading={loading}
+                error={null}
+                hasPermission={true}
+                columns={COLUNAS_OS}
+                getRowId={(o) => o.id}
+                page={page}
+                pageSize={pageSize}
+                onPageChange={setPage}
+                onPageSizeChange={setPageSize}
+                sort={sort}
+                sortDir={sortDir}
+                onSortChange={setSort}
+                search={search}
+                onSearchChange={setSearch}
+                debounceMs={300}
+                filters={filters}
+                onFilterChange={setFilters}
+                onClearFilters={clearFilters}
+                rowActions={rowActionsOS}
+                emptyMessage={filters.status !== "todas" ? "Nenhuma OS com este filtro" : "Nenhuma OS encontrada"}
+                emptyIcon={<FileText className="h-8 w-8" />}
+                emptyAction={{
+                  label: "Nova OS",
+                  onClick: () => {
+                    if (!canEdit) { toast.error(readOnlyOsMessage); return; }
+                    if (!canCreateOS) { setShowUpgrade(true); return; }
+                    resetForm(); setDialogOpen(true);
+                  },
+                }}
+                toastOnError
+              />
+            );
+          })()}
         </PremiumCard>
         </div>
         </PainelOrdenavel>

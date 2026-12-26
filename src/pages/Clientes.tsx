@@ -439,38 +439,43 @@ export default function Clientes() {
         {/* Search + Table */}
         <div data-bloco="lista" data-rotulo="Buscar e listar clientes" data-tour="clientes-lista">
         <PremiumCard delay={100}>
-          <RecordList<Cliente>
-            title="Clientes"
-            subtitle="Cadastro e gestão de clientes"
-            items={clientes}
-            total={total}
-            loading={loading}
-            error={null}
-            hasPermission={true}
-            columns={COLUNAS}
-            getRowId={(c) => c.id}
-            page={page}
-            pageSize={pageSize}
-            onPageChange={setPage}
-            onPageSizeChange={setPageSize}
-            sort={sort}
-            sortDir={sortDir}
-            onSortChange={setSort}
-            search={search}
-            onSearchChange={setSearch}
-            debounceMs={300}
-            filters={filters}
-            onFilterChange={setFilters}
-            onClearFilters={clearFilters}
-            rowActions={rowActions}
-            emptyMessage={search ? "Nenhum cliente encontrado" : "Nenhum cliente cadastrado"}
-            emptyAction={{
-              label: "Cadastrar primeiro cliente",
-              onClick: () => setDialogOpen(true),
-            }}
-            emptyIcon={<Users className="h-8 w-8" />}
-            toastOnError
-          />
+          {(() => {
+            const RecordListCliente = RecordList<Cliente>;
+            return (
+              <RecordListCliente
+                title="Clientes"
+                subtitle="Cadastro e gestão de clientes"
+                items={clientes}
+                total={total}
+                loading={loading}
+                error={null}
+                hasPermission={true}
+                columns={COLUNAS}
+                getRowId={(c) => c.id}
+                page={page}
+                pageSize={pageSize}
+                onPageChange={setPage}
+                onPageSizeChange={setPageSize}
+                sort={sort}
+                sortDir={sortDir}
+                onSortChange={setSort}
+                search={search}
+                onSearchChange={setSearch}
+                debounceMs={300}
+                filters={filters}
+                onFilterChange={setFilters}
+                onClearFilters={clearFilters}
+                rowActions={rowActions}
+                emptyMessage={search ? "Nenhum cliente encontrado" : "Nenhum cliente cadastrado"}
+                emptyAction={{
+                  label: "Cadastrar primeiro cliente",
+                  onClick: () => setDialogOpen(true),
+                }}
+                emptyIcon={<Users className="h-8 w-8" />}
+                toastOnError
+              />
+            );
+          })()}
         </PremiumCard>
         </div>
         </PainelOrdenavel>
