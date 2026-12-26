@@ -59,6 +59,37 @@ O bucket é privado e as policies escopam por organização (`Org admin_tecnico 
 Função em `supabase/functions/ftp-upload/index.ts` — o nome é histórico; publicada
 automaticamente ao salvar.
 
+## LivreOS Copiloto operacional (confirmação segura)
+
+- **Catálogo único de ações no backend**: `supabase/functions/_shared/actions.ts`.
+  Cada ação define `name`, `risk`, `permission`, `requiresConfirmation`,
+  `requiresTypedConfirmation`, `schema`, `preview` (sempre somente leitura) e
+  `execute`. O frontend tem um espelho em `src/lib/ai-agent-actions.ts` só para
+  exibição/validação de formulário — **o backend é a fonte de verdade**.
+- **Ações pendentes**: tabela `ai_agent_pending_actions` (RLS por organização e
+  usuário). Estados: `draft`, `awaiting_confirmation`, `confirmed`, `executing`,
+  `executed`, `cancelled`, `expired`, `failed`.
+- **Fluxo**: `livreos-agent` classifica a intenção (OpenRouter), consultas rodam
+  direto; mutações geram prévia + linha pendente (hash SHA-256 do payload).
+  `ai-agent-confirm` valida status/expiração/hash/permissão (exige digitar
+  `CONFIRMAR` nas críticas) e move para `confirmed`. `ai-agent-action` faz claim
+  atômico (`confirmed` -> `executing`), revalida tudo e executa. `ai-agent-cancel`
+  encerra a pendência. `livreos-agent` também aceita `cancel_action`.
+- **Dois clients**: executores recebem `ExecCtx { admin, caller, orgId, userId }`.
+  `admin` (service_role) é usado para leituras/escritas filtradas por
+  `organization_id`; `caller` (JWT do usuário) é usado nos RPCs oficiais que
+  dependem de `auth.uid()` (ex.: `criar_venda`, `registrar_recebimento_os`,
+  `pagar_conta_pagar`, `ajustar_estoque`, `cancelar_*`, `gerar_relatorio`).
+- **Permissões**: mapeamento permissão-de-ação -> coluna de `user_permissions`
+  (`PERMISSION_COLUMN`) com os mesmos defaults de `usePermissions`.
+- **Preview nunca executa**: funções `prev*` só leem dados auxiliares e montam
+  `{ summary, warnings }`.
+- **Auditoria**: todos os passos gravam em `ai_agent_audit` (status
+  `success|error|blocked`), sem chaves ou tokens.
+- **Componentes UI**: `src/components/ai/Agent*.tsx` (`ActionPreview`,
+  `ConfirmationDialog`, `RiskBadge`, `ActionResult`, `ActionError`,
+  `MissingFields`). Página: `src/pages/LivreOSCopiloto.tsx`.
+
 ### Observações técnicas
 
 - Extensão do arquivo é forçada para `.jpg` na Edge Function para evitar que um

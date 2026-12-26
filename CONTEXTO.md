@@ -641,3 +641,37 @@ Implementada a migration `0036_cancelamento_recebimento_os.sql` (e o arquivo de 
 ## 2026-12-10 — Correção do valor da NF-e de devolução de compra
 
 Atualizado o repositório a partir de `origin/main` e corrigido o fluxo de devolução de compras. O parser agora preserva `vProd` (valor fiscal total da linha) e calcula o custo unitário original por `vProd / qCom`, em vez de confiar cegamente em `vUnCom` quando os campos do XML vêm inconsistentes. A importação grava esse total em `notas_compra_itens.valor_total`; a Edge Function `emitir-devolucao-compra` usa o total original para formar o valor unitário, o valor bruto da linha e o total da NF-e, com fallback compatível para itens antigos. Também foi permitido informar quantidades fracionadas na devolução. Foram adicionados testes para o caso R$ 990 versus R$ 190.
+
+## 2026-12-26 — LivreOS Copiloto operacional com confirmação segura
+
+**Banco (aplicado no projeto conectado).** Nova tabela `public.ai_agent_pending_actions`
+(`id`, `organization_id`, `user_id`, `action_name`, `payload`, `payload_hash`, `preview`,
+`risk_level`, `status`, `idempotency_key`, `expires_at`, `confirmed_at`, `executed_at`,
+`cancelled_at`, `error_message`, `created_at`, `updated_at`) com CHECK de status/risco,
+índice único em `idempotency_key`, RLS por organização+usuário e grants para
+`authenticated`/`service_role`.
+
+**Catálogo de ações.** `supabase/functions/_shared/actions.ts` (backend) e espelho em
+`src/lib/ai-agent-actions.ts` (frontend). Ações de consulta rodam direto; mutações exigem
+confirmação; cancelamentos/estornos/exclusão exigem digitar `CONFIRMAR`.
+`preview` é sempre somente leitura; executores recebem `ExecCtx { admin, caller, orgId,
+userId }` — `admin` (service_role) para CRUD filtrado por org, `caller` (JWT) para RPCs que
+dependem de `auth.uid()`.
+
+**Edge Functions.** `livreos-agent` (classificação OpenRouter + consultas determinísticas +
+preview/pendência + cancelamento + continuação por `action_name`/`action_args`),
+`ai-agent-confirm` (status/expiração/hash/permissão/`CONFIRMAR`, confirm atômico),
+`ai-agent-action` (claim atômico `confirmed -> executing`, revalidação completa, execução,
+auditoria), `ai-agent-cancel`.
+
+**UI.** `src/components/ai/Agent{ActionPreview,ConfirmationDialog,RiskBadge,ActionResult,
+ActionError,MissingFields}.tsx` e página `src/pages/LivreOSCopiloto.tsx` com chat, prévia,
+confirmação, resultado e coleta de dados faltantes.
+
+**Testes.** `src/lib/ai-agent-actions.test.ts` e `src/lib/ai-agent-backend.test.ts`
+(catálogo, validação, hash, permissões/defaults, bloqueio de plano, preview sem escrita).
+
+**Pendente.** Ações de atualização (fornecedor/produto/serviço/OS/orçamento), conversão de
+orçamento, emissão/cancelamento fiscal, cobranças, permissões/usuários, dados bancários e
+plano; PDF/relatório de período e comparação de períodos; testes de integração com banco
+real e publicação/verificação das Edge Functions em homologação.
