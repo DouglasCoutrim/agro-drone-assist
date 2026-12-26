@@ -718,3 +718,33 @@ publica Edge Functions. Env do front: apenas `VITE_SUPABASE_URL` e
   credenciais de teste) — sem runner de comandos nesta sessão.
 - Teste manual em janela anônima (roteiro na seção 8 de `docs/hospedagem-dominios.md`).
 - Não iniciar os próximos prompts de padronização de tabelas até liberação.
+
+## 2026-12-26 (2) — Landing comercial: reformulação visual premium
+
+**Motivo.** A landing estava correta em conteúdo/roteamento, mas com layout pobre (muito
+branco, hero sem impacto, mockup simples, seções repetitivas, planos densos). Sem prova
+social real, a aposta foi demonstração do produto + clareza comercial.
+
+**Entregue.**
+- `src/pages/Landing.tsx` reescrita: hero escuro `#03140f` com brilho verde e grade mascarada;
+  headline “Menos planilhas. / Mais negócio.” com gradiente; mockup de painel em camadas
+  (chrome, sidebar, KPIs, gráfico, lista de OS, cards flutuantes com legenda “dados
+  ilustrativos”); faixa de segmentos; bento de módulos (Vendas/PDV, Estoque, Financeiro, OS,
+  Clientes) com mini-widgets; bloco de amplitude (hub “Base única” + 8 módulos + 3 pilares);
+  planos com Prata em destaque (cartão escuro elevado, selo “Mais escolhido”); FAQ em duas
+  colunas; CTA final escuro; rodapé estruturado; barra fixa inferior no celular
+  (`landing-mobile-login`/`landing-mobile-signup`).
+- `src/index.css`: bloco escopado `.lp-*` (lp-dark, lp-grid, lp-float, lp-float-delay,
+  lp-glow, lp-reveal) com `prefers-reduced-motion`.
+- Animações: `Reveal` (IntersectionObserver, fade-up) e flutuação/brilho leves.
+- Analytics: `landing_view` mantido, `signup_start` nos CTAs e `pricing_view` ao entrar na
+  seção de planos.
+- `docs/commits/landing-redesign-premium.md`; nota em `AGENTS.md`.
+
+**Preservado.** Roteamento por domínio (`HostLink`, `loginUrlFor`, `appUrlFor`), todos os
+`data-testid` usados em `e2e/dominios.spec.ts`, consulta apenas a `subscription_plans`
+(sem dados de tenant), fallback de planos, SEO/canonical `https://www.livreos.net/`.
+
+**Pendente.** Conferência visual no preview (desktop e 390px), `npm test`, `npm run lint`,
+`tsc`/`npm run build` e `npm run test:e2e` — sem runner de comandos nesta sessão.
+Nenhuma alteração em financeiro, fiscal, permissões, RLS ou banco.

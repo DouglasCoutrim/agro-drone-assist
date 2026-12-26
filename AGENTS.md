@@ -362,6 +362,19 @@ As telas seguem este desenho, de cima para baixo: **cabeçalho**, **indicadores*
 Páginas com identidade própria (login, landing, PDV, Oficina ao Vivo, Central de Ajuda,
 painel do Admin Master) ficam fora deste padrão.
 
+### Landing pública (www.livreos.net)
+
+- Direção visual própria: hero escuro (`#03140f`) com brilho verde, mockup de painel em
+  camadas, bento de módulos, bloco de amplitude, planos com destaque no Prata, FAQ e CTA
+  final escuro. Seções alternam fundo escuro e claro.
+- Estilos escopados em `src/index.css` com prefixo `.lp-*` (`lp-dark`, `lp-grid`, `lp-glow`,
+  `lp-float`, `lp-reveal`), todos desligados em `prefers-reduced-motion`. Não criar utilitário
+  global para a landing.
+- Manter `data-testid` (`landing-page`, `landing-*-link`, `landing-hero-*`,
+  `landing-footer-*`, `landing-faq-signup`, `landing-cta-signup`, `landing-mobile-*`) e o
+  roteamento por domínio (`HostLink` + `loginUrlFor`/`appUrlFor`). A landing consulta apenas
+  `subscription_plans` — nunca dados de tenant.
+
 ## Domínios e roteamento público x app (www x app.livreos.net)
 
 - **Um build, dois domínios:** `www.livreos.net` (e o apex `livreos.net`) é o site
