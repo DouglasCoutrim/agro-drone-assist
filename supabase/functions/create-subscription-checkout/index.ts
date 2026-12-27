@@ -1,11 +1,16 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { ALLOWED_ORIGIN } from '../_shared/cors.ts';
 import { loadPlatformAsaasConfig } from '../_shared/platform-asaas.ts';
+import { ensurePlatformCustomer } from '../_shared/asaas-customer.ts';
+import { cancelarFaturasEmAberto } from '../_shared/platform-invoices.ts';
+import { amountForCycle, competenciaOf, ymd } from '../_shared/subscription-cycle.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
+
+const VALID_CYCLES = ['mensal', 'semestral', 'anual'];
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
@@ -26,7 +31,7 @@ Deno.serve(async (req) => {
 
     const { plan_slug, cycle } = await req.json();
     if (!['bronze', 'prata', 'ouro'].includes(plan_slug)) return json({ error: 'Plano inválido' }, 400);
-    if (!['mensal', 'semestral', 'anual'].includes(cycle)) return json({ error: 'Ciclo inválido' }, 400);
+    if (!VALID_CYCLES.includes(cycle)) return json({ error: 'Ciclo inválido' }, 400);
 
     // Admin client para escrita e leitura sem RLS issues
     const admin = createClient(
@@ -51,16 +56,27 @@ Deno.serve(async (req) => {
     if (!plan) return json({ error: 'Plano não encontrado' }, 404);
     if (!plan.active) return json({ error: 'Este plano está temporariamente indisponível.' }, 409);
 
-    const months = cycle === 'mensal' ? 1 : cycle === 'semestral' ? 6 : 12;
-    const discount = cycle === 'mensal' ? 0 : cycle === 'semestral' ? 0.10 : 0.20;
-    const valor = Number((plan.monthly_price * months * (1 - discount)).toFixed(2));
+    const valor = amountForCycle(plan.monthly_price, cycle);
 
-    const vencimento = new Date();
+    const hoje = new Date();
+    const vencimento = new Date(hoje.getTime());
     vencimento.setDate(vencimento.getDate() + 3);
-    const vencISO = vencimento.toISOString().slice(0, 10);
-    const competencia = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
+    const vencISO = ymd(vencimento);
+    const competencia = competenciaOf(hoje);
 
-    // 1) Criar invoice local
+    // 1) Cliente da empresa no Asaas (reaproveita vínculo, CPF/CNPJ ou e-mail; cria com o cadastro completo)
+    const customer = await ensurePlatformCustomer(admin, asaas, profile.organization_id);
+    if (!customer.id) {
+      console.error('[create-subscription-checkout] falha ao resolver cliente Asaas', customer.error);
+      return json({ error: customer.error || 'Não foi possível gerar a cobrança. Tente novamente.' }, 502);
+    }
+
+    // 2) Cancela cobranças em aberto da mesma competência (evita duas faturas e bloqueio indevido depois)
+    await cancelarFaturasEmAberto(admin, asaas, profile.organization_id, competencia, {
+      motivo: 'Substituída por nova cobrança do plano.',
+    });
+
+    // 3) Cria a fatura local já com o plano comprado (o webhook ativa plano e ciclo ao confirmar o pagamento)
     const { data: invoice, error: invErr } = await admin
       .from('tenant_invoices')
       .insert({
@@ -70,48 +86,19 @@ Deno.serve(async (req) => {
         competencia,
         status: 'pendente',
         billing_cycle: cycle,
+        plan_slug,
         asaas_environment: asaas.ambiente,
       })
       .select()
       .single();
     if (invErr) throw invErr;
 
-    // 2) Asaas — buscar ou criar customer
-    let customerId: string | null = null;
-    const custSearch = await fetch(`${asaas.base}/customers?email=${encodeURIComponent(profile.email)}`, {
-      headers: { 'access_token': asaas.chave },
-    }).then(r => r.json()).catch(() => null);
-    if (custSearch?.data?.[0]?.id) {
-      customerId = custSearch.data[0].id;
-    } else {
-      const newCust = await fetch(`${asaas.base}/customers`, {
-        method: 'POST',
-        headers: { 'access_token': asaas.chave, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: profile.nome || profile.email, email: profile.email }),
-      }).then(r => r.json()).catch(() => null);
-      customerId = newCust?.id ?? null;
-    }
-
-    if (!customerId) {
-      const detalhe = 'Não foi possível cadastrar o cliente no Asaas';
-      await admin.from('tenant_invoices').update({ failure_reason: detalhe }).eq('id', invoice.id);
-      console.error('[create-subscription-checkout] falha ao criar cliente Asaas', custSearch?.errors?.[0]?.description);
-      return json({ error: 'Não foi possível gerar a cobrança. Tente novamente.' }, 502);
-    }
-
-    // Vincula o cliente Asaas à empresa (quando ainda não houver vínculo)
-    await admin.from('organizations').update({
-      asaas_customer_id: customerId,
-      asaas_customer_synced_at: new Date().toISOString(),
-      asaas_customer_error: null,
-    }).eq('id', profile.organization_id).is('asaas_customer_id', null);
-
-    // 3) Criar charge
+    // 4) Cria a cobrança no Asaas
     const charge = await fetch(`${asaas.base}/payments`, {
       method: 'POST',
       headers: { 'access_token': asaas.chave, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        customer: customerId,
+        customer: customer.id,
         billingType: 'UNDEFINED',
         value: valor,
         dueDate: vencISO,
@@ -122,7 +109,8 @@ Deno.serve(async (req) => {
 
     if (charge?.errors || !charge?.id) {
       const detalhe = charge?.errors?.[0]?.description || 'Falha ao criar a cobrança no Asaas';
-      await admin.from('tenant_invoices').update({ failure_reason: detalhe }).eq('id', invoice.id);
+      // Sem cobrança no Asaas a fatura não pode ficar pendente (não teria link e bloquearia o cliente depois).
+      await admin.from('tenant_invoices').update({ status: 'cancelado', failure_reason: detalhe }).eq('id', invoice.id);
       console.error('[create-subscription-checkout] falha ao criar cobrança Asaas', detalhe);
       return json({ error: detalhe }, 400);
     }
@@ -142,12 +130,6 @@ Deno.serve(async (req) => {
       barcode: charge.identificationField ?? null,
       failure_reason: null,
     }).eq('id', invoice.id);
-
-    // Atualizar ciclo escolhido na org
-    await admin.from('organizations').update({
-      billing_cycle: cycle,
-      cycle_discount: discount,
-    }).eq('id', profile.organization_id);
 
     return json({
       invoice_id: invoice.id,

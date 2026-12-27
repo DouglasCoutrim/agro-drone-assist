@@ -549,6 +549,43 @@ painel do Admin Master) ficam fora deste padrão.
 - **Limite de pessoas do Escala:** 50 pessoas (`subscription_plans.max_users` = 50; fallback em
   `useUsageLimits`, `create-user` e `FALLBACK_PLAN_NUMBERS` também 50).
 
+## Checkout e assinatura da plataforma
+
+- **A fatura manda:** `tenant_invoices` guarda o que foi comprado (`plan_slug`, `billing_cycle`,
+  `valor`, `competencia`) e é a fonte usada por `asaas-platform-webhook` para ativar a empresa
+  (`status = active`, `subscription_status = active`, desbloqueio, `plan`/`plan_id`,
+  `monthly_fee`, limites, `cycle_discount`, `next_due_date = pagamento + meses do ciclo`). Não
+  alterar `organizations.plan/billing_cycle` antes do pagamento confirmado.
+- **Webhook:** autentica pelo token do painel; acha a fatura por `asaas_charge_id`, por
+  `externalReference` = id da fatura (formato do `create-subscription-checkout`) ou por
+  `tenant:<org>:<competencia>`. Evento já `processed` é `idempotent`; evento que falhou/ficou em
+  `processing` é reprocessado na retentativa. Ao confirmar pagamento cancela as outras faturas em
+  aberto da mesma competência.
+- **Uma cobrança em aberto por empresa/competência:** `create-subscription-checkout` e
+  `public-checkout` chamam `_shared/platform-invoices.ts` (`cancelarFaturasEmAberto`) antes de
+  emitir nova cobrança (DELETE no Asaas quando há `asaas_charge_id`; mantém a fatura se o Asaas
+  não confirmar). Fatura sem cobrança/link nasce `cancelado` — não fica pendente para bloquear o
+  cliente.
+- **`_shared/subscription-cycle.ts`** centraliza meses/desconto/valor/avanço de vencimento
+  (`mensal` 1/0%, `semestral` 6/10%, `anual` 12/20%), espelhando `src/lib/plan-catalog.ts`
+  (teste de consistência em `src/lib/subscription-cycle.test.ts`).
+- **`_shared/asaas-customer.ts`** é o único lugar que monta o cliente Asaas do tenant: usa
+  `organizations.asaas_customer_id`, depois busca por CPF/CNPJ e e-mail, e cria com o cadastro
+  completo (`externalReference: org:<id>`). `asaas-admin`, `create-subscription-checkout`,
+  `generate-monthly-invoices` usam esse helper; o `public-checkout` reaproveita o cliente da
+  empresa quando quem paga é a própria empresa (mesmo CPF/CNPJ).
+- **Rotina mensal (`generate-monthly-invoices`):** pula teste grátis vigente e empresa com
+  `next_due_date` posterior ao vencimento da fatura; usa o ciclo da empresa para valor e
+  `billing_cycle`; fatura sem cobrança nasce `cancelado` e não conta como existente na
+  competência (permite nova tentativa).
+- **Bloqueio (`check-overdue-tenants`):** só considera faturas com `asaas_charge_id` ou
+  `payment_url`; não bloqueia quem tem fatura `pago` na mesma competência; mantém o bloqueio de
+  `status = 'trial'` com `trial_ends_at` vencido.
+- **Telas:** `/assinatura` (rota `allowBlocked`, exige admin) mostra a faixa de situação
+  (teste/ativa/cancelada/bloqueada) e recarrega a página quando o polling confirma o pagamento;
+  `/mensalidade-em-atraso` leva para `/assinatura` (quem está bloqueado assina por lá) e tem
+  "Já paguei — atualizar acesso".
+
 ## Cadastro de tenant (self-signup)
 
 - **Formulário completo:** `src/pages/CadastroEmpresa.tsx` coleta nome da empresa, CPF/CNPJ,

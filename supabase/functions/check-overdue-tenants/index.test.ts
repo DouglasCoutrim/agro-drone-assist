@@ -14,7 +14,7 @@ function setup({ secret, user = null, authError = null, member = null, roleError
   const from = (table: string) => {
     tables.push(table);
     const query: any = {
-      select: () => query, eq: () => query, in: () => query,
+      select: () => query, eq: () => query, in: () => query, or: () => query, neq: () => query,
       lte: async () => ({ data: [] }), lt: async () => ({ data: [] }),
       maybeSingle: async () => ({ data: member, error: roleError }),
     };

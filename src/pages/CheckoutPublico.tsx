@@ -50,6 +50,9 @@ export default function CheckoutPublico() {
   const [enviando, setEnviando] = useState(false);
   const [pagador, setPagador] = useState<Pagador>({ nome: '', cpfCnpj: '', email: '', telefone: '' });
 
+  const valor = pagamento?.valor ?? info?.valor;
+  const vencimento = pagamento?.vencimento ?? info?.vencimento;
+
   const chamar = useCallback(async (body: Record<string, unknown>) => {
     const { data, error } = await supabase.functions.invoke('public-checkout', { body: { ...body, token } });
     if (error) throw new Error(await mensagemDoErroFuncao(error, 'Não foi possível carregar o link de pagamento.'));
@@ -95,7 +98,7 @@ export default function CheckoutPublico() {
       } catch { /* segue tentando no próximo ciclo */ }
     }, 5000);
     return () => clearInterval(intervalo);
-  }, [pagamento, pago, chamar]);
+  }, [pagamento, pago, chamar, info, valor]);
 
   const gerarCobranca = async () => {
     if (!validateCpfCnpj(pagador.cpfCnpj)) {
@@ -121,8 +124,6 @@ export default function CheckoutPublico() {
     toast.success(rotulo);
   };
 
-  const valor = pagamento?.valor ?? info?.valor;
-  const vencimento = pagamento?.vencimento ?? info?.vencimento;
   const planSlug: PublicPlanSlug = info && isPublicPlanSlug(info?.plano?.slug) ? info.plano.slug : 'bronze';
   const catalogPlan = PLAN_CATALOG[planSlug];
   const fallbackNumbers = FALLBACK_PLAN_NUMBERS[planSlug];

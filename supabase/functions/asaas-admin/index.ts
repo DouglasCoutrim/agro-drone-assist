@@ -12,6 +12,7 @@ import {
   loadPlatformAsaasWebhookSecret,
   type PlatformAsaasConfig,
 } from '../_shared/platform-asaas.ts';
+import { customerPayloadFromContact, loadOrgContact } from '../_shared/asaas-customer.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
@@ -66,89 +67,10 @@ function asaasError(res: AsaasResult): string {
   return `Falha na comunicação com o Asaas (HTTP ${res.status}).`;
 }
 
-function onlyDigits(value: unknown): string {
-  return typeof value === 'string' ? value.replace(/\D/g, '') : '';
-}
-
-function validEmail(value: unknown): string | null {
-  if (typeof value !== 'string') return null;
-  const email = value.trim();
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;
-}
-
-function validCpfCnpj(value: unknown): string | null {
-  const digits = onlyDigits(value);
-  return digits.length === 11 || digits.length === 14 ? digits : null;
-}
-
 function gerarTokenWebhook(): string {
   const bytes = new Uint8Array(24);
   crypto.getRandomValues(bytes);
   return Array.from(bytes).map((byte) => byte.toString(16).padStart(2, '0')).join('');
-}
-
-interface OrgCustomerSource {
-  id: string;
-  name: string;
-  email: string | null;
-  cpfCnpj: string | null;
-  phone: string | null;
-  mobilePhone: string | null;
-  address: string | null;
-  addressNumber: string | null;
-  complement: string | null;
-  province: string | null;
-  postalCode: string | null;
-  asaasCustomerId: string | null;
-}
-
-async function loadOrgForCustomer(admin: any, orgId: string): Promise<OrgCustomerSource | null> {
-  const { data: org } = await admin
-    .from('organizations')
-    .select('id, name, telefone, celular, email_contato, documento, cep, endereco, numero, complemento, bairro, cidade, owner_id, asaas_customer_id')
-    .eq('id', orgId)
-    .maybeSingle();
-  if (!org) return null;
-
-  const [{ data: profile }, { data: cfg }] = await Promise.all([
-    admin.from('profiles').select('email, nome, telefone').eq('id', org.owner_id).maybeSingle(),
-    admin.from('empresa_config').select('cnpj, telefone').eq('organization_id', org.id).maybeSingle(),
-  ]);
-
-  const cepDigits = onlyDigits(org.cep);
-  const texto = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : null);
-
-  return {
-    id: org.id,
-    name: String(org.name || profile?.nome || '').trim(),
-    email: validEmail(org.email_contato) ?? validEmail(profile?.email),
-    cpfCnpj: validCpfCnpj(org.documento) ?? validCpfCnpj(cfg?.cnpj),
-    phone: onlyDigits(org.telefone || cfg?.telefone) || null,
-    mobilePhone: onlyDigits(org.celular) || onlyDigits(profile?.telefone) || null,
-    address: texto(org.endereco),
-    addressNumber: texto(org.numero),
-    complement: texto(org.complemento),
-    province: texto(org.bairro),
-    postalCode: cepDigits.length === 8 ? cepDigits : null,
-    asaasCustomerId: org.asaas_customer_id ? String(org.asaas_customer_id) : null,
-  };
-}
-
-function customerPayload(src: OrgCustomerSource) {
-  const payload: Record<string, unknown> = {
-    name: src.name,
-    externalReference: `org:${src.id}`,
-  };
-  if (src.email) payload.email = src.email;
-  if (src.cpfCnpj) payload.cpfCnpj = src.cpfCnpj;
-  if (src.mobilePhone) payload.mobilePhone = src.mobilePhone;
-  if (src.phone) payload.phone = src.phone;
-  if (src.address) payload.address = src.address;
-  if (src.addressNumber) payload.addressNumber = src.addressNumber;
-  if (src.complement) payload.complement = src.complement;
-  if (src.province) payload.province = src.province;
-  if (src.postalCode) payload.postalCode = src.postalCode;
-  return payload;
 }
 
 interface EnsureResult {
@@ -162,10 +84,10 @@ interface EnsureResult {
  * atualiza o cliente já vinculado, reaproveita por CPF/CNPJ ou e-mail, ou cria um novo.
  */
 async function ensureCustomer(admin: any, asaas: AsaasConfig, orgId: string): Promise<EnsureResult> {
-  const src = await loadOrgForCustomer(admin, orgId);
+  const src = await loadOrgContact(admin, orgId);
   if (!src) return { status: 'failed', error: 'Empresa não encontrada.' };
   if (!src.name) return { status: 'failed', error: 'Empresa sem nome cadastrado.' };
-  const payload = customerPayload(src);
+  const payload = customerPayloadFromContact(src);
 
   const persist = async (customerId: string, error: string | null = null) => {
     await admin.from('organizations').update({

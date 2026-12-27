@@ -1376,3 +1376,53 @@ selo de consentimento de marketing e data) e “Endereço do cadastro”.
 **Pendente.** Sem runner: lint, tsc, build, testes e e2e. Teste manual: cadastro completo
 ponta a ponta, conferência em `organizations`/`empresa_config`/`profiles`, bloco novo no
 painel e payload do cliente no Asaas. Registro em `docs/commits/cadastro-tenant-completo.md`.
+
+## 2026-12-27 (2) — Validação do checkout de assinatura (teste grátis → assinar)
+
+**Pedido.** Validar o checkout de pagamento para quando o cliente termina o teste e resolve
+assinar.
+
+**Falhas corrigidas.**
+- `asaas-platform-webhook` não ativava o plano comprado: o bloco de ativação só rodava com
+  `checkout_sessions` e nunca era executado (a sessão era marcada `paid` antes da checagem);
+  pagando pelo painel (`create-subscription-checkout`) não havia sessão nenhuma. Agora a fatura
+  manda (`plan_slug` novo em `tenant_invoices`, com backfill), o ciclo vem da fatura/sessão e a
+  empresa fica `status = active`, `subscription_status = active`, desbloqueada, com plano,
+  `monthly_fee`, limites, `cycle_discount` e `next_due_date = pagamento + meses do ciclo`.
+- Webhook acha a fatura por `asaas_charge_id`, por `externalReference` = id da fatura e por
+  `tenant:<org>:<competencia>` (última criada); retentativa de evento `processing`/`failed`
+  é reprocessada (só `processed` responde `idempotent`); cancela outras faturas em aberto da
+  mesma competência ao confirmar pagamento.
+- `create-subscription-checkout`: cliente via helper compartilhado (reaproveita
+  `organizations.asaas_customer_id`, busca por CPF/CNPJ/e-mail, cria com cadastro completo),
+  cancela cobranças em aberto da competência, grava `plan_slug`, não altera mais
+  `organizations.billing_cycle` antes do pagamento e marca a fatura como `cancelado` se a
+  cobrança falhar.
+- `public-checkout`: `info` sugere `celular`/`documento`/`email_contato`; `charge` reaproveita o
+  cliente da empresa (mesmo CPF/CNPJ), cancela cobranças em aberto da competência, grava
+  `plan_slug` e reaproveita a fatura da sessão (índice único de `checkout_session_id`).
+- `generate-monthly-invoices`: pula teste grátis vigente e `next_due_date` posterior ao
+  vencimento; valor e `billing_cycle` pelo ciclo da empresa; usa o helper de cliente; fatura sem
+  cobrança nasce `cancelado` e não conta como existente na competência.
+- `check-overdue-tenants`: só considera faturas com cobrança/link; não bloqueia quem tem fatura
+  paga na mesma competência.
+- Helpers novos em `supabase/functions/_shared/`: `subscription-cycle.ts`, `asaas-customer.ts`,
+  `platform-invoices.ts`; `asaas-admin` passou a usar os dois primeiros para o payload do
+  cliente.
+- Frontend: faixa de situação em `/assinatura`, reload ao confirmar pagamento e botão
+  “Assinar este plano” habilitado para empresa em teste/bloqueada mesmo com o mesmo plano do
+  cadastro (“Plano atual”/cancelar só para assinatura paga ativa);
+  `/mensalidade-em-atraso` com “Escolher um plano e assinar” (→ `/assinatura`) e “Já paguei —
+  atualizar acesso”; `CheckoutPublico` com `valor`/`vencimento` antes do polling;
+  `useOrganization` expõe `subscription_status`; `TenantsTab` com aviso próprio quando a
+  cobrança falha.
+
+**Banco (aplicado).** `tenant_invoices.plan_slug` + backfill; fatura pendente sem cobrança do
+tenant de teste `9750d826…` (competência 2026-12) marcada `cancelado`.
+
+**Testes.** `src/lib/subscription-cycle.test.ts` (valores iguais ao catálogo e avanço de
+vencimento no fim do mês); mock de `check-overdue-tenants` com `or`/`neq`.
+
+**Pendente.** Sem runner: lint, tsc, build, testes, e2e e `bun test`; roteiro manual no sandbox
+do Asaas em `docs/commits/validacao-checkout-assinatura.md`. `cancel-subscription` continua
+marcando `canceled` na hora (fora do escopo).

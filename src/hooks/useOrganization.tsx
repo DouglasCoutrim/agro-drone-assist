@@ -10,6 +10,7 @@ export interface Organization {
   plan_id: string | null;
   is_vip: boolean;
   status: string;
+  subscription_status?: string | null;
   trial_ends_at: string | null;
   next_due_date: string | null;
   monthly_fee: number;

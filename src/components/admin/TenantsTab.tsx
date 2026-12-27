@@ -431,6 +431,8 @@ export default function TenantsTab() {
       };
       if ((res.created || 0) > 0 && res.results?.[0]?.chargeCreated) {
         toast.success('Fatura gerada no Asaas com o link de pagamento.');
+      } else if ((res.failed || 0) > 0) {
+        toast.warning('Não foi possível gerar a cobrança no Asaas', { description: res.errors?.[0] });
       } else if ((res.created || 0) > 0) {
         toast.warning('Fatura registrada sem cobrança no Asaas', { description: res.errors?.[0] });
       } else if ((res.skipped || 0) > 0) {

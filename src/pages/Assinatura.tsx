@@ -26,6 +26,7 @@ import {
 } from '@/lib/plan-catalog';
 import { toast } from 'sonner';
 import { mensagemDoErroFuncao } from '@/lib/functionsError';
+import { formatDate } from '@/lib/formatters';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 
 const PLAN_ICONS: Record<PublicPlanSlug, LucideIcon> = {
@@ -107,10 +108,54 @@ export default function Assinatura() {
       if ((data as any)?.status === 'pago') {
         setPolling(false);
         toast.success('Pagamento confirmado! Plano ativado.');
+        // Recarrega para refletir status/plano/limites já ativados pelo webhook e liberar o acesso.
+        setTimeout(() => window.location.reload(), 1500);
       }
     }, 5000);
     return () => clearInterval(interval);
   }, [polling, checkout]);
+
+  const situacao = (() => {
+    if (!organization) return null;
+    const emTeste =
+      organization.status === 'trial' ||
+      organization.subscription_status === 'trial' ||
+      organization.subscription_status === 'trialing';
+    if (organization.status === 'blocked') {
+      return {
+        classe: 'border-destructive/40 bg-destructive/5 text-destructive',
+        texto: organization.blocked_reason || 'Acesso suspenso. Regularize a assinatura para voltar a usar o sistema.',
+      };
+    }
+    if (organization.status === 'canceled' || organization.subscription_status === 'canceled') {
+      return {
+        classe: 'border-border bg-muted/40 text-muted-foreground',
+        texto: 'Assinatura cancelada. O acesso vai até o fim do período pago.',
+      };
+    }
+    if (emTeste) {
+      return {
+        classe: 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400',
+        texto: organization.trial_ends_at
+          ? `Teste grátis em andamento até ${formatDate(organization.trial_ends_at)}. Escolha um plano para continuar usando depois do teste.`
+          : 'Teste grátis em andamento. Escolha um plano para continuar usando depois do teste.',
+      };
+    }
+    return {
+      classe: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
+      texto: organization.next_due_date
+        ? `Assinatura ativa. Próxima renovação em ${formatDate(organization.next_due_date)}.`
+        : 'Assinatura ativa.',
+    };
+  })();
+
+  // Assinatura paga de verdade (empresa ativa e fora de teste): aí sim o plano atual não é "assinável".
+  const assinaturaAtiva =
+    !!organization &&
+    organization.status === 'active' &&
+    organization.subscription_status !== 'trial' &&
+    organization.subscription_status !== 'trialing' &&
+    organization.subscription_status !== 'canceled';
 
   return (
     <MainLayout>
@@ -122,6 +167,15 @@ export default function Assinatura() {
             <>Plano atual: <Badge variant="outline" className="ml-1 uppercase">{planDisplayName(organization?.plan)}</Badge></>
           }
         />
+
+        {situacao && (
+          <div
+            className={`rounded-lg border px-4 py-3 text-sm ${situacao.classe}`}
+            data-testid="assinatura-situacao"
+          >
+            {situacao.texto}
+          </div>
+        )}
 
         <div className="flex flex-col items-center gap-3">
           <Tabs value={cycle} onValueChange={(v) => setCycle(v as BillingCycle)}>
@@ -145,7 +199,8 @@ export default function Assinatura() {
             const catalogPlan = p.catalog;
             const price = computePlanPrice(p.monthly_price, cycle, false);
             const total = price.total;
-            const isCurrent = organization?.plan === p.slug;
+            const planoAtual = organization?.plan === p.slug;
+            const isCurrent = planoAtual && assinaturaAtiva;
             const recommended = p.slug === 'prata';
             return (
               <Card key={p.slug} className={`p-6 relative flex flex-col ${recommended ? 'border-primary ring-2 ring-primary/30' : ''}`}>
@@ -196,7 +251,7 @@ export default function Assinatura() {
                   onClick={() => handleSubscribe(p.slug)}
                 >
                   {loadingPlan === p.slug && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-                  {isCurrent ? 'Plano atual' : 'Escolher este plano'}
+                  {isCurrent ? 'Plano atual' : planoAtual ? 'Assinar este plano' : 'Escolher este plano'}
                 </Button>
                 <Button
                   variant="ghost"

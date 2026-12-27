@@ -10,6 +10,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
 import { ALLOWED_ORIGIN } from '../_shared/cors.ts';
 import { loadPlatformAsaasConfig } from '../_shared/platform-asaas.ts';
+import { cancelarFaturasEmAberto } from '../_shared/platform-invoices.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
@@ -107,8 +108,19 @@ async function buscarPlano(admin: any, slug: string) {
   return data;
 }
 
-async function garantirCliente(base: string, chave: string, pagador: Pagador, organizationId: string) {
+type OrgCobranca = { id?: string; documento?: string | null; asaas_customer_id?: string | null };
+
+async function garantirCliente(base: string, chave: string, pagador: Pagador, org: OrgCobranca) {
   const headers = { 'access_token': chave, 'Content-Type': 'application/json' };
+  const organizationId = org.id ?? '';
+
+  // Reaproveita o cliente já vinculado à empresa quando quem paga é a própria empresa
+  // (mesmo CPF/CNPJ do cadastro ou empresa sem documento).
+  const documentoOrg = apenasDigitos(org.documento);
+  if (org.asaas_customer_id && (!documentoOrg || documentoOrg === pagador.cpfCnpj)) {
+    return { id: org.asaas_customer_id };
+  }
+
   const busca = await fetch(`${base}/customers?cpfCnpj=${pagador.cpfCnpj}`, { headers })
     .then((r) => r.json())
     .catch(() => null);
@@ -265,7 +277,10 @@ async function infoSessao(admin: any, sessao: any) {
   if (!plano) return json({ error: 'Plano indisponível. Fale com o suporte.' }, 409);
 
   const { data: org } = await admin
-    .from('organizations').select('name, owner_id, telefone').eq('id', sessao.organization_id).maybeSingle();
+    .from('organizations')
+    .select('name, owner_id, telefone, celular, documento, email_contato, asaas_customer_id')
+    .eq('id', sessao.organization_id)
+    .maybeSingle();
   const { data: cfg } = await admin
     .from('empresa_config').select('cnpj, telefone').eq('organization_id', sessao.organization_id).maybeSingle();
   const { data: dono } = await admin
@@ -294,9 +309,9 @@ async function infoSessao(admin: any, sessao: any) {
     expira_em: sessao.expires_at,
     sugestao: {
       nome: org?.name ?? dono?.nome ?? '',
-      cpfCnpj: cfg?.cnpj ?? '',
-      email: dono?.email ?? '',
-      telefone: cfg?.telefone ?? org?.telefone ?? '',
+      cpfCnpj: cfg?.cnpj ?? org?.documento ?? '',
+      email: dono?.email ?? org?.email_contato ?? '',
+      telefone: org?.celular ?? cfg?.telefone ?? org?.telefone ?? '',
     },
     pagamento,
   });
@@ -352,7 +367,13 @@ async function gerarCobranca(admin: any, sessao: any, body: any) {
   const vencimento = vencimentoPrevisto();
   const competencia = competenciaAtual();
 
-  const cliente = await garantirCliente(asaas.base, asaas.chave, pagador, sessao.organization_id);
+  const { data: org } = await admin
+    .from('organizations')
+    .select('id, documento, asaas_customer_id')
+    .eq('id', sessao.organization_id)
+    .maybeSingle();
+
+  const cliente = await garantirCliente(asaas.base, asaas.chave, pagador, org ?? { id: sessao.organization_id });
   if (!cliente?.id) {
     const detalhe = cliente?.errors?.[0]?.description;
     console.error('[public-checkout] falha ao criar cliente Asaas', detalhe);
@@ -362,6 +383,11 @@ async function gerarCobranca(admin: any, sessao: any, body: any) {
     }).eq('id', sessao.id);
     return json({ error: detalhe || 'Não foi possível gerar a cobrança. Confira os dados informados.' }, 400);
   }
+
+  // Cancela cobranças em aberto da mesma competência antes de emitir a nova.
+  await cancelarFaturasEmAberto(admin, asaas, sessao.organization_id, competencia, {
+    motivo: 'Substituída por nova cobrança do link de pagamento.',
+  });
 
   const cobranca = await fetch(`${asaas.base}/payments`, {
     method: 'POST',
@@ -386,8 +412,7 @@ async function gerarCobranca(admin: any, sessao: any, body: any) {
     return json({ error: detalhe || 'Não foi possível gerar a cobrança. Tente novamente.' }, 400);
   }
 
-  const { data: fatura, error: faturaError } = await admin.from('tenant_invoices').insert({
-    organization_id: sessao.organization_id,
+  const faturaPayload = {
     competencia,
     valor,
     vencimento,
@@ -397,14 +422,41 @@ async function gerarCobranca(admin: any, sessao: any, body: any) {
     bank_slip_url: cobranca.bankSlipUrl ?? null,
     barcode: cobranca.identificationField ?? null,
     billing_cycle: sessao.billing_cycle,
+    plan_slug: sessao.plan_slug,
     asaas_environment: asaas.ambiente,
-    checkout_session_id: sessao.id,
-  }).select('id').single();
-  if (faturaError) throw faturaError;
+    failure_reason: null,
+    pago_em: null,
+  };
+
+  // A sessão tem no máximo uma fatura (índice único em checkout_session_id): reaproveita a linha
+  // quando já existe (ex.: tentativa anterior com a cobrança removida/estornada).
+  const { data: faturaExistente } = await admin
+    .from('tenant_invoices')
+    .select('id')
+    .eq('checkout_session_id', sessao.id)
+    .maybeSingle();
+
+  let faturaId: string;
+  if (faturaExistente?.id) {
+    const { error: updateFaturaError } = await admin
+      .from('tenant_invoices')
+      .update(faturaPayload)
+      .eq('id', faturaExistente.id);
+    if (updateFaturaError) throw updateFaturaError;
+    faturaId = faturaExistente.id;
+  } else {
+    const { data: fatura, error: faturaError } = await admin.from('tenant_invoices').insert({
+      organization_id: sessao.organization_id,
+      checkout_session_id: sessao.id,
+      ...faturaPayload,
+    }).select('id').single();
+    if (faturaError) throw faturaError;
+    faturaId = fatura.id;
+  }
 
   await admin.from('checkout_sessions').update({
     status: 'awaiting_payment',
-    invoice_id: fatura.id,
+    invoice_id: faturaId,
     asaas_customer_id: cliente.id,
     asaas_charge_id: cobranca.id,
     last_error: null,

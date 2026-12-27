@@ -44,10 +44,13 @@ Deno.serve(async (req) => {
     const graceDays = 5;
     const cutoff = new Date(Date.now() - graceDays * 86400000).toISOString().slice(0, 10);
 
+    // Só faturas com cobrança/link no Asaas podem levar a bloqueio: fatura sem meio de pagamento
+    // (ex.: falha ao gerar cobrança) não é pagável pelo cliente e é cancelada pelas rotinas.
     const { data: overdue } = await admin
       .from('tenant_invoices')
       .select('organization_id, vencimento, valor, competencia')
       .in('status', ['pendente', 'vencido'])
+      .or('asaas_charge_id.not.is.null,payment_url.not.is.null')
       .lte('vencimento', cutoff);
 
     const orgIds = Array.from(new Set((overdue || []).map((i: any) => i.organization_id)));
@@ -56,6 +59,25 @@ Deno.serve(async (req) => {
     for (const orgId of orgIds) {
       const { data: org } = await admin.from('organizations').select('id, status').eq('id', orgId).maybeSingle();
       if (!org || org.status === 'blocked' || org.status === 'canceled') continue;
+
+      // Não bloqueia quem já pagou a competência: evita que uma cobrança duplicada
+      // em aberto (antiga, sem uso) suspenda um cliente adimplente.
+      const competenciasEmAberto = Array.from(new Set(
+        (overdue || [])
+          .filter((i: any) => i.organization_id === orgId && i.competencia)
+          .map((i: any) => String(i.competencia)),
+      ));
+      if (competenciasEmAberto.length > 0) {
+        const { data: pagas } = await admin
+          .from('tenant_invoices')
+          .select('competencia')
+          .eq('organization_id', orgId)
+          .eq('status', 'pago')
+          .in('competencia', competenciasEmAberto);
+        const competenciasPagas = new Set((pagas || []).map((p: any) => String(p.competencia)));
+        if (competenciasEmAberto.every((c) => competenciasPagas.has(c))) continue;
+      }
+
       await admin.from('organizations').update({
         status: 'blocked',
         blocked_at: new Date().toISOString(),

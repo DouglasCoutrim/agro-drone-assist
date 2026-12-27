@@ -1,11 +1,16 @@
 // Webhook do Asaas Master — recebe confirmação de pagamento das mensalidades dos tenants
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
-import { loadPlatformAsaasWebhookSecret } from '../_shared/platform-asaas.ts';
+import { loadPlatformAsaasConfig, loadPlatformAsaasWebhookSecret } from '../_shared/platform-asaas.ts';
+import { cancelarFaturasEmAberto } from '../_shared/platform-invoices.ts';
+import { addCycleMonths, cycleDiscount, normalizeCycle } from '../_shared/subscription-cycle.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': 'https://iynljexyjhbkfxsurddn.supabase.co',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
+
+const PLANOS_PUBLICOS = ['bronze', 'prata', 'ouro'];
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
@@ -40,98 +45,151 @@ Deno.serve(async (req) => {
       payload_hash: webhookEventId,
       status: 'processing',
     }).select('id').maybeSingle();
+    let eventRowId: string | null = registeredEvent?.id ?? null;
     if (eventError?.code === '23505') {
-      return new Response(JSON.stringify({ ok: true, idempotent: true }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
+      // Evento repetido: só é ignorado se já foi processado. Retentativas de um evento que
+      // falhou/ficou preso em "processing" são reprocessadas (a fatura já paga é tratada abaixo).
+      const { data: existing } = await admin
+        .from('payment_webhook_events')
+        .select('id, status')
+        .eq('event_id', webhookEventId)
+        .maybeSingle();
+      if (!existing || existing.status === 'processed') {
+        return new Response(JSON.stringify({ ok: true, idempotent: true }), {
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+      eventRowId = existing.id;
+      await admin.from('payment_webhook_events').update({ status: 'processing', error_message: null }).eq('id', existing.id);
     }
-    if (eventError) throw eventError;
+    if (eventError && eventError.code !== '23505') throw eventError;
 
-    // Find invoice by asaas_charge_id OR externalReference
-    let { data: invoice } = await admin
+    // Localiza a fatura da plataforma: pela cobrança Asaas, pelo id da fatura (create-subscription-checkout)
+    // ou por `tenant:<org>:<competencia>` (link público / rotina mensal).
+    let { data: invoiceRows } = await admin
       .from('tenant_invoices')
       .select('*')
       .eq('asaas_charge_id', payment.id)
-      .maybeSingle();
+      .limit(1);
+    let invoice = invoiceRows?.[0] ?? null;
 
-    if (!invoice && payment.externalReference?.startsWith('tenant:')) {
-      const [, orgId, competencia] = payment.externalReference.split(':');
-      const { data } = await admin.from('tenant_invoices')
-        .select('*').eq('organization_id', orgId).eq('competencia', competencia).maybeSingle();
+    const externalReference = typeof payment.externalReference === 'string' ? payment.externalReference.trim() : '';
+    if (!invoice && UUID_RE.test(externalReference)) {
+      const { data } = await admin.from('tenant_invoices').select('*').eq('id', externalReference).maybeSingle();
       invoice = data;
     }
+    if (!invoice && externalReference.startsWith('tenant:')) {
+      const [, orgId, competencia] = externalReference.split(':');
+      if (orgId && competencia) {
+        const { data } = await admin
+          .from('tenant_invoices')
+          .select('*')
+          .eq('organization_id', orgId)
+          .eq('competencia', competencia)
+          .order('created_at', { ascending: false })
+          .limit(1);
+        invoice = data?.[0] ?? null;
+      }
+    }
     if (!invoice) {
-      await admin.from('payment_webhook_events').update({ status: 'failed', error_message: 'invoice not found' }).eq('id', registeredEvent?.id);
+      await admin.from('payment_webhook_events').update({ status: 'failed', error_message: 'invoice not found' }).eq('id', eventRowId);
       return new Response('invoice not found', { headers: corsHeaders });
     }
 
     if (event === 'PAYMENT_CONFIRMED' || event === 'PAYMENT_RECEIVED') {
       if (invoice.status === 'pago') {
-        await admin.from('payment_webhook_events').update({ status: 'processed', processed_at: new Date().toISOString() }).eq('id', registeredEvent?.id);
+        await admin.from('payment_webhook_events').update({ status: 'processed', processed_at: new Date().toISOString() }).eq('id', eventRowId);
         return new Response(JSON.stringify({ ok: true, idempotent: true }), {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         });
       }
-      await admin.from('tenant_invoices').update({
-        status: 'pago', pago_em: new Date().toISOString(),
-        asaas_charge_id: payment.id,
-        last_webhook_event: webhookEventId,
-      }).eq('id', invoice.id);
-      if (invoice.checkout_session_id) {
-        await admin.from('checkout_sessions').update({
-          status: 'paid', completed_at: new Date().toISOString(), asaas_charge_id: payment.id,
-        }).eq('id', invoice.checkout_session_id);
-      }
 
-      // Sessão de checkout público (link ou cadastro): define plano e ciclo comprados.
-      const { data: sessao } = await admin
+      // Sessão de checkout ligada à fatura (link público/cadastro ou create-subscription-checkout).
+      const { data: sessaoRows } = await admin
         .from('checkout_sessions')
         .select('id, plan_slug, billing_cycle, status')
         .eq('invoice_id', invoice.id)
-        .maybeSingle();
+        .limit(1);
+      let sessao = sessaoRows?.[0] ?? null;
+      if (!sessao && invoice.checkout_session_id) {
+        const { data } = await admin
+          .from('checkout_sessions')
+          .select('id, plan_slug, billing_cycle, status')
+          .eq('id', invoice.checkout_session_id)
+          .maybeSingle();
+        sessao = data;
+      }
 
-      // Advance next_due_date according to the purchased billing cycle and unblock.
-      const { data: organization } = await admin.from('organizations')
-        .select('billing_cycle')
+      const { data: organization } = await admin
+        .from('organizations')
+        .select('plan, billing_cycle')
         .eq('id', invoice.organization_id)
         .maybeSingle();
-      const effectiveCycle = sessao?.billing_cycle || organization?.billing_cycle;
-      const next = new Date();
-      const cycleMonths = effectiveCycle === 'anual' ? 12 : effectiveCycle === 'semestral' ? 6 : 1;
-      next.setMonth(next.getMonth() + cycleMonths);
-      await admin.from('organizations').update({
-        status: 'active', blocked_at: null, blocked_reason: null,
-        next_due_date: next.toISOString().slice(0, 10),
-      }).eq('id', invoice.organization_id);
 
-      if (sessao && sessao.status !== 'paid') {
-        const { data: plano } = await admin
-          .from('subscription_plans')
-          .select('id, monthly_price, max_users, max_os_per_month')
-          .eq('slug', sessao.plan_slug)
-          .maybeSingle();
+      // Plano e ciclo comprados: a fatura manda; depois a sessão; depois o que a empresa já tem.
+      const planSlug = String(invoice.plan_slug || sessao?.plan_slug || organization?.plan || '').toLowerCase();
+      const cycle = normalizeCycle(sessao?.billing_cycle || invoice.billing_cycle || organization?.billing_cycle);
+      const pagoEm = new Date().toISOString();
 
-        const desconto = sessao.billing_cycle === 'semestral' ? 0.10
-          : sessao.billing_cycle === 'anual' ? 0.20 : 0;
+      await admin.from('tenant_invoices').update({
+        status: 'pago',
+        pago_em: pagoEm,
+        asaas_charge_id: payment.id,
+        last_webhook_event: webhookEventId,
+      }).eq('id', invoice.id);
 
-        await admin.from('organizations').update({
-          plan: sessao.plan_slug,
-          plan_id: plano?.id ?? null,
-          monthly_fee: plano?.monthly_price ?? undefined,
-          max_users: plano?.max_users ?? undefined,
-          max_os_per_month: plano?.max_os_per_month ?? undefined,
-          billing_cycle: sessao.billing_cycle,
-          cycle_discount: desconto,
-          subscription_status: 'active',
-        }).eq('id', invoice.organization_id);
-
+      if (sessao) {
         await admin.from('checkout_sessions').update({
           status: 'paid',
-          completed_at: new Date().toISOString(),
+          completed_at: pagoEm,
           asaas_charge_id: payment.id,
           last_error: null,
         }).eq('id', sessao.id);
       }
+      if (invoice.checkout_session_id && invoice.checkout_session_id !== sessao?.id) {
+        await admin.from('checkout_sessions').update({
+          status: 'paid',
+          completed_at: pagoEm,
+          asaas_charge_id: payment.id,
+          last_error: null,
+        }).eq('id', invoice.checkout_session_id);
+      }
+
+      // Ativa a assinatura: libera o acesso, aplica o plano/ciclo comprados e avança o vencimento.
+      const orgUpdate: Record<string, unknown> = {
+        status: 'active',
+        subscription_status: 'active',
+        blocked_at: null,
+        blocked_reason: null,
+        billing_cycle: cycle,
+        cycle_discount: cycleDiscount(cycle),
+        next_due_date: addCycleMonths(new Date(), cycle),
+      };
+
+      if (PLANOS_PUBLICOS.includes(planSlug)) {
+        const { data: plano } = await admin
+          .from('subscription_plans')
+          .select('id, monthly_price, max_users, max_os_per_month')
+          .eq('slug', planSlug)
+          .maybeSingle();
+        orgUpdate.plan = planSlug;
+        if (plano) {
+          orgUpdate.plan_id = plano.id;
+          orgUpdate.monthly_fee = plano.monthly_price;
+          orgUpdate.max_users = plano.max_users;
+          orgUpdate.max_os_per_month = plano.max_os_per_month;
+        }
+      }
+
+      await admin.from('organizations').update(orgUpdate).eq('id', invoice.organization_id);
+
+      // Se sobrou outra fatura em aberto da mesma competência (ex.: cobrança anterior),
+      // cancela no Asaas e localmente para não bloquear o cliente que acabou de pagar.
+      const asaas = await loadPlatformAsaasConfig(admin);
+      await cancelarFaturasEmAberto(admin, asaas, invoice.organization_id, invoice.competencia, {
+        exceptId: invoice.id,
+        motivo: 'Substituída pela fatura paga da mesma competência.',
+      });
     } else if (event === 'PAYMENT_OVERDUE') {
       await admin.from('tenant_invoices').update({
         status: 'vencido',
@@ -139,7 +197,7 @@ Deno.serve(async (req) => {
       }).eq('id', invoice.id);
     }
 
-    await admin.from('payment_webhook_events').update({ status: 'processed', processed_at: new Date().toISOString() }).eq('id', registeredEvent?.id);
+    await admin.from('payment_webhook_events').update({ status: 'processed', processed_at: new Date().toISOString() }).eq('id', eventRowId);
 
     return new Response(JSON.stringify({ ok: true }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },

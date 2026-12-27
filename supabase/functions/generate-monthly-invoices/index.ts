@@ -1,6 +1,8 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
 import { ALLOWED_ORIGIN } from '../_shared/cors.ts';
 import { loadPlatformAsaasConfig } from '../_shared/platform-asaas.ts';
+import { ensurePlatformCustomer } from '../_shared/asaas-customer.ts';
+import { amountForCycle, normalizeCycle } from '../_shared/subscription-cycle.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
@@ -40,7 +42,7 @@ Deno.serve(async (req) => {
     // Fetch active orgs with monthly_fee > 0
     let orgsQuery = admin
       .from('organizations')
-      .select('id, name, monthly_fee, owner_id, asaas_customer_id')
+      .select('id, name, monthly_fee, owner_id, asaas_customer_id, status, trial_ends_at, billing_cycle, next_due_date, plan')
       .gt('monthly_fee', 0)
       .not('status', 'in', '("blocked","canceled")')
       .order('created_at', { ascending: true });
@@ -52,18 +54,31 @@ Deno.serve(async (req) => {
     const results: any[] = [];
 
     for (const org of orgs || []) {
-      // skip if invoice already exists for this competencia
+      // Empresa em teste grátis ainda dentro do prazo não é cobrada.
+      if (org.status === 'trial' && org.trial_ends_at && new Date(org.trial_ends_at).getTime() > Date.now()) {
+        skipped++;
+        continue;
+      }
+
+      // Período já pago (próximo vencimento) posterior ao vencimento desta fatura: nada a gerar.
+      if (org.next_due_date && String(org.next_due_date).slice(0, 10) > vencimentoStr) {
+        skipped++;
+        continue;
+      }
+
+      // skip if invoice already exists for this competencia (faturas canceladas não contam: permitem nova tentativa)
       const { data: existing } = await admin
         .from('tenant_invoices')
         .select('id')
         .eq('organization_id', org.id)
         .eq('competencia', competencia)
-        .maybeSingle();
-      if (existing) { skipped++; continue; }
+        .in('status', ['pendente', 'vencido', 'pago'])
+        .limit(1);
+      if (existing && existing.length > 0) { skipped++; continue; }
 
-      // get owner profile for email/cpfcnpj
-      const { data: profile } = await admin
-        .from('profiles').select('email, nome').eq('id', org.owner_id).maybeSingle();
+      const cycle = normalizeCycle(org.billing_cycle);
+      const valor = amountForCycle(Number(org.monthly_fee), cycle);
+      const planSlug = ['bronze', 'prata', 'ouro'].includes(String(org.plan)) ? String(org.plan) : null;
 
       let asaasChargeId: string | null = null;
       let paymentUrl: string | null = null;
@@ -73,53 +88,19 @@ Deno.serve(async (req) => {
 
       if (!asaas) {
         chargeError = 'Asaas não configurado. Informe a chave de API em Configurações da plataforma.';
-      } else if (!org.asaas_customer_id && !profile?.email) {
-        chargeError = 'Responsável pela empresa sem e-mail cadastrado.';
       } else {
         try {
-          // 1. Reaproveita o cliente já vinculado à empresa; senão busca/cria no Asaas
-          let customerId: string | null = org.asaas_customer_id || null;
-          let customerResolved = false;
-
-          if (!customerId) {
-            const findRes = await fetch(`${asaas.base}/customers?email=${encodeURIComponent(profile!.email)}`, {
-              headers: { access_token: asaas.chave },
-            });
-            const findJson = await findRes.json().catch(() => null);
-            customerId = findJson?.data?.[0]?.id || null;
-            customerResolved = !!customerId;
-
-            if (!customerId) {
-              const createRes = await fetch(`${asaas.base}/customers`, {
-                method: 'POST',
-                headers: { access_token: asaas.chave, 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: org.name, email: profile!.email }),
-              });
-              const createdCustomer = await createRes.json().catch(() => null);
-              customerId = createdCustomer?.id || null;
-              customerResolved = !!customerId;
-              if (!customerId) {
-                throw new Error(createdCustomer?.errors?.[0]?.description || 'Falha ao criar o cliente no Asaas');
-              }
-            }
-          }
-
-          // Vincula o cliente à empresa para os próximos ciclos e para o painel
-          if (customerResolved && customerId && !org.asaas_customer_id) {
-            await admin.from('organizations').update({
-              asaas_customer_id: customerId,
-              asaas_customer_synced_at: new Date().toISOString(),
-              asaas_customer_error: null,
-            }).eq('id', org.id).is('asaas_customer_id', null);
-          }
+          // 1. Reaproveita o cliente vinculado à empresa; senão busca (CPF/CNPJ, e-mail) ou cria com o cadastro completo
+          const customer = await ensurePlatformCustomer(admin, asaas, org.id);
+          if (!customer.id) throw new Error(customer.error || 'Falha ao criar o cliente no Asaas');
 
           // 2. Create the monthly charge
           const payRes = await fetch(`${asaas.base}/payments`, {
             method: 'POST',
             headers: { access_token: asaas.chave, 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              customer: customerId, billingType: 'UNDEFINED',
-              value: Number(org.monthly_fee), dueDate: vencimentoStr,
+              customer: customer.id, billingType: 'UNDEFINED',
+              value: valor, dueDate: vencimentoStr,
               description: `Mensalidade ${competencia} - ${org.name}`,
               externalReference: `tenant:${org.id}:${competencia}`,
             }),
@@ -143,18 +124,22 @@ Deno.serve(async (req) => {
         errors.push(`${org.name}: ${chargeError}`);
       }
 
+      // Sem cobrança no Asaas a fatura nasce cancelada: não gera link de pagamento e não bloqueia o cliente.
       const { error: insErr } = await admin.from('tenant_invoices').insert({
-        organization_id: org.id, competencia, valor: org.monthly_fee,
-        vencimento: vencimentoStr, status: 'pendente',
+        organization_id: org.id, competencia, valor,
+        vencimento: vencimentoStr, status: chargeError ? 'cancelado' : 'pendente',
         asaas_charge_id: asaasChargeId, payment_url: paymentUrl,
         bank_slip_url: bankSlipUrl, barcode,
-        billing_cycle: 'mensal',
+        billing_cycle: cycle,
+        plan_slug: planSlug,
         asaas_environment: asaas?.ambiente ?? null,
         failure_reason: chargeError,
       });
       if (!insErr) {
-        created++;
-        results.push({ organization_id: org.id, org: org.name, paymentUrl, chargeCreated: !!asaasChargeId });
+        if (!chargeError) {
+          created++;
+          results.push({ organization_id: org.id, org: org.name, paymentUrl, chargeCreated: !!asaasChargeId });
+        }
       } else {
         console.error('[generate-monthly-invoices] falha ao inserir fatura', org.id, insErr);
       }
