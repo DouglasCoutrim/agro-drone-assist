@@ -747,3 +747,31 @@ painel do Admin Master) ficam fora deste padrão.
     `platform_focus_bills` (fatura real por competência) e RPC `platform_finance_overview(p_competencia)`
     (contagem de docs emitidos autorizado/cancelado + recebidos por org). Tudo só para
     `is_platform_admin`. Aba `AdminMaster` `tab=finance` (`FinanceiroTab`).
+
+## Notas fiscais (NF-e / NFS-e Nacional)
+
+- **NF-e (produtos):** Focus NFe `/v2/nfe`, numeração reservada por `reservar_numero_nfe`.
+- **NFS-e (serviços):** emitida **somente pelo Emissor Nacional** (Portal Nacional de NFS-e / DPS)
+  pela rota Focus `/v2/nfsen` (`POST /v2/nfsen?ref=`, `GET /v2/nfsen/{ref}`,
+  `DELETE /v2/nfsen/{ref}` com `{ justificativa }`, webhook evento `nfsen`). A rota municipal
+  (`/v2/nfse`) ficou **apenas como legado** para consulta/cancelamento/webhook de notas antigas.
+- **Rota por nota:** `nota_fiscal_emitida.nfse_padrao` (`'nacional' | 'municipal'`) é a fonte de
+  verdade; helpers `rotaNfse()` e `padraoNotaNfse()` em `supabase/functions/_shared/focus-nfe.ts`
+  são usados em emissão, consulta, cancelamento e webhook. `nfe_config.nfse_padrao` fica sempre
+  `'nacional'` (não há mais select de “Onde emitir”).
+- **Numeração DPS:** `nfe_config.nfse_serie_dps` / `nfse_proximo_numero_dps`; a RPC
+  `public.reservar_numero_dps(_org)` (só `service_role`) reserva `serie_dps`/`numero_dps` de forma
+  atômica. Lacunas por rejeição síncrona são aceitas.
+- **Obrigatórios no padrão nacional:** `codigo_tributacao_nacional_iss` (cTribNac, 6 dígitos —
+  `nfe_config.nfse_codigo_tributacao_nacional`), `ibs_cbs_classificacao_tributaria` (6) e
+  `ibs_cbs_situacao_tributaria` (3), `finalidade_emissao = 0`, `descricao_servico` ≤ 1000,
+  `tributacao_iss` (1 tributável, 2 imunidade, 3 exportação, 4 não incidência — armazenado em
+  `nfse_natureza_operacao`). Endereço do tomador, IM e cTribMun (3 dígitos) são opcionais.
+- **ISS:** a alíquota não vai no payload nacional (o município calcula); `nfse_aliquota` serve só
+  para a estimativa local de impostos.
+- **Configuração fiscal:** `NfeConfigCard` lê `nfe_config_publica` (sem tokens). O campo
+  `nfse_codigo_tributario_municipio` virou o cTribMun (3 dígitos) e `nfse_codigo_tributacao_nacional`
+  é o cTribNac. Nunca gravar `nfse_proximo_numero_dps` pelo front (só servidor).
+- **Diagnóstico:** botão “Testar conexão e diagnosticar” exige `habilita_nfsen_producao` /
+  `habilita_nfsen_homologacao` conforme o ambiente e registra hooks `nfe`, `nfse` e `nfsen`.
+- Relatório da migração: `docs/commits/nfse-nacional-focus.md`.

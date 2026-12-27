@@ -112,3 +112,17 @@ export function dataEmissaoBrasil(): string {
   const d = new Date(Date.now() - 2 * 60 * 1000 - 3 * 60 * 60 * 1000);
   return d.toISOString().slice(0, 19) + '-03:00';
 }
+
+/** Rota da NFS-e na Focus: nacional (/v2/nfsen) ou municipal legado (/v2/nfse). */
+export function rotaNfse(padrao?: string | null) {
+  return padrao === 'municipal' ? 'nfse' : 'nfsen';
+}
+
+/**
+ * Padrão efetivo de uma NFS-e: vale o que foi gravado na própria nota. Notas antigas sem
+ * `nfse_padrao` caem na configuração atual (ou nacional, que é o único emissor para novas notas).
+ */
+export function padraoNotaNfse(nf: any, config?: any): 'nacional' | 'municipal' {
+  if (nf?.nfse_padrao === 'municipal' || nf?.nfse_padrao === 'nacional') return nf.nfse_padrao;
+  return config?.nfse_padrao === 'municipal' ? 'municipal' : 'nacional';
+}

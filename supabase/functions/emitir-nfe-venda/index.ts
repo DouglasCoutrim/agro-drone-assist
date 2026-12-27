@@ -66,13 +66,15 @@ Deno.serve(async (req) => {
           const url = `${Deno.env.get('SUPABASE_URL')}/functions/v1/focus-webhook?k=${await focusWebhookKey()}`;
           const hooks = await focusRequest(config, 'GET', '/v2/hooks');
           const lista = Array.isArray(hooks.data) ? hooks.data : [];
-          for (const event of ['nfe', 'nfse']) {
+          const eventoLabel = (e: string) => e === 'nfsen' ? 'NFS-e Nacional' : e.toUpperCase();
+          for (const event of ['nfe', 'nfse', 'nfsen']) {
+            const label = eventoLabel(event);
             if (lista.some((h: any) => h.url === url && h.event === event)) {
-              itens.push({ ok: true, texto: `Aviso automático de ${event.toUpperCase()} já ativo.` });
+              itens.push({ ok: true, texto: `Aviso automático de ${label} já ativo.` });
               continue;
             }
             const r = await focusRequest(config, 'POST', '/v2/hooks', { cnpj: onlyDigits(config.cnpj), event, url });
-            itens.push({ ok: r.ok, texto: r.ok ? `Aviso automático de ${event.toUpperCase()} ativado.` : `Não foi possível ativar o aviso de ${event.toUpperCase()}: ${focusErrorMessage(r.data)}` });
+            itens.push({ ok: r.ok, texto: r.ok ? `Aviso automático de ${label} ativado.` : `Não foi possível ativar o aviso de ${label}: ${focusErrorMessage(r.data)}` });
           }
         }
       }
@@ -84,7 +86,10 @@ Deno.serve(async (req) => {
         if (!emp) itens.push({ ok: false, texto: 'CNPJ não encontrado na sua conta Focus NFe.' });
         else {
           itens.push({ ok: !!emp.habilita_nfe, texto: emp.habilita_nfe ? 'Emissão de NF-e liberada na Focus.' : 'Emissão de NF-e NÃO liberada na Focus.' });
-          itens.push({ ok: !!(emp.habilita_nfse || emp.habilita_nfsen_producao || emp.habilita_nfsen_homologacao), texto: 'Emissão de NFS-e ' + ((emp.habilita_nfse || emp.habilita_nfsen_producao || emp.habilita_nfsen_homologacao) ? 'liberada' : 'NÃO liberada') + ' na Focus.' });
+          // A NFS-e é emitida pelo Emissor Nacional: exige a habilitação nfsen do ambiente configurado.
+          const ambienteLabel = config.ambiente === 'producao' ? 'produção' : 'homologação';
+          const nfsenHabilitado = config.ambiente === 'producao' ? !!emp.habilita_nfsen_producao : !!emp.habilita_nfsen_homologacao;
+          itens.push({ ok: nfsenHabilitado, texto: `Emissão de NFS-e Nacional (${ambienteLabel}) ${nfsenHabilitado ? 'liberada' : 'NÃO liberada'} na Focus.` });
           const venc = emp.certificado_valido_ate;
           if (venc) itens.push({ ok: new Date(venc) > new Date(), texto: `Certificado digital válido até ${new Date(venc).toLocaleDateString('pt-BR')}.` });
         }

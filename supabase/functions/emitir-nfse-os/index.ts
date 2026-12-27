@@ -1,7 +1,10 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeaders } from '../_shared/cors.ts';
 import { z } from 'npm:zod@3';
-import { absoluteUrl, focusErrorMessage, focusRequest, focusToken, mapStatus, onlyDigits, dataEmissaoBrasil, withFocusToken } from '../_shared/focus-nfe.ts';
+import {
+  absoluteUrl, focusErrorMessage, focusRequest, focusToken, mapStatus, onlyDigits,
+  dataEmissaoBrasil, withFocusToken, rotaNfse, padraoNotaNfse,
+} from '../_shared/focus-nfe.ts';
 
 const Body = z.object({
   action: z.enum(['validar', 'emitir', 'consultar']).default('emitir'),
@@ -14,8 +17,14 @@ const Body = z.object({
     iss_retido: z.boolean().optional(),
     item_lista_servico: z.string().max(10).optional(),
     codigo_tributario_municipio: z.string().max(30).optional(),
+    codigo_tributacao_nacional: z.string().max(10).optional(),
   }).optional(),
 });
+
+/** Data de competência (AAAA-MM-DD) no fuso de Brasília. */
+function dataHojeBrasil(): string {
+  return new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
@@ -49,7 +58,8 @@ Deno.serve(async (req) => {
       const { data: nf } = await admin.from('nota_fiscal_emitida').select('*').eq('id', nf_id).eq('organization_id', orgId).maybeSingle();
       if (!nf) return json({ error: 'Nota não encontrada' }, 404);
       const cfg = await withFocusToken(admin, { ...config, ambiente: nf.ambiente });
-      const r = await focusRequest(cfg, 'GET', `/v2/${(config.nfse_padrao === 'nacional' ? 'nfsen' : 'nfse')}/${encodeURIComponent(nf.referencia)}`);
+      const rota = rotaNfse(padraoNotaNfse(nf, config));
+      const r = await focusRequest(cfg, 'GET', `/v2/${rota}/${encodeURIComponent(nf.referencia)}`);
       return json({ success: true, nf: await applyResult(admin, cfg, nf, r.data) });
     }
 
@@ -69,6 +79,7 @@ Deno.serve(async (req) => {
       iss_retido: override?.iss_retido ?? !!config?.nfse_iss_retido,
       item_lista_servico: override?.item_lista_servico || config?.nfse_item_lista_servico || '',
       codigo_tributario_municipio: override?.codigo_tributario_municipio || config?.nfse_codigo_tributario_municipio || '',
+      codigo_tributacao_nacional: override?.codigo_tributacao_nacional || config?.nfse_codigo_tributacao_nacional || '',
     };
 
     const problemas = validar(config, os, srv);
@@ -79,49 +90,23 @@ Deno.serve(async (req) => {
       .eq('os_id', os_id).eq('tipo', 'nfse').in('status', ['processando', 'autorizado']).maybeSingle();
     if (existente) return json({ error: existente.status === 'autorizado' ? 'Esta OS já possui NFS-e autorizada' : 'Já existe uma NFS-e em processamento para esta OS', nf_id: existente.id }, 409);
 
+    // A NFS-e Nacional exige série e número da DPS; a numeração é reservada no servidor.
+    const { data: reservaData, error: reservaErr } = await admin.rpc('reservar_numero_dps', { _org: orgId });
+    const reserva = Array.isArray(reservaData) ? reservaData[0] : reservaData;
+    const numeroDps = Number(reserva?.numero_dps);
+    if (reservaErr || !Number.isFinite(numeroDps) || numeroDps < 1) {
+      console.error('[emitir-nfse-os] Falha ao reservar número da DPS', { organization_id: orgId, erro: reservaErr?.message });
+      return json({ error: 'Não foi possível reservar o número da DPS.' }, 500);
+    }
+    const serieDps = Number(reserva?.serie_dps || config?.nfse_serie_dps || 1);
+
     const cli = os.clientes;
     const referencia = `${orgId.slice(0, 8)}-nfse-${os.numero}-${Date.now()}`;
-    const doc = onlyDigits(cli.cpf_cnpj);
-    const payload = {
-      data_emissao: dataEmissaoBrasil(),
-      natureza_operacao: config.nfse_natureza_operacao || '1',
-      optante_simples_nacional: config.regime_tributario === 1 || config.regime_tributario === 2,
-      ...(config.mei ? { regime_especial_tributacao: 5 } : {}),
-      prestador: {
-        cnpj: onlyDigits(config.cnpj),
-        inscricao_municipal: onlyDigits(config.inscricao_municipal),
-        codigo_municipio: onlyDigits(config.codigo_municipio),
-      },
-      tomador: {
-        ...(doc.length === 14 ? { cnpj: doc } : { cpf: doc }),
-        razao_social: cli.nome,
-        ...(cli.email ? { email: cli.email } : {}),
-        ...(cli.telefone ? { telefone: onlyDigits(cli.telefone) } : {}),
-        endereco: {
-          logradouro: cli.endereco, numero: cli.numero || 'S/N',
-          ...(cli.complemento ? { complemento: cli.complemento } : {}),
-          bairro: cli.bairro, codigo_municipio: onlyDigits(cli.codigo_municipio),
-          uf: (cli.estado || '').toUpperCase(), cep: onlyDigits(cli.cep),
-        },
-      },
-      servico: {
-        aliquota: srv.aliquota,
-        discriminacao: srv.discriminacao,
-        iss_retido: srv.iss_retido,
-        item_lista_servico: srv.item_lista_servico,
-        ...(srv.codigo_tributario_municipio ? { codigo_tributario_municipio: srv.codigo_tributario_municipio } : {}),
-        ...(config.nfse_codigo_cnae ? { codigo_cnae: onlyDigits(config.nfse_codigo_cnae) } : {}),
-        codigo_nbs: onlyDigits(config.nfse_codigo_nbs || '115021000'),
-        codigo_indicador_operacao: onlyDigits(config.nfse_codigo_indop || '100301'),
-        ibs_cbs_classificacao_tributaria: onlyDigits(config.nfse_ibs_cbs_class_trib || '000001'),
-        ibs_cbs_situacao_tributaria: onlyDigits(config.nfse_ibs_cbs_cst || '000'),
-        valor_servicos: srv.valor_servicos,
-      },
-    };
+    const payload = buildPayloadNacional(config, os, srv, serieDps, numeroDps);
     const valorIss = Number((srv.valor_servicos * srv.aliquota / 100).toFixed(2));
 
     const { data: nf, error: nfErr } = await admin.from('nota_fiscal_emitida').insert({
-      organization_id: orgId, tipo: 'nfse', ambiente: config.ambiente, referencia,
+      organization_id: orgId, tipo: 'nfse', nfse_padrao: 'nacional', ambiente: config.ambiente, referencia,
       cliente_id: os.cliente_id, cliente_nome: cli.nome, cliente_cpf_cnpj: cli.cpf_cnpj, cliente_email: cli.email,
       valor_total: srv.valor_servicos, valor_impostos: valorIss, valor_liquido: srv.valor_servicos - (srv.iss_retido ? valorIss : 0),
       status: 'processando', os_id, provider: 'focusnfe', provider_id: referencia, payload_envio: payload, emitida_por: userId,
@@ -129,7 +114,7 @@ Deno.serve(async (req) => {
     if (nfErr) throw nfErr;
     await admin.from('nota_fiscal_itens').insert({ nf_id: nf.id, descricao: srv.discriminacao.slice(0, 500), quantidade: 1, valor_unitario: srv.valor_servicos, valor_total: srv.valor_servicos });
 
-    const envio = await focusRequest(config, 'POST', `/v2/${config.nfse_padrao === 'nacional' ? 'nfsen' : 'nfse'}?ref=${encodeURIComponent(referencia)}`, payload);
+    const envio = await focusRequest(config, 'POST', `/v2/nfsen?ref=${encodeURIComponent(referencia)}`, payload);
     if (!envio.ok) {
       const motivo = focusErrorMessage(envio.data);
       await admin.from('nota_fiscal_emitida').update({ status: 'rejeitado', motivo_rejeicao: motivo, payload_retorno: envio.data }).eq('id', nf.id);
@@ -140,17 +125,27 @@ Deno.serve(async (req) => {
     let atual = nf;
     for (let i = 0; i < 6; i++) {
       await new Promise((r) => setTimeout(r, 2500));
-      const c = await focusRequest(config, 'GET', `/v2/${(config.nfse_padrao === 'nacional' ? 'nfsen' : 'nfse')}/${encodeURIComponent(referencia)}`);
+      const c = await focusRequest(config, 'GET', `/v2/nfsen/${encodeURIComponent(referencia)}`);
       atual = await applyResult(admin, config, atual, c.data);
       if (atual.status !== 'processando') break;
     }
-    if (atual.status === 'rejeitado') return json({ error: atual.motivo_rejeicao || 'NFS-e rejeitada pela prefeitura', nf: atual }, 422);
+    if (atual.status === 'rejeitado') return json({ error: atual.motivo_rejeicao || 'NFS-e rejeitada pelo Emissor Nacional', nf: atual }, 422);
     return json({ success: true, nf: atual });
   } catch (e: any) {
-    console.error('emitir-nfse-os', e);
+    console.error('[emitir-nfse-os] erro inesperado', e);
     return json({ error: e?.message || 'Erro interno' }, 500);
   }
 });
+
+/** Tradução do código local de tributação do ISSQN para a tabela da NFS-e Nacional (tribISSQN). */
+function tributacaoIss(codigo: unknown): number {
+  switch (String(codigo || '1')) {
+    case '2': return 2; // Imunidade
+    case '3': return 3; // Exportação de serviço
+    case '4': return 4; // Não incidência
+    default: return 1;  // Operação tributável
+  }
+}
 
 function validar(config: any, os: any, srv: any): string[] {
   const p: string[] = [];
@@ -158,15 +153,15 @@ function validar(config: any, os: any, srv: any): string[] {
   if (!config.nfse_habilitado) p.push('A emissão de NFS-e está desativada nas configurações fiscais.');
   if (!focusToken(config)) p.push('Token da Focus NFe não informado para o ambiente selecionado.');
   if (onlyDigits(config.cnpj).length !== 14) p.push('CNPJ do prestador inválido.');
-  if (!config.mei && !onlyDigits(config.inscricao_municipal)) p.push('Inscrição municipal do prestador não informada.');
   if (onlyDigits(config.codigo_municipio).length !== 7) p.push('Código IBGE do município do prestador não informado.');
-  if (!srv.item_lista_servico) p.push('Item da lista de serviço (LC 116) não informado.');
+  const cTribNac = onlyDigits(srv.codigo_tributacao_nacional);
+  if (cTribNac.length !== 6) p.push('Código de tributação nacional (cTribNac) deve ter 6 dígitos. Informe em Fiscal → Configuração.');
+  const classTrib = onlyDigits(config.nfse_ibs_cbs_class_trib || '000001');
+  if (classTrib.length !== 6) p.push('Classificação tributária IBS/CBS deve ter 6 dígitos.');
+  const cst = onlyDigits(config.nfse_ibs_cbs_cst || '000');
+  if (cst.length !== 3) p.push('CST IBS/CBS deve ter 3 dígitos.');
   const itemLista = onlyDigits(srv.item_lista_servico);
   const nbs = onlyDigits(config.nfse_codigo_nbs || '');
-  const codigoMunicipal = onlyDigits(srv.codigo_tributario_municipio);
-  if (itemLista === '0716' && codigoMunicipal === '1401') {
-    p.push('Código de tributação municipal 1401 corresponde ao item 14.01 e não pode ser usado com o item rural 07.16. Informe o código municipal do 07.16 ou deixe o campo vazio se o município aceitar.');
-  }
   if (itemLista === '0716' && nbs && nbs !== '119011000') {
     p.push('Correlação fiscal inválida: o item LC 116 07.16 exige o NBS agrícola 1.1901.10.00 (119011000).');
   }
@@ -174,16 +169,69 @@ function validar(config: any, os: any, srv: any): string[] {
     p.push('Correlação fiscal inválida: o NBS agrícola 1.1901.10.00 deve ser usado com o item LC 116 07.16.');
   }
   if (srv.valor_servicos <= 0) p.push('Valor dos serviços deve ser maior que zero.');
-  if (!srv.discriminacao?.trim()) p.push('Discriminação do serviço não informada.');
+  const descricao = String(srv.discriminacao || '').trim();
+  if (!descricao) p.push('Discriminação do serviço não informada.');
+  else if (descricao.length > 1000) p.push('Discriminação do serviço deve ter até 1000 caracteres (limite da NFS-e Nacional).');
   const cli = os.clientes;
   if (!cli) { p.push('A OS precisa ter um cliente cadastrado.'); return p; }
   if (![11, 14].includes(onlyDigits(cli.cpf_cnpj).length)) p.push('CPF/CNPJ do tomador inválido.');
-  if (!cli.endereco) p.push('Tomador sem logradouro.');
-  if (!cli.bairro) p.push('Tomador sem bairro.');
-  if (onlyDigits(cli.codigo_municipio).length !== 7) p.push('Tomador sem código IBGE do município.');
-  if (!cli.estado) p.push('Tomador sem UF.');
-  if (onlyDigits(cli.cep).length !== 8) p.push('CEP do tomador inválido.');
+  if (!String(cli.nome || '').trim()) p.push('Tomador sem nome/razão social.');
   return p;
+}
+
+/**
+ * Payload da NFS-e Nacional (DPS) conforme o contrato /v2/nfsen da Focus NFe.
+ * Endereço do tomador, NBS e indicador de operação são opcionais no ambiente nacional;
+ * a alíquota do ISS é calculada pelo município (não vai no payload).
+ */
+function buildPayloadNacional(config: any, os: any, srv: any, serieDps: number, numeroDps: number) {
+  const cli = os.clientes;
+  const doc = onlyDigits(cli.cpf_cnpj);
+  const municipio = onlyDigits(config.codigo_municipio);
+  const cnpj = onlyDigits(config.cnpj);
+  const simples = config.regime_tributario === 1 || config.regime_tributario === 2;
+  const opSimpNac = config.mei ? '2' : simples ? '3' : '1';
+  const cTribMun = onlyDigits(srv.codigo_tributario_municipio);
+  const nbs = onlyDigits(config.nfse_codigo_nbs || '');
+  const indop = onlyDigits(config.nfse_codigo_indop || '');
+  const cliMunicipio = onlyDigits(cli.codigo_municipio);
+  const cliCep = onlyDigits(cli.cep);
+  const cliTelefone = onlyDigits(cli.telefone);
+  return {
+    serie_dps: serieDps,
+    numero_dps: numeroDps,
+    data_emissao: dataEmissaoBrasil(),
+    data_competencia: dataHojeBrasil(),
+    emitente_dps: 1,
+    codigo_municipio_emissora: Number(municipio),
+    cnpj_prestador: cnpj,
+    ...(onlyDigits(config.inscricao_municipal) ? { inscricao_municipal_prestador: onlyDigits(config.inscricao_municipal) } : {}),
+    codigo_opcao_simples_nacional: opSimpNac,
+    regime_especial_tributacao: String(config.nfse_regime_especial_tributacao ?? '0'),
+    ...(doc.length === 14 ? { cnpj_tomador: doc } : { cpf_tomador: doc }),
+    razao_social_tomador: cli.nome,
+    ...(cli.email ? { email_tomador: cli.email } : {}),
+    ...(cliTelefone ? { telefone_tomador: cliTelefone } : {}),
+    ...(cli.endereco ? { logradouro_tomador: cli.endereco } : {}),
+    ...(cli.numero ? { numero_tomador: String(cli.numero) } : {}),
+    ...(cli.complemento ? { complemento_tomador: cli.complemento } : {}),
+    ...(cli.bairro ? { bairro_tomador: cli.bairro } : {}),
+    ...(cliMunicipio.length === 7 ? { codigo_municipio_tomador: cliMunicipio } : {}),
+    ...(cliCep.length === 8 ? { cep_tomador: cliCep } : {}),
+    codigo_municipio_prestacao: municipio,
+    codigo_tributacao_nacional_iss: onlyDigits(srv.codigo_tributacao_nacional),
+    ...(cTribMun.length === 3 ? { codigo_tributacao_municipal_iss: cTribMun } : {}),
+    descricao_servico: String(srv.discriminacao).trim().slice(0, 1000),
+    valor_servico: srv.valor_servicos,
+    tributacao_iss: tributacaoIss(config.nfse_natureza_operacao),
+    tipo_retencao_iss: srv.iss_retido ? 2 : 1,
+    ...(nbs ? { codigo_nbs: nbs } : {}),
+    ...(indop ? { codigo_indicador_operacao: indop } : {}),
+    ibs_cbs_classificacao_tributaria: onlyDigits(config.nfse_ibs_cbs_class_trib || '000001'),
+    ibs_cbs_situacao_tributaria: onlyDigits(config.nfse_ibs_cbs_cst || '000'),
+    finalidade_emissao: 0,
+    ...(config.informacoes_complementares ? { informacoes_complementares: String(config.informacoes_complementares).slice(0, 2000) } : {}),
+  };
 }
 
 async function applyResult(admin: any, config: any, nf: any, data: any) {
@@ -202,7 +250,7 @@ async function applyResult(admin: any, config: any, nf: any, data: any) {
   if (status !== nf.status && status !== 'processando') {
     await admin.from('nota_fiscal_eventos').insert({
       nf_id: nf.id, tipo_evento: status === 'autorizado' ? 'autorizacao' : status,
-      descricao: status === 'autorizado' ? 'NFS-e autorizada pela prefeitura' : (patch.motivo_rejeicao as string), dados_evento: data,
+      descricao: status === 'autorizado' ? 'NFS-e autorizada pelo Emissor Nacional' : (patch.motivo_rejeicao as string), dados_evento: data,
     });
     if (status === 'autorizado' && nf.os_id) {
       await admin.from('ordens_servico').update({ nfe_emitida: true, nfse_numero: patch.numero }).eq('id', nf.os_id);

@@ -19,6 +19,13 @@ import { toast } from "sonner";
 const TABS = ["Dados", "Tomador", "Serviço", "Observações"] as const;
 type Tab = (typeof TABS)[number];
 
+const TRIB_ISS: Record<string, string> = {
+  "1": "Operação tributável",
+  "2": "Imunidade",
+  "3": "Exportação de serviço",
+  "4": "Não incidência",
+};
+
 export default function NovaNfse() {
   const { organization } = useOrganization();
   const navigate = useNavigate();
@@ -28,7 +35,7 @@ export default function NovaNfse() {
   const [ordens, setOrdens] = useState<any[]>([]);
   const [osId, setOsId] = useState(params.get("os") || "");
   const [os, setOs] = useState<any>(null);
-  const [srv, setSrv] = useState({ discriminacao: "", valor_servicos: 0, aliquota: 0, iss_retido: false, item_lista_servico: "", codigo_tributario_municipio: "" });
+  const [srv, setSrv] = useState({ discriminacao: "", valor_servicos: 0, aliquota: 0, iss_retido: false, item_lista_servico: "", codigo_tributario_municipio: "", codigo_tributacao_nacional: "" });
   const [obs, setObs] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -57,6 +64,7 @@ export default function NovaNfse() {
           iss_retido: !!cfg?.nfse_iss_retido,
           item_lista_servico: cfg?.nfse_item_lista_servico || "",
           codigo_tributario_municipio: cfg?.nfse_codigo_tributario_municipio || "",
+          codigo_tributacao_nacional: cfg?.nfse_codigo_tributacao_nacional || "",
         });
       });
   }, [osId, cfg]);
@@ -128,7 +136,8 @@ export default function NovaNfse() {
                   </Select>
                 </div>
                 <Info l="Ambiente" v={cfg?.ambiente === "producao" ? "Produção" : "Homologação (testes)"} />
-                <Info l="Natureza da operação" v={cfg?.nfse_natureza_operacao} />
+                <Info l="Emissor" v="Emissor Nacional (Portal Nacional / DPS)" />
+                <Info l="Tributação do ISSQN" v={TRIB_ISS[cfg?.nfse_natureza_operacao || "1"] || cfg?.nfse_natureza_operacao} />
                 <Info l="Prestador (CNPJ)" v={cfg?.cnpj} />
                 <Info l="Inscrição municipal" v={cfg?.inscricao_municipal} />
                 <Info l="Município (IBGE)" v={cfg?.codigo_municipio} />
@@ -155,10 +164,11 @@ export default function NovaNfse() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5 sm:col-span-2">
                   <Label>Discriminação do serviço *</Label>
-                  <Textarea rows={4} value={srv.discriminacao} onChange={(e) => setSrv({ ...srv, discriminacao: e.target.value })} />
+                  <Textarea rows={4} maxLength={1000} value={srv.discriminacao} onChange={(e) => setSrv({ ...srv, discriminacao: e.target.value })} />
                 </div>
-                <div className="space-y-1.5"><Label>Item da lista (LC 116) *</Label><Input value={srv.item_lista_servico} onChange={(e) => setSrv({ ...srv, item_lista_servico: e.target.value })} placeholder="14.01" /></div>
-                <div className="space-y-1.5"><Label>Código de tributação municipal</Label><Input value={srv.codigo_tributario_municipio} onChange={(e) => setSrv({ ...srv, codigo_tributario_municipio: e.target.value })} /></div>
+                <div className="space-y-1.5"><Label>Código de tributação nacional (cTribNac) *</Label><Input value={srv.codigo_tributacao_nacional} onChange={(e) => setSrv({ ...srv, codigo_tributacao_nacional: e.target.value })} placeholder="6 dígitos" /></div>
+                <div className="space-y-1.5"><Label>Item da lista (LC 116)</Label><Input value={srv.item_lista_servico} onChange={(e) => setSrv({ ...srv, item_lista_servico: e.target.value })} placeholder="07.16" /></div>
+                <div className="space-y-1.5"><Label>Código de tributação municipal (cTribMun)</Label><Input value={srv.codigo_tributario_municipio} onChange={(e) => setSrv({ ...srv, codigo_tributario_municipio: e.target.value })} placeholder="3 dígitos (opcional)" /></div>
                 <div className="space-y-1.5"><Label>Código NBS enviado</Label><Input value={cfg?.nfse_codigo_nbs || "não configurado"} readOnly /></div>
                 {srv.item_lista_servico.replace(/\D/g, "") === "0716" && (
                   <div className="sm:col-span-2 rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
@@ -166,8 +176,8 @@ export default function NovaNfse() {
                       <Sprout className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
                       <p>
                         Para pulverização agrícola, a correlação esperada é <strong>07.16 + NBS 1.1901.10.00</strong>.
-                        O código municipal <strong>1401</strong> pertence ao item 14.01; substitua-o pelo código municipal
-                        correspondente ao 07.16 ou limpe o campo se a prefeitura aceitar o campo vazio.
+                        Confirme o código de tributação nacional (<strong>cTribNac</strong>, 6 dígitos) com o contador.
+                        O código municipal (cTribMun) é opcional e tem 3 dígitos.
                       </p>
                     </div>
                   </div>

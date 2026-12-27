@@ -48,6 +48,9 @@ type Cfg = {
   nfse_ibs_cbs_cst: string;
   mei: boolean;
   nfse_padrao: string;
+  nfse_codigo_tributacao_nacional: string;
+  nfse_regime_especial_tributacao: string;
+  nfse_serie_dps: number | string;
 };
 
 const EMPTY: Cfg = {
@@ -59,7 +62,8 @@ const EMPTY: Cfg = {
   nfse_habilitado: false, nfse_item_lista_servico: "", nfse_codigo_tributario_municipio: "", nfse_codigo_cnae: "",
   nfse_aliquota: 0, nfse_iss_retido: false, nfse_natureza_operacao: "1", nfse_discriminacao_padrao: "",
   nfse_codigo_nbs: "115021000", nfse_codigo_indop: "100301", nfse_ibs_cbs_class_trib: "000001", nfse_ibs_cbs_cst: "000",
-  mei: false, nfse_padrao: "municipal",
+  mei: false, nfse_padrao: "nacional",
+  nfse_codigo_tributacao_nacional: "", nfse_regime_especial_tributacao: "0", nfse_serie_dps: 1,
 };
 
 type AmbienteToken = "homologacao" | "producao";
@@ -83,6 +87,7 @@ const COLUNAS_PUBLICAS = [
   "nfse_codigo_tributario_municipio", "nfse_codigo_cnae", "nfse_aliquota", "nfse_iss_retido",
   "nfse_natureza_operacao", "nfse_discriminacao_padrao", "nfse_codigo_nbs", "nfse_codigo_indop",
   "nfse_ibs_cbs_class_trib", "nfse_ibs_cbs_cst", "mei", "nfse_padrao",
+  "nfse_codigo_tributacao_nacional", "nfse_regime_especial_tributacao", "nfse_serie_dps",
   "token_ultimos4_hom", "token_ultimos4_prod", "token_hom_configurado", "token_prod_configurado",
 ].join(", ");
 
@@ -167,7 +172,7 @@ export function NfeConfigCard() {
       nfse_codigo_nbs: "1.1901.10.00",
     }));
     toast.success("Correlação fiscal aplicada", {
-      description: "Pulverização agrícola: LC 116 07.16 + NBS 1.1901.10.00. Salve a configuração.",
+      description: "Pulverização agrícola: LC 116 07.16 + NBS 1.1901.10.00. Confirme o cTribNac com o contador e salve a configuração.",
     });
   };
 
@@ -190,6 +195,9 @@ export function NfeConfigCard() {
   const save = async () => {
     if (!organization?.id) return;
     if (cfg.habilitado && cfg.cnpj.replace(/\D/g, "").length !== 14) return toast.error("Informe um CNPJ válido do emitente");
+    if (cfg.nfse_habilitado && String(cfg.nfse_codigo_tributacao_nacional || "").replace(/\D/g, "").length !== 6) {
+      return toast.error("Informe o código de tributação nacional (cTribNac) com 6 dígitos para ativar a NFS-e");
+    }
     setSaving(true);
     const payload: Record<string, unknown> = { ...cfg, organization_id: organization.id };
     for (const k of Object.keys(payload)) if (payload[k] === "") payload[k] = null;
@@ -198,6 +206,10 @@ export function NfeConfigCard() {
     payload.nfse_aliquota = Number(cfg.nfse_aliquota) || 0;
     payload.nfse_natureza_operacao = cfg.nfse_natureza_operacao || "1";
     payload.natureza_operacao = cfg.natureza_operacao || "Venda de mercadoria";
+    payload.nfse_padrao = "nacional";
+    payload.nfse_serie_dps = Number(cfg.nfse_serie_dps) || 1;
+    payload.nfse_regime_especial_tributacao = cfg.nfse_regime_especial_tributacao || "0";
+    payload.nfse_codigo_tributacao_nacional = String(cfg.nfse_codigo_tributacao_nacional || "").replace(/\D/g, "") || null;
     const { error } = await supabase.from("nfe_config").upsert(payload as any, { onConflict: "organization_id" });
     setSaving(false);
     if (error) toast.error("Erro ao salvar configuração fiscal: " + error.message);
@@ -297,9 +309,9 @@ export function NfeConfigCard() {
             <div className="flex items-center justify-between rounded-lg border p-3 sm:col-span-2">
               <div>
                 <p className="font-medium text-sm">Empresa é MEI</p>
-                <p className="text-xs text-muted-foreground">Microempreendedor Individual: ISS fica 0% (pago no DAS) e a NFS-e passa a ser emitida pelo Gov.br.</p>
+                <p className="text-xs text-muted-foreground">Microempreendedor Individual: ISS fica 0% (pago no DAS) e a NFS-e é emitida pelo Emissor Nacional.</p>
               </div>
-              <Switch checked={cfg.mei} onCheckedChange={(v) => setCfg((c) => ({ ...c, mei: v, ...(v ? { nfse_padrao: "nacional", nfse_aliquota: 0, regime_tributario: 1 } : {}) }))} />
+              <Switch checked={cfg.mei} onCheckedChange={(v) => setCfg((c) => ({ ...c, mei: v, ...(v ? { nfse_aliquota: 0, regime_tributario: 1 } : {}) }))} />
             </div>
           </div>
           </div>
@@ -345,17 +357,11 @@ export function NfeConfigCard() {
             <Switch checked={cfg.nfse_habilitado} onCheckedChange={(v) => set("nfse_habilitado", v)} />
           </div>
           <div className="space-y-1.5">
-            <Label>Onde emitir a NFS-e</Label>
-            <Select value={cfg.nfse_padrao} onValueChange={(v) => set("nfse_padrao", v)}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="municipal">Prefeitura (padrão municipal)</SelectItem>
-                <SelectItem value="nacional">Gov.br (Emissor Nacional / DPS)</SelectItem>
-              </SelectContent>
-            </Select>
-            {cfg.mei && cfg.nfse_padrao !== "nacional" && (
-              <p className="text-xs text-muted-foreground">MEI deve emitir pelo Emissor Nacional (Gov.br).</p>
-            )}
+            <Label>Emissor da NFS-e</Label>
+            <div className="rounded-lg border border-primary/25 bg-primary/5 p-3 text-xs text-muted-foreground">
+              A NFS-e é emitida pelo <strong>Emissor Nacional (Portal Nacional / DPS)</strong> via Focus NFe.
+              A emissão pelo webservice da prefeitura não é mais utilizada para novas notas.
+            </div>
           </div>
           <div className="rounded-lg border border-primary/25 bg-primary/5 p-3 space-y-2">
             <div className="flex items-start gap-2">
@@ -363,8 +369,9 @@ export function NfeConfigCard() {
               <div className="space-y-1">
                 <p className="text-sm font-medium">Pulverização agrícola com drones</p>
                 <p className="text-xs text-muted-foreground">
-                  Use a correlação rural <strong>07.16 + 1.1901.10.00</strong>. O município ou o contador
-                  pode exigir outro enquadramento, então o preset não é aplicado automaticamente.
+                  Use a correlação rural <strong>07.16 + 1.1901.10.00</strong> e confirme o código de
+                  tributação nacional (cTribNac, 6 dígitos) com o contador. O preset não substitui
+                  essa definição.
                 </p>
               </div>
             </div>
@@ -373,28 +380,44 @@ export function NfeConfigCard() {
             </Button>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <F cfg={cfg} set={set} label="Item da lista de serviço (LC 116) *" k="nfse_item_lista_servico" placeholder="Ex.: 14.01" />
-            <F cfg={cfg} set={set} label="Código de tributação do município" k="nfse_codigo_tributario_municipio" placeholder="Código municipal correspondente ao 07.16" />
+            <F cfg={cfg} set={set} label="Código de tributação nacional (cTribNac) *" k="nfse_codigo_tributacao_nacional" inputMode="numeric" placeholder="6 dígitos — ex.: 071601" />
+            <F cfg={cfg} set={set} label="Item da lista de serviço (LC 116)" k="nfse_item_lista_servico" placeholder="Ex.: 07.16 (correlação)" />
+            <F cfg={cfg} set={set} label="Código de tributação municipal (cTribMun)" k="nfse_codigo_tributario_municipio" placeholder="3 dígitos (opcional)" />
+            <F cfg={cfg} set={set} label="Série da DPS" k="nfse_serie_dps" type="number" min={1} max={49999} />
             <F cfg={cfg} set={set} label="CNAE" k="nfse_codigo_cnae" inputMode="numeric" />
             <F cfg={cfg} set={set} label="Código NBS" k="nfse_codigo_nbs" inputMode="numeric" placeholder="Ex.: 1.1901.10.00" />
             <F cfg={cfg} set={set} label="Indicador da operação (INDOP)" k="nfse_codigo_indop" inputMode="numeric" placeholder="Ex.: 100301" />
             <F cfg={cfg} set={set} label="Classificação tributária IBS/CBS" k="nfse_ibs_cbs_class_trib" inputMode="numeric" placeholder="Ex.: 000001" />
             <F cfg={cfg} set={set} label="CST IBS/CBS" k="nfse_ibs_cbs_cst" inputMode="numeric" placeholder="Ex.: 000" />
-            <F cfg={cfg} set={set} label="Alíquota ISS (%)" k="nfse_aliquota" type="number" step="0.01" min={0} />
             <div className="space-y-1.5">
-              <Label>Natureza da operação (NFS-e)</Label>
-              <Select value={cfg.nfse_natureza_operacao} onValueChange={(v) => set("nfse_natureza_operacao", v)}>
+              <Label>Regime especial de tributação</Label>
+              <Select value={cfg.nfse_regime_especial_tributacao} onValueChange={(v) => set("nfse_regime_especial_tributacao", v)}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="1">1 — Tributação no município</SelectItem>
-                  <SelectItem value="2">2 — Tributação fora do município</SelectItem>
-                  <SelectItem value="3">3 — Isenção</SelectItem>
-                  <SelectItem value="4">4 — Imune</SelectItem>
-                  <SelectItem value="5">5 — Exigibilidade suspensa (judicial)</SelectItem>
-                  <SelectItem value="6">6 — Exigibilidade suspensa (administrativa)</SelectItem>
+                  <SelectItem value="0">0 — Nenhum</SelectItem>
+                  <SelectItem value="1">1 — Ato Cooperado (Cooperativa)</SelectItem>
+                  <SelectItem value="2">2 — Estimativa</SelectItem>
+                  <SelectItem value="3">3 — Microempresa Municipal</SelectItem>
+                  <SelectItem value="4">4 — Notário ou Registrador</SelectItem>
+                  <SelectItem value="5">5 — Profissional Autônomo</SelectItem>
+                  <SelectItem value="6">6 — Sociedade de Profissionais</SelectItem>
+                  <SelectItem value="9">9 — Outros</SelectItem>
                 </SelectContent>
               </Select>
             </div>
+            <div className="space-y-1.5">
+              <Label>Tributação do ISSQN</Label>
+              <Select value={cfg.nfse_natureza_operacao} onValueChange={(v) => set("nfse_natureza_operacao", v)}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="1">1 — Operação tributável</SelectItem>
+                  <SelectItem value="2">2 — Imunidade</SelectItem>
+                  <SelectItem value="3">3 — Exportação de serviço</SelectItem>
+                  <SelectItem value="4">4 — Não incidência</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <F cfg={cfg} set={set} label="Alíquota ISS (%) — estimativa local" k="nfse_aliquota" type="number" step="0.01" min={0} />
             <div className="flex items-center justify-between rounded-lg border p-3">
               <Label>ISS retido pelo tomador</Label>
               <Switch checked={cfg.nfse_iss_retido} onCheckedChange={(v) => set("nfse_iss_retido", v)} />
@@ -402,8 +425,8 @@ export function NfeConfigCard() {
           </div>
           <div className="space-y-1.5">
             <Label>Discriminação padrão do serviço (opcional)</Label>
-            <Textarea rows={2} value={cfg.nfse_discriminacao_padrao} onChange={(e) => set("nfse_discriminacao_padrao", e.target.value)}
-              placeholder="Se vazio, usa os serviços lançados na OS." />
+            <Textarea rows={2} maxLength={1000} value={cfg.nfse_discriminacao_padrao} onChange={(e) => set("nfse_discriminacao_padrao", e.target.value)}
+              placeholder="Se vazio, usa os serviços lançados na OS. Limite de 1000 caracteres na NFS-e Nacional." />
           </div>
         </section>
 

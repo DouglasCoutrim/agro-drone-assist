@@ -1079,6 +1079,7 @@ export type Database = {
           nfse_codigo_cnae: string | null
           nfse_codigo_indop: string | null
           nfse_codigo_nbs: string | null
+          nfse_codigo_tributacao_nacional: string | null
           nfse_codigo_tributario_municipio: string | null
           nfse_discriminacao_padrao: string | null
           nfse_habilitado: boolean
@@ -1088,6 +1089,9 @@ export type Database = {
           nfse_item_lista_servico: string | null
           nfse_natureza_operacao: string
           nfse_padrao: string
+          nfse_proximo_numero_dps: number
+          nfse_regime_especial_tributacao: string
+          nfse_serie_dps: number
           nome_fantasia: string | null
           numero: string | null
           organization_id: string
@@ -1122,6 +1126,7 @@ export type Database = {
           nfse_codigo_cnae?: string | null
           nfse_codigo_indop?: string | null
           nfse_codigo_nbs?: string | null
+          nfse_codigo_tributacao_nacional?: string | null
           nfse_codigo_tributario_municipio?: string | null
           nfse_discriminacao_padrao?: string | null
           nfse_habilitado?: boolean
@@ -1131,6 +1136,9 @@ export type Database = {
           nfse_item_lista_servico?: string | null
           nfse_natureza_operacao?: string
           nfse_padrao?: string
+          nfse_proximo_numero_dps?: number
+          nfse_regime_especial_tributacao?: string
+          nfse_serie_dps?: number
           nome_fantasia?: string | null
           numero?: string | null
           organization_id: string
@@ -1165,6 +1173,7 @@ export type Database = {
           nfse_codigo_cnae?: string | null
           nfse_codigo_indop?: string | null
           nfse_codigo_nbs?: string | null
+          nfse_codigo_tributacao_nacional?: string | null
           nfse_codigo_tributario_municipio?: string | null
           nfse_discriminacao_padrao?: string | null
           nfse_habilitado?: boolean
@@ -1174,6 +1183,9 @@ export type Database = {
           nfse_item_lista_servico?: string | null
           nfse_natureza_operacao?: string
           nfse_padrao?: string
+          nfse_proximo_numero_dps?: number
+          nfse_regime_especial_tributacao?: string
+          nfse_serie_dps?: number
           nome_fantasia?: string | null
           numero?: string | null
           organization_id?: string
@@ -1210,6 +1222,7 @@ export type Database = {
           emitida_por: string | null
           id: string
           motivo_rejeicao: string | null
+          nfse_padrao: string | null
           numero: string | null
           organization_id: string
           os_id: string | null
@@ -1245,6 +1258,7 @@ export type Database = {
           emitida_por?: string | null
           id?: string
           motivo_rejeicao?: string | null
+          nfse_padrao?: string | null
           numero?: string | null
           organization_id: string
           os_id?: string | null
@@ -1280,6 +1294,7 @@ export type Database = {
           emitida_por?: string | null
           id?: string
           motivo_rejeicao?: string | null
+          nfse_padrao?: string | null
           numero?: string | null
           organization_id?: string
           os_id?: string | null
@@ -3889,6 +3904,13 @@ export type Database = {
       settle_technician_payout_invoice: {
         Args: { _invoice_id: string; _paid: boolean; _reason?: string }
         Returns: Json
+      }
+      reservar_numero_dps: {
+        Args: { _org: string }
+        Returns: {
+          numero_dps: number
+          serie_dps: number
+        }[]
       }
       reservar_numero_nfe: {
         Args: { _org: string }

@@ -1,7 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeaders } from '../_shared/cors.ts';
 import { z } from 'npm:zod@3';
-import { focusErrorMessage, focusRequest, withFocusToken } from '../_shared/focus-nfe.ts';
+import { focusErrorMessage, focusRequest, withFocusToken, rotaNfse, padraoNotaNfse } from '../_shared/focus-nfe.ts';
 
 const Body = z.object({
   nf_id: z.string().uuid(),
@@ -46,7 +46,7 @@ Deno.serve(async (req) => {
     if (!configRaw) return json({ error: 'Configuração fiscal não encontrada' }, 400);
     const cfg = await withFocusToken(admin, { ...configRaw, ambiente: nf.ambiente });
 
-    const rota = nf.tipo === 'nfse' ? 'nfse' : 'nfe';
+    const rota = nf.tipo === 'nfse' ? rotaNfse(padraoNotaNfse(nf, configRaw)) : 'nfe';
     const r = await focusRequest(cfg, 'DELETE', `/v2/${rota}/${encodeURIComponent(nf.referencia)}`, { justificativa: motivo });
     if (!r.ok || (r.data?.status && r.data.status !== 'cancelado')) {
       return json({ error: focusErrorMessage(r.data) }, 422);

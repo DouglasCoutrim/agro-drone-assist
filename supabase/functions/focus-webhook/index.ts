@@ -2,7 +2,7 @@
 // O corpo do aviso não é confiável: usamos só a referência e reconsultamos a Focus com o token da empresa.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeaders } from '../_shared/cors.ts';
-import { absoluteUrl, focusErrorMessage, focusRequest, mapStatus, withFocusToken } from '../_shared/focus-nfe.ts';
+import { absoluteUrl, focusErrorMessage, focusRequest, mapStatus, withFocusToken, rotaNfse, padraoNotaNfse } from '../_shared/focus-nfe.ts';
 import { baixarEstoqueDevolucao, entradaEstoqueDevolucaoVenda } from '../_shared/devolucao-estoque.ts';
 
 function json(data: unknown, status = 200) {
@@ -33,8 +33,10 @@ Deno.serve(async (req) => {
     if (!configRaw) return json({ ok: true, ignorado: 'sem configuração' });
 
     const cfg = await withFocusToken(admin, { ...configRaw, ambiente: nf.ambiente });
-    const tipo = nf.tipo === 'nfse' ? 'nfse' : 'nfe';
-    const r = await focusRequest(cfg, 'GET', `/v2/${tipo}/${encodeURIComponent(ref)}`);
+    const ehNfse = nf.tipo === 'nfse';
+    // A rota segue o padrão gravado na nota: /v2/nfsen (Emissor Nacional) ou /v2/nfse (legado municipal).
+    const rota = ehNfse ? rotaNfse(padraoNotaNfse(nf, configRaw)) : 'nfe';
+    const r = await focusRequest(cfg, 'GET', `/v2/${rota}/${encodeURIComponent(ref)}`);
     if (!r.ok) return json({ ok: true, ignorado: 'consulta falhou' });
     const data = r.data;
     const status = mapStatus(data?.status);
@@ -42,18 +44,18 @@ Deno.serve(async (req) => {
 
     const patch: Record<string, unknown> = { status, payload_retorno: data };
     if (status === 'autorizado') {
-      Object.assign(patch, tipo === 'nfe' ? {
+      Object.assign(patch, ehNfse ? {
+        numero: data.numero ? String(data.numero) : nf.numero,
+        chave_acesso: data.codigo_verificacao || nf.chave_acesso,
+        xml_url: absoluteUrl(cfg, data.caminho_xml_nota_fiscal),
+        pdf_url: data.url_danfse || data.url || absoluteUrl(cfg, data.caminho_pdf_nota_fiscal),
+      } : {
         numero: data.numero ? String(data.numero) : nf.numero,
         serie: data.serie ? String(data.serie) : nf.serie,
         chave_acesso: data.chave_nfe ? String(data.chave_nfe).replace(/^NFe/, '') : nf.chave_acesso,
         protocolo: data.protocolo || null,
         xml_url: absoluteUrl(cfg, data.caminho_xml_nota_fiscal),
         pdf_url: absoluteUrl(cfg, data.caminho_danfe),
-      } : {
-        numero: data.numero ? String(data.numero) : nf.numero,
-        chave_acesso: data.codigo_verificacao || nf.chave_acesso,
-        xml_url: absoluteUrl(cfg, data.caminho_xml_nota_fiscal),
-        pdf_url: data.url_danfse || data.url || absoluteUrl(cfg, data.caminho_pdf_nota_fiscal),
       }, { emitida_em: new Date().toISOString(), motivo_rejeicao: null });
     } else if (status === 'rejeitado' || status === 'denegado') {
       patch.motivo_rejeicao = focusErrorMessage(data);
@@ -70,7 +72,7 @@ Deno.serve(async (req) => {
       await admin.from('vendas').update({ nf_numero: patch.numero, nf_chave: patch.chave_acesso, nf_emitida_em: patch.emitida_em, nf_provider: 'focusnfe' })
         .eq('id', nf.venda_id).eq('organization_id', nf.organization_id);
     }
-    if (status === 'autorizado' && tipo === 'nfe' && !nf.venda_id && !nf.os_id) {
+    if (status === 'autorizado' && !ehNfse && !nf.venda_id && !nf.os_id) {
       await baixarEstoqueDevolucao(admin, nf.id);
       await entradaEstoqueDevolucaoVenda(admin, nf.id);
     }

@@ -1564,3 +1564,53 @@ executados). Sem e2e novo (edição exige platform admin).
 **Limites.** Ilustrações decorativas (mockup do painel e visuais dos cards) e ícones são fixos;
 textos calculados de preço continuam derivados de `subscription_plans` + ciclo. Roteiro em
 `docs/commits/gestao-site-editor-completo.md`.
+
+## 2026-12-27 (6) — NFS-e Nacional (Emissor Nacional / DPS) via Focus NFe `/v2/nfsen`
+
+**Contrato confirmado na documentação oficial da Focus** (página `nfse-nacional`, OpenAPI
+`nfse_nacional.yaml` e `campos.focusnfe.com.br/nfse_nacional/EmissaoDPSXml.html`, lidos via
+`pg_net`): emitir `POST /v2/nfsen?ref=`, consultar `GET /v2/nfsen/{ref}`, cancelar
+`DELETE /v2/nfsen/{ref}` (`{ justificativa }`) e webhook evento `nfsen`. O payload nacional é
+achatado (snake_case), com `serie_dps`, `numero_dps`, `codigo_municipio_emissora`,
+`cnpj_prestador`, `codigo_opcao_simples_nacional`, `regime_especial_tributacao`,
+`codigo_tributacao_nacional_iss` (cTribNac, 6, obrigatório), `codigo_municipio_prestacao`,
+`descricao_servico` (≤1000), `valor_servico`, `tributacao_iss`, `tipo_retencao_iss`,
+`ibs_cbs_classificacao_tributaria` (6, obrigatório), `ibs_cbs_situacao_tributaria` (3,
+obrigatório), `finalidade_emissao` (0), tomador com `cpf_tomador`/`cnpj_tomador` e endereço
+opcional. A alíquota do ISS **não** vai no payload (o município calcula).
+
+**Decisões.** Novas NFS-e saem só pelo Emissor Nacional; `/v2/nfse` fica como legado para
+consulta/cancelamento/webhook das notas antigas. A rota é decidida por
+`nota_fiscal_emitida.nfse_padrao` (`nacional`/`municipal`; backfill `municipal` no histórico) via
+`rotaNfse()`/`padraoNotaNfse()` em `_shared/focus-nfe.ts`. Numeração da DPS reservada no servidor
+pela RPC `reservar_numero_dps(_org)` (só `service_role`). `nfse_natureza_operacao` passou para a
+semântica nacional (1 tributável, 2 imunidade, 3 exportação, 4 não incidência) com remapeamento
+dos valores antigos. cTribNac virou campo obrigatório de configuração
+(`nfse_codigo_tributacao_nacional`); cTribMun (3 dígitos) é opcional e reaproveita
+`nfse_codigo_tributario_municipio`. `nfse_aliquota` serve só para estimativa local.
+
+**Banco (aplicado via SQL, sem arquivo em `supabase/migrations/`).** `nfe_config` ganhou
+`nfse_codigo_tributacao_nacional`, `nfse_regime_especial_tributacao` (default `'0'`, check 0–6/9),
+`nfse_serie_dps` e `nfse_proximo_numero_dps`; `nfse_padrao` default/valores → `'nacional'`;
+`nota_fiscal_emitida` ganhou `nfse_padrao` (check) com backfill `'municipal'`; RPC
+`reservar_numero_dps`; view `nfe_config_publica` recriada com as colunas novas (security_invoker e
+grants mantidos). SQL completo em `docs/commits/nfse-nacional-focus.md`.
+
+**Backend.** `emitir-nfse-os` reescrito (payload nacional, `buildPayloadNacional`, reserva da DPS,
+grava `nfse_padrao: 'nacional'`, polling em `/v2/nfsen`; `consultar` pela rota da nota; validação
+nacional com cTribNac 6 dígitos, IBS/CBS 6/3, discriminação ≤1000, IM e endereço do tomador
+opcionais). `cancelar-nota-fiscal` e `focus-webhook` usam a rota da nota. `emitir-nfe-venda`
+(diagnóstico) registra hook `nfsen` e exige `habilita_nfsen_producao`/`habilita_nfsen_homologacao`
+do ambiente.
+
+**Frontend.** `NfeConfigCard` sem o select de prefeitura (aviso fixo do Emissor Nacional), novos
+campos cTribNac/Série da DPS/Regime especial/Tributação do ISSQN, alíquota rotulada como
+estimativa local, validação de cTribNac ao habilitar NFS-e. `NovaNfse` com cTribNac editável,
+cTribMun 3 dígitos e textos do Emissor Nacional. `types.ts` atualizado (colunas e RPC).
+
+**Verificação.** `run_type_checks` nos arquivos alterados sem erros (42 erros pré-existentes fora
+do escopo). Não executados: chamadas reais à Focus, build de produção e testes e2e (os dois specs
+existentes são de lógica pura e não foram afetados). Estado do banco: as 2 configurações existentes
+estão em `nacional` com `nfse_codigo_tributacao_nacional = null` — **preencher o cTribNac em
+Fiscal → Configuração antes de emitir** (a emissão é bloqueada com mensagem clara enquanto faltar).
+Roteiro manual de homologação em `docs/commits/nfse-nacional-focus.md`.
