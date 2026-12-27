@@ -1108,3 +1108,68 @@ financeiro, 2 itens. Usuário sem perfil: tudo 0. Função de diagnóstico tempo
 aqui); teste manual: login outlook.com → `/admin/dashboard`, F5 continua no painel, abrir
 `/dashboard` ou `/ordens-servico` volta ao painel; login yahoo.com → dashboard AGROTECHNICA
 sem outras empresas. Registro em `docs/commits/isolamento-platform-admin-e-tenants.md`.
+
+## 2026-12-27 — Auditoria de vazamentos (2ª rodada) e hardening final
+
+**Pedido.** Confirmar se ainda existiam vazamentos e, se necessário, criar tabelas separadas
+para isolar os dados do admin da plataforma dos tenants.
+
+**Achados reais corrigidos no banco (aplicado via SQL):**
+1. **`registrar_recebimento_os` era executável por `anon`** e a guarda interna pulava as
+   checagens quando `auth.uid()` era nulo — visitante sem login conseguia lançar recebimento
+   em OS de qualquer empresa. `EXECUTE` revogado de `anon`/`public` (mantido para
+   `authenticated`/`service_role`) e adicionada guarda interna: `auth.uid()` nulo só passa
+   quando `auth.role() = 'service_role'`.
+2. **`reverter_alteracao` sem escopo de organização** (admin de um tenant podia desfazer
+   auditoria de outro; SQL dinâmico concatenava `value::text`). Reescrita: exige admin da
+   própria org, compara `audit_trail.organization_id` com `get_user_org_id(auth.uid())`,
+   whitelist de tabelas com `organization_id`, `jsonb_populate_record` parametrizado e
+   auditoria da reversão. Platform admin não reverte mais dados de tenant.
+3. **`admin_audit_log` SELECT vazava todos os tenants**: o ramo `OR has_role(auth.uid(),'admin')`
+   estava solto. Nova política exige `organization_id = get_user_org_id(...)` para admin de
+   tenant; platform admin continua vendo tudo pelo painel.
+4. **`fiscal_regras` tinha SELECT `true`** para authenticated (23 linhas, 5 orgs). Nova política
+   libera só a própria org ou as linhas globais (`organization_id IS NULL`); removida a policy
+   de platform admin nas linhas de tenant.
+5. **`empresa_config`**: policy `auth.uid() = owner_id` sem organização foi restrita à própria
+   org.
+6. **Helpers `SECURITY DEFINER` internos** executáveis por authenticated
+   (`reservar_numero_nfe`, `tech_sale_commission`, `recalcular_contas_apos_estorno`,
+   `recalc_os_commission_internal`, `repassar_os_sem_recebimento`) revogados de
+   `authenticated/anon/public`, só `service_role`. `venda_linha_calcular` (usado por
+   `criar_venda`/`editar_venda`, que são INVOKER) ganhou guarda de organização por dentro.
+7. **`storage.objects` os-anexos**: DELETE de admin agora exige que o caminho/OS/anexo seja da
+   própria organização.
+8. **`organizations`**: novo gatilho `protect_org_billing_fields` bloqueia alteração de
+   plano/status/valores/limites/cortesia/VIP/bloqueio/`owner_id`/`slug` por usuário autenticado
+   que não seja platform admin (service role e painel admin seguem livres).
+9. **`profiles`**: gatilho de proteção passou a bloquear também `nivel_tecnico` e
+   `valor_hora_tecnica` para quem não é admin da própria org.
+10. **`anon`**: revogados todos os privilégios de tabela no schema `public`; só ficaram
+    `SELECT` em `site_config` e `subscription_plans` (landing/checkout). `anon` não executa
+    nenhuma RPC além dos 4 helpers usados em policies.
+
+**Sobre tabelas separadas.** Não foi necessário criar tabelas novas: o admin da plataforma já
+tem identidade separada em `platform_admins` (sem `profiles.organization_id` e sem papéis em
+`user_roles`) e os dados de plataforma já ficam em tabelas próprias (`tenant_invoices`,
+`checkout_sessions`, `payment_webhook_events`, `subscription_plans`, `site_config`, `wiki_*`,
+`relatorio_fontes`, linhas de plataforma em `admin_audit_log`). O painel lê apenas metadados de
+tenant (`organizations`, `profiles`, `user_roles`, `support_*`), controlados por RLS; todas as
+tabelas operacionais ficam fechadas ao platform admin. Duplicar `organizations`/`profiles` em
+outras tabelas quebraria FKs e RLS sem ganho real.
+
+**Verificado (simulação de RLS com `request.jwt.claims` + `set local role authenticated`):**
+AGROTECHNICA admin: 1 org, 49 OS, 33 clientes, 108 financeiro, 11 `fiscal_regras` (3 da org +
+8 globais), 4 profiles; EletrikBikeCrt: 1 org, 1 cliente, 0 OS, 11 `fiscal_regras`;
+Volt Master: 1 org, 0 OS, 0 clientes; platform admin: 6 orgs, 11 profiles, 13 user_roles,
+1 tenant_invoice, 8 `fiscal_regras` globais, **0 OS/clientes/financeiro/audit_trail/
+empresa_config**. Testes de guarda confirmaram: `reverter_alteracao` cross-org recusado,
+`organizations.plan` recusado, `profiles.organization_id` recusado,
+`recalc_os_commission_internal` sem permissão para authenticated; `anon` só lê
+`site_config`/`subscription_plans` e recebe `permission denied` em `ordens_servico`/`profiles`.
+Funções temporárias de diagnóstico removidas.
+
+**Pendente.** `npm run lint`, `npx tsc --noEmit`, `npm run build`, `npm test`, e2e (sem runner
+aqui); teste manual do botão "Desfazer" da Auditoria (reverter alteração na própria org) e do
+salvar Configurações da Empresa. Registro em
+`docs/commits/auditoria-isolamento-segunda-rodada.md`.

@@ -118,6 +118,39 @@ automaticamente ao salvar.
   auxiliares usadas em policies de RLS (`get_user_org_id`, `has_role`, `is_admin_or_tecnico`,
   `is_platform_admin`). Objeto novo aplicado por SQL: se for função chamada por policy, ela
   precisa de `GRANT EXECUTE ... TO anon`; se for RPC de app, só `authenticated`/`service_role`.
+- **Segunda rodada da auditoria de isolamento (2026-12-27):** regras que não podem regredir:
+  - Policy de escrita/leitura que usa `has_role(..., 'admin')` **sempre** soma
+    `organization_id = get_user_org_id(auth.uid())` — `OR has_role(...)` solto vaza todos os
+    tenants (foi o caso da SELECT de `admin_audit_log`, corrigida).
+  - `registrar_recebimento_os` não é executável por `anon` (EXECUTE revogado de `anon`/`public`,
+    mantido para `authenticated`/`service_role`) e a guarda interna só aceita `auth.uid()` nulo
+    quando `auth.role() = 'service_role'` (PostgREST de Edge Function/cron), nunca visitante.
+  - RPCs financeiras que usam o padrão `_uid is not null ...` dependem do REVOKE de `anon`:
+    não devolver EXECUTE a `anon`/`public`.
+  - `fiscal_regras`: SELECT só da própria organização ou das linhas globais
+    (`organization_id IS NULL`); sem policy de platform admin em linhas de tenant.
+  - `reverter_alteracao`: só admin da própria organização, compara `audit_trail.organization_id`
+    com `get_user_org_id(auth.uid())`, aceita apenas tabelas da whitelist com `organization_id`,
+    usa SQL parametrizado (`jsonb_populate_record`), nunca `value::text` concatenado, e recusa
+    reversão quando o `antes` contém valores mascarados (`***`).
+  - Helpers internos `SECURITY DEFINER` sem guarda própria (`reservar_numero_nfe`,
+    `tech_sale_commission`, `recalcular_contas_apos_estorno`, `recalc_os_commission_internal`,
+    `repassar_os_sem_recebimento`) têm EXECUTE só para `service_role`. `venda_linha_calcular` é
+    chamado por `criar_venda`/`editar_venda` (SECURITY INVOKER) e por isso valida
+    `_organization_id = get_user_org_id(auth.uid())` por dentro.
+  - `organizations`: gatilho `protect_org_billing_fields` bloqueia plano/status/cortesia/bloqueio/
+    VIP/limites/`owner_id`/`slug` para usuário autenticado que não é platform admin (service role
+    e painel admin continuam podendo). `profiles` também protege `nivel_tecnico` e
+    `valor_hora_tecnica` (só admin da própria org altera).
+  - `anon` não tem privilégio em tabela nenhuma de `public` além de `SELECT` em `site_config` e
+    `subscription_plans` (landing/checkout), e não executa RPC além dos 4 helpers de policy.
+  - Na `storage.objects` do bucket `os-anexos`, DELETE exige `admin` **e** que o caminho/OS/anexo
+    pertença à organização do usuário.
+  - Avaliação de separação física: o admin da plataforma já tem identidade própria em
+    `platform_admins` e dados de plataforma em tabelas próprias (`tenant_invoices`,
+    `checkout_sessions`, `payment_webhook_events`, `subscription_plans`, `site_config`, `wiki_*`,
+    `relatorio_fontes`, `admin_audit_log`). Só `organizations`, `profiles`, `user_roles` e
+    `support_*` são metadados de tenant lidos pelo painel — mantidos por RLS, sem duplicar tabelas.
 - Edge Function nova importa `corsHeaders` de `_shared/cors.ts`, que devolve
   `Access-Control-Allow-Origin: '*'`. Motivo: o cabeçalho é estático e o mesmo app roda
   em produção (`https://livreos.net`), no preview do editor e em domínios próprios; com
@@ -474,13 +507,14 @@ painel do Admin Master) ficam fora deste padrão.
 - **RLS de platform admin só nas tabelas do painel:** `organizations`, `profiles`,
   `user_roles`, `tenant_invoices`, `checkout_sessions`, `payment_webhook_events`,
   `subscription_plans`, `support_tickets`/`support_messages`, `site_config`,
-  `platform_admins`, `admin_audit_log`, `wiki_*` e catálogos globais (`fiscal_regras`,
-  `relatorio_fontes`). As tabelas operacionais dos tenants (`ordens_servico`, `itens_os`,
+  `platform_admins`, `admin_audit_log`, `wiki_*` e catálogos globais (`relatorio_fontes`;
+  em `fiscal_regras` o platform admin só alcança as linhas globais `organization_id IS NULL`,
+  nunca as regras de um tenant). As tabelas operacionais dos tenants (`ordens_servico`, `itens_os`,
   `clientes`, `orcamentos`, `financeiro`, `itens_estoque`, `movimentacoes_estoque`,
   `os_anexos`, `os_historico`, `contas_receber`, `contas_receber_os`, `empresa_config`,
   `notifications`, `audit_trail`, faturas de saque/comissão) **não** têm política para
   platform admin — não recriar sem necessidade real do painel. A conta do platform admin
-  também não deve ter papéis de tenant em `user_roles`.
+  também não deve ter papéis de tenant em `user_roles` nem `profiles.organization_id`.
 - **Isolamento entre tenants na RLS:** toda política de tabela com `organization_id` usa
   `get_user_org_id(auth.uid())`. Nunca usar `has_role(auth.uid(),'admin')` sozinho (a
   política antiga `"Admins view all organizations"` deixava qualquer admin de tenant listar
