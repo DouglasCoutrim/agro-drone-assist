@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { HostLink } from '@/components/routing/HostLink';
@@ -6,16 +6,12 @@ import { appUrlFor, loginUrlFor } from '@/lib/host-routing';
 import { useAuth } from '@/hooks/useAuth';
 import { usePublicPlans } from '@/hooks/usePublicPlans';
 import { useSiteConfig } from '@/hooks/useSiteConfig';
-import { instagramUrl, whatsappUrl } from '@/lib/site-config';
+import { applySiteTokens, instagramUrl, whatsappUrl, type ModuleCardId } from '@/lib/site-config';
 import { PlanComparison } from '@/components/plans/PlanComparison';
 import { GlossaryTabs } from '@/components/landing/GlossaryTabs';
 import {
   BILLING_CYCLES,
-  FEATURE_GLOSSARY,
-  NOTAS_FISCAIS_INFO,
   NOTAS_FISCAIS_MODULE,
-  PUBLIC_FAQ,
-  SYSTEM_EXPLANATION,
   computePlanPrice,
   cycleDiscountText,
   formatPlanPrice,
@@ -56,44 +52,27 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
-const SEGMENTS = [
-  { title: 'Lojas e comércio', text: 'Venda, estoque, clientes e caixa com menos retrabalho.', icon: ShoppingBag },
-  { title: 'Empresas agropecuárias', text: 'Produtos, pedidos e relacionamento com o produtor organizados.', icon: Package },
-  { title: 'Prestadores de serviço', text: 'Propostas, agenda, atendimento e financeiro em um só fluxo.', icon: Wrench },
-  { title: 'Assistências técnicas', text: 'Ordens de serviço, peças e histórico de cada equipamento.', icon: ClipboardList },
-];
+// Ícones e ilustrações são fixos por posição/card; os textos vêm de `site_config` (painel).
+const SEGMENT_ICONS: LucideIcon[] = [ShoppingBag, Package, Wrench, ClipboardList];
+const PILLAR_ICONS: LucideIcon[] = [Boxes, Zap, ShieldCheck];
+const MODULES_LEFT_ICONS: LucideIcon[] = [ShoppingBag, Package, Wallet, Receipt, Boxes];
+const MODULES_RIGHT_ICONS: LucideIcon[] = [Users, ClipboardList, FileText, BarChart3, Boxes];
 
-const PILLARS = [
-  {
-    icon: Boxes,
-    title: 'Base única de dados',
-    text: 'Cadastre produto, cliente ou serviço uma vez. Todos os módulos enxergam a mesma informação, sem duplicar cadastros.',
-  },
-  {
-    icon: Zap,
-    title: 'Ative sob demanda',
-    text: 'Comece com o que a operação precisa hoje e ligue novos módulos quando fizer sentido. Sem trocar de sistema para crescer.',
-  },
-  {
-    icon: ShieldCheck,
-    title: 'Acesso controlado',
-    text: 'Cada pessoa vê o que precisa. Permissões por perfil e por módulo, com histórico de alterações para auditar quando quiser.',
-  },
-];
+const BENTO_ICONS: Record<ModuleCardId, LucideIcon> = {
+  vendas: ShoppingBag,
+  estoque: Package,
+  financeiro: Wallet,
+  os: ClipboardList,
+  clientes: Users,
+};
 
-const MODULES_LEFT = [
-  { icon: ShoppingBag, label: 'Vendas e PDV' },
-  { icon: Package, label: 'Estoque' },
-  { icon: Wallet, label: 'Financeiro' },
-  { icon: Receipt, label: 'Cobranças' },
-];
-
-const MODULES_RIGHT = [
-  { icon: Users, label: 'Clientes' },
-  { icon: ClipboardList, label: 'Ordens de serviço' },
-  { icon: FileText, label: 'Notas fiscais (à parte)' },
-  { icon: BarChart3, label: 'Relatórios' },
-];
+const BENTO_VISUALS: Record<ModuleCardId, ComponentType> = {
+  vendas: SalesVisual,
+  estoque: StockVisual,
+  financeiro: FinanceVisual,
+  os: OsVisual,
+  clientes: ClientsVisual,
+};
 
 /** Revela o bloco com um fade-up discreto quando entra na viewport. */
 function Reveal({ children, className, delay = 0 }: { children: ReactNode; className?: string; delay?: number }) {
@@ -442,7 +421,7 @@ function DashboardMockup() {
 export default function Landing() {
   const { user } = useAuth();
   const { plans } = usePublicPlans();
-  const { hero, contact } = useSiteConfig();
+  const { hero, contact, seo, nav, segments, modules, glossary, system, pricing, faq, cta, footer } = useSiteConfig();
   const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
   const loginHref = loginUrlFor(hostname);
   const appEntryHref = appUrlFor(hostname, '/');
@@ -451,10 +430,14 @@ export default function Landing() {
   const pricingRef = useRef<HTMLElement>(null);
   const [cycle, setCycle] = useState<BillingCycle>('mensal');
   const [addons, setAddons] = useState<Record<PublicPlanSlug, boolean>>({ bronze: false, prata: false, ouro: false });
+  const tokens = {
+    preco_notas: formatPlanPrice(NOTAS_FISCAIS_MODULE.monthly_price),
+    ano: String(new Date().getFullYear()),
+  };
 
   useEffect(() => {
-    const title = 'LivreOS | Controle vendas, estoque, clientes, dinheiro e atendimentos';
-    const description = SYSTEM_EXPLANATION;
+    const title = seo.title;
+    const description = seo.description;
     document.title = title;
     const setMeta = (selector: string, attribute: string, value: string) => {
       let element = document.querySelector(selector);
@@ -479,7 +462,9 @@ export default function Landing() {
       document.head.appendChild(canonical);
     }
     canonical.href = 'https://www.livreos.net/';
+  }, [seo.title, seo.description]);
 
+  useEffect(() => {
     track({ name: 'landing_view', params: {} });
   }, []);
 
@@ -514,10 +499,11 @@ export default function Landing() {
           </Link>
 
           <nav className="hidden items-center gap-8 text-sm font-medium text-emerald-50/65 lg:flex">
-            <a href="#modulos" className="transition-colors hover:text-white">Módulos</a>
-            <a href="#recursos" className="transition-colors hover:text-white">Recursos</a>
-            <a href="#planos" className="transition-colors hover:text-white">Planos</a>
-            <a href="#faq" className="transition-colors hover:text-white">Dúvidas</a>
+            {nav.links.map((link, index) => (
+              <a key={`${link.href}-${index}`} href={link.href} className="transition-colors hover:text-white">
+                {link.label}
+              </a>
+            ))}
           </nav>
 
           <div className="flex items-center gap-2">
@@ -528,7 +514,7 @@ export default function Landing() {
                 className="h-10 rounded-lg bg-white px-4 font-semibold text-[#06231a] hover:bg-emerald-50"
               >
                 <HostLink to={appEntryHref} data-testid="landing-app-link">
-                  Acessar painel <ArrowRight className="h-3.5 w-3.5" />
+                  {nav.appLabel} <ArrowRight className="h-3.5 w-3.5" />
                 </HostLink>
               </Button>
             ) : (
@@ -539,14 +525,14 @@ export default function Landing() {
                   size="sm"
                   className="hidden h-10 rounded-lg px-4 text-emerald-50/80 hover:bg-white/10 hover:text-white sm:inline-flex"
                 >
-                  <HostLink to={loginHref} data-testid="landing-login-link">Entrar no sistema</HostLink>
+                  <HostLink to={loginHref} data-testid="landing-login-link">{nav.loginLabel}</HostLink>
                 </Button>
                 <Button
                   asChild
                   size="sm"
                   className="h-10 rounded-lg bg-gradient-to-r from-emerald-400 to-lime-300 px-4 font-semibold text-emerald-950 hover:from-emerald-300 hover:to-lime-200"
                 >
-                  <HostLink to="/cadastro-empresa" data-testid="landing-signup-link">Criar minha conta</HostLink>
+                  <HostLink to="/cadastro-empresa" data-testid="landing-signup-link">{nav.signupLabel}</HostLink>
                 </Button>
               </>
             )}
@@ -602,12 +588,12 @@ export default function Landing() {
                 variant="outline"
                 className="h-[52px] rounded-xl border-white/15 bg-white/[0.04] px-7 text-base font-medium text-white backdrop-blur hover:bg-white/10 hover:text-white"
               >
-                <HostLink to={loginHref} data-testid="landing-hero-login">Entrar no sistema</HostLink>
+                <HostLink to={loginHref} data-testid="landing-hero-login">{hero.ctaSecondary}</HostLink>
               </Button>
             </div>
 
             <ul className="mt-7 flex flex-wrap gap-x-6 gap-y-2.5 text-sm text-emerald-100/60">
-              {['Sem cartão de crédito', 'Cancele quando quiser', 'Suporte incluso'].map((item) => (
+              {hero.trustItems.map((item) => (
                 <li key={item} className="flex items-center gap-2">
                   <Check className="h-4 w-4 text-emerald-300" />
                   {item}
@@ -619,7 +605,7 @@ export default function Landing() {
           <div>
             <DashboardMockup />
             <p className="mt-8 text-center text-[11px] text-emerald-100/35">
-              Demonstração do painel · dados ilustrativos
+              {hero.mockupCaption}
             </p>
           </div>
         </div>
@@ -631,23 +617,26 @@ export default function Landing() {
           <div className="flex flex-col gap-8 lg:flex-row lg:items-center lg:gap-12">
             <div className="shrink-0 lg:w-64">
               <p className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-300/80">
-                Feito para quem vive a operação
+                {segments.title}
               </p>
               <p className="mt-2 text-sm leading-6 text-emerald-100/55">
-                Da loja ao campo, o LivreOS se adapta ao jeito da sua empresa.
+                {segments.subtitle}
               </p>
             </div>
             <div className="grid flex-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {SEGMENTS.map(({ title, text, icon: Icon }) => (
-                <div
-                  key={title}
-                  className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-4 transition-colors hover:border-emerald-300/25 hover:bg-white/[0.05]"
-                >
-                  <Icon className="h-5 w-5 text-emerald-300" />
-                  <p className="mt-3 text-sm font-semibold text-white">{title}</p>
-                  <p className="mt-1 text-xs leading-5 text-emerald-100/50">{text}</p>
-                </div>
-              ))}
+              {segments.items.map(({ title, text }, index) => {
+                const Icon = SEGMENT_ICONS[index % SEGMENT_ICONS.length];
+                return (
+                  <div
+                    key={`${title}-${index}`}
+                    className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-4 transition-colors hover:border-emerald-300/25 hover:bg-white/[0.05]"
+                  >
+                    <Icon className="h-5 w-5 text-emerald-300" />
+                    <p className="mt-3 text-sm font-semibold text-white">{title}</p>
+                    <p className="mt-1 text-xs leading-5 text-emerald-100/50">{text}</p>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -658,43 +647,32 @@ export default function Landing() {
         <div className="mx-auto max-w-7xl px-5 sm:px-8">
           <Reveal className="mx-auto max-w-2xl text-center">
             <span className="inline-flex items-center rounded-full border border-emerald-600/15 bg-emerald-50 px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-emerald-700">
-              Módulos que conversam entre si
+              {modules.badge}
             </span>
             <h2 className="mt-5 text-3xl font-bold tracking-tight text-[#06231a] sm:text-4xl lg:text-[2.75rem] lg:leading-[1.1]">
-              Tudo o que a operação precisa, na mesma tela.
+              {modules.title}
             </h2>
             <p className="mt-4 text-base leading-7 text-slate-600">
-              Vendas, estoque, financeiro, clientes e ordens de serviço compartilham a mesma base. Você vende e o
-              estoque, o caixa e o histórico do cliente se atualizam juntos.
+              {modules.description}
             </p>
           </Reveal>
 
           <div className="mt-14 grid gap-4 sm:gap-5 lg:grid-cols-6">
-            <Reveal className="h-full lg:col-span-3">
-              <BentoCard icon={ShoppingBag} title="Vendas e PDV" text="Venda em segundos, com estoque, caixa e histórico do cliente atualizados na hora.">
-                <SalesVisual />
-              </BentoCard>
-            </Reveal>
-            <Reveal className="h-full lg:col-span-3" delay={80}>
-              <BentoCard icon={Package} title="Estoque inteligente" text="Entradas, saídas e mínimo de cada item sob controle, com alerta antes de faltar.">
-                <StockVisual />
-              </BentoCard>
-            </Reveal>
-            <Reveal className="h-full lg:col-span-2" delay={120}>
-              <BentoCard icon={Wallet} title="Financeiro conectado" text="Receitas, despesas e contas a receber na mesma visão do que foi vendido.">
-                <FinanceVisual />
-              </BentoCard>
-            </Reveal>
-            <Reveal className="h-full lg:col-span-2" delay={160}>
-              <BentoCard icon={ClipboardList} title="Ordens de serviço" text="Do recebimento à entrega: status, peças, técnico responsável e prazos claros.">
-                <OsVisual />
-              </BentoCard>
-            </Reveal>
-            <Reveal className="h-full lg:col-span-2" delay={200}>
-              <BentoCard icon={Users} title="Clientes e histórico" text="Cada compra, orçamento e atendimento fica registrado no cadastro do cliente.">
-                <ClientsVisual />
-              </BentoCard>
-            </Reveal>
+            {modules.cards.map((card, index) => {
+              const Icon = BENTO_ICONS[card.id] ?? Boxes;
+              const Visual = BENTO_VISUALS[card.id] ?? FinanceVisual;
+              return (
+                <Reveal
+                  key={card.id}
+                  className={cn('h-full', index < 2 ? 'lg:col-span-3' : 'lg:col-span-2')}
+                  delay={index < 2 ? index * 80 : 120 + (index - 2) * 40}
+                >
+                  <BentoCard icon={Icon} title={card.title} text={card.text}>
+                    <Visual />
+                  </BentoCard>
+                </Reveal>
+              );
+            })}
           </div>
         </div>
       </section>
@@ -704,16 +682,16 @@ export default function Landing() {
         <div className="mx-auto max-w-7xl px-5 sm:px-8">
           <Reveal className="mx-auto max-w-2xl text-center">
             <span className="inline-flex items-center rounded-full border border-emerald-600/15 bg-emerald-50 px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-emerald-700">
-              Sem termos técnicos
+              {glossary.badge}
             </span>
             <h2 className="mt-5 text-3xl font-bold tracking-tight text-[#06231a] sm:text-4xl lg:text-[2.75rem] lg:leading-[1.1]">
-              O que cada recurso significa
+              {glossary.title}
             </h2>
-            <p className="mt-4 text-base leading-7 text-slate-600">{SYSTEM_EXPLANATION}</p>
+            <p className="mt-4 text-base leading-7 text-slate-600">{glossary.description}</p>
           </Reveal>
 
           <Reveal className="mt-10" delay={100}>
-            <GlossaryTabs items={FEATURE_GLOSSARY} />
+            <GlossaryTabs items={glossary.items} />
           </Reveal>
         </div>
       </section>
@@ -724,14 +702,13 @@ export default function Landing() {
         <div className="relative mx-auto max-w-6xl px-5 sm:px-8">
           <Reveal className="mx-auto max-w-2xl text-center">
             <span className="inline-flex items-center rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-emerald-200">
-              Amplitude sob controle
+              {system.badge}
             </span>
             <h2 className="mt-5 text-3xl font-bold tracking-tight text-white sm:text-4xl lg:text-[2.75rem] lg:leading-[1.1]">
-              Tudo o que a empresa precisa, sem sistemas separados.
+              {system.title}
             </h2>
             <p className="mt-4 text-base leading-7 text-emerald-100/60">
-              Você não precisa de vários sistemas para vender, controlar o estoque, receber e atender bem. No
-              LivreOS tudo parte da mesma base e cresce junto com a sua operação.
+              {system.description}
             </p>
           </Reveal>
 
@@ -740,8 +717,12 @@ export default function Landing() {
               <div aria-hidden className="lp-grid pointer-events-none absolute inset-0 opacity-50" />
               <div className="relative grid items-center gap-5 md:grid-cols-[1fr_auto_1fr] md:gap-8">
                 <div className="order-2 grid gap-3 sm:grid-cols-2 md:order-1 md:grid-cols-1">
-                  {MODULES_LEFT.map((module) => (
-                    <ModuleChip key={module.label} icon={module.icon} label={module.label} />
+                  {system.modulesLeft.map((label, index) => (
+                    <ModuleChip
+                      key={`${label}-${index}`}
+                      icon={MODULES_LEFT_ICONS[index % MODULES_LEFT_ICONS.length]}
+                      label={label}
+                    />
                   ))}
                 </div>
 
@@ -750,12 +731,12 @@ export default function Landing() {
                     <div className="flex justify-center">
                       <LivreOSLogo size="sm" tone="onDark" subtitle={null} />
                     </div>
-                    <p className="mt-4 text-sm font-semibold text-white">Base única de dados</p>
+                    <p className="mt-4 text-sm font-semibold text-white">{system.baseTitle}</p>
                     <p className="mt-1.5 text-xs leading-5 text-emerald-100/50">
-                      O mesmo cadastro alimenta todos os módulos. Sem retrabalho, sem informação duplicada.
+                      {system.baseText}
                     </p>
                     <div className="mt-4 flex flex-wrap justify-center gap-1.5">
-                      {['Multiempresa', 'Por usuário', 'Auditável'].map((tag) => (
+                      {system.baseTags.map((tag) => (
                         <span key={tag} className="rounded-full bg-emerald-400/10 px-2.5 py-1 text-[10px] font-medium text-emerald-300">
                           {tag}
                         </span>
@@ -765,8 +746,12 @@ export default function Landing() {
                 </div>
 
                 <div className="order-3 grid gap-3 sm:grid-cols-2 md:grid-cols-1">
-                  {MODULES_RIGHT.map((module) => (
-                    <ModuleChip key={module.label} icon={module.icon} label={module.label} />
+                  {system.modulesRight.map((label, index) => (
+                    <ModuleChip
+                      key={`${label}-${index}`}
+                      icon={MODULES_RIGHT_ICONS[index % MODULES_RIGHT_ICONS.length]}
+                      label={label}
+                    />
                   ))}
                 </div>
               </div>
@@ -774,8 +759,10 @@ export default function Landing() {
           </Reveal>
 
           <div className="mt-6 grid gap-4 md:grid-cols-3">
-            {PILLARS.map(({ icon: Icon, title, text }, index) => (
-              <Reveal key={title} delay={index * 80} className="h-full">
+            {system.pillars.map(({ title, text }, index) => {
+              const Icon = PILLAR_ICONS[index % PILLAR_ICONS.length];
+              return (
+              <Reveal key={`${title}-${index}`} delay={index * 80} className="h-full">
                 <div className="h-full rounded-2xl border border-white/[0.07] bg-white/[0.02] p-6">
                   <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-400/10 text-emerald-300">
                     <Icon className="h-5 w-5" />
@@ -784,7 +771,8 @@ export default function Landing() {
                   <p className="mt-2 text-sm leading-6 text-emerald-100/55">{text}</p>
                 </div>
               </Reveal>
-            ))}
+              );
+            })}
           </div>
         </div>
       </section>
@@ -794,14 +782,13 @@ export default function Landing() {
         <div className="mx-auto max-w-6xl px-5 sm:px-8">
           <Reveal className="mx-auto max-w-2xl text-center">
             <span className="inline-flex items-center rounded-full border border-emerald-600/15 bg-emerald-50 px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-emerald-700">
-              Planos sem surpresa
+              {pricing.badge}
             </span>
             <h2 className="mt-5 text-3xl font-bold tracking-tight text-[#06231a] sm:text-4xl lg:text-[2.75rem] lg:leading-[1.1]">
-              Pague pelo que sua operação precisa.
+              {pricing.title}
             </h2>
             <p className="mt-4 text-base leading-7 text-slate-600">
-              Todos os planos começam com 7 dias grátis, sem cartão de crédito. Cada plano mostra exatamente o que
-              inclui — e o que não inclui.
+              {pricing.description}
             </p>
           </Reveal>
 
@@ -838,20 +825,26 @@ export default function Landing() {
               ))}
             </div>
             <p className="text-center text-xs text-slate-500">
-              Escolha o ciclo de pagamento e marque o módulo de notas fiscais em qualquer plano para ver o valor
-              atualizado.
+              {pricing.cycleHint}
             </p>
           </div>
 
           <div className="mt-10 grid gap-6 lg:grid-cols-3 lg:items-stretch">
             {plans.map((plan, index) => {
               const catalogPlan = plan.catalog;
+              const override = pricing.plans[plan.slug];
+              const planName = override?.name?.trim() || catalogPlan.name;
+              const planTagline = override?.tagline ?? catalogPlan.tagline;
+              const planCta = override?.ctaLabel ?? catalogPlan.ctaLabel;
+              const planYouCan = override?.youCan ?? catalogPlan.youCan;
+              const planNotIncludedLabel = override?.notIncludedLabel ?? catalogPlan.notIncludedLabel;
+              const planNotIncludedAll = override?.notIncluded ?? catalogPlan.notIncluded;
               const featured = plan.slug === 'prata';
               const includeNotas = addons[plan.slug];
               const price = computePlanPrice(plan.monthly_price, cycle, includeNotas);
               const notIncluded = includeNotas
-                ? catalogPlan.notIncluded.filter((item) => !/notas fiscais/i.test(item))
-                : catalogPlan.notIncluded;
+                ? planNotIncludedAll.filter((item) => !/notas fiscais/i.test(item))
+                : planNotIncludedAll;
               const cadastroHref = `/cadastro-empresa?plan=${encodeURIComponent(plan.slug)}&ciclo=${cycle}${
                 includeNotas ? '&notas_fiscais=1' : ''
               }`;
@@ -867,16 +860,16 @@ export default function Landing() {
                   >
                     {featured && (
                       <span className="absolute -top-3.5 left-1/2 flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-emerald-400 to-lime-300 px-4 py-1 text-[11px] font-bold uppercase tracking-wider text-emerald-950 shadow-lg">
-                        <Sparkles className="h-3 w-3" /> Mais escolhido
+                        <Sparkles className="h-3 w-3" /> {pricing.featuredBadge}
                       </span>
                     )}
 
                     <div>
                       <h3 className={cn('text-lg font-bold tracking-tight', featured ? 'text-white' : 'text-[#06231a]')}>
-                        {catalogPlan.name}
+                        {planName}
                       </h3>
                       <p className={cn('mt-2 min-h-[48px] text-sm leading-6', featured ? 'text-emerald-100/60' : 'text-slate-600')}>
-                        {catalogPlan.tagline}
+                        {planTagline}
                       </p>
                       <div className="mt-6">
                         <div
@@ -928,10 +921,10 @@ export default function Landing() {
                         featured ? 'text-emerald-300/80' : 'text-emerald-700',
                       )}
                     >
-                      Você pode
+                      {pricing.youCanLabel}
                     </p>
                     <ul className="mt-3 flex-1 space-y-2.5 text-sm">
-                      {catalogPlan.youCan.map((feature) => (
+                      {planYouCan.map((feature) => (
                         <li key={feature} className="flex items-start gap-2.5">
                           <span
                             className={cn(
@@ -956,7 +949,7 @@ export default function Landing() {
                         )}
                       >
                         <span className={cn('font-semibold', featured ? 'text-white' : 'text-[#06231a]')}>
-                          {catalogPlan.notIncludedLabel}:
+                          {planNotIncludedLabel}:
                         </span>{' '}
                         {notIncluded.join(', ')}.
                       </div>
@@ -981,11 +974,10 @@ export default function Landing() {
                       />
                       <span className="text-xs leading-5">
                         <span className={cn('block font-semibold', featured ? 'text-white' : 'text-[#06231a]')}>
-                          Incluir módulo de notas fiscais
+                          {pricing.addonTitle}
                         </span>
                         <span className={featured ? 'text-emerald-100/60' : 'text-slate-600'}>
-                          + {formatPlanPrice(NOTAS_FISCAIS_MODULE.monthly_price)}/mês por CNPJ · até 100 notas fiscais
-                          por mês · contratado separadamente
+                          {applySiteTokens(pricing.addonText, tokens)}
                         </span>
                       </span>
                     </label>
@@ -1007,7 +999,7 @@ export default function Landing() {
                       }
                     >
                       <HostLink to={cadastroHref} data-testid={`landing-plan-cta-${plan.slug}`}>
-                        {catalogPlan.ctaLabel} <ArrowRight className="h-4 w-4" />
+                        {planCta} <ArrowRight className="h-4 w-4" />
                       </HostLink>
                     </Button>
                     <a
@@ -1017,7 +1009,7 @@ export default function Landing() {
                         featured ? 'text-emerald-200' : 'text-emerald-700',
                       )}
                     >
-                      Ver todos os recursos
+                      {pricing.compareLinkLabel}
                     </a>
                   </div>
                 </Reveal>
@@ -1026,31 +1018,28 @@ export default function Landing() {
           </div>
 
           <p className="mt-8 text-center text-xs text-slate-500">
-            Desconto do ciclo no valor do plano: semestral 10% · anual 20%. O módulo de notas fiscais é contratado
-            separadamente ({NOTAS_FISCAIS_MODULE.priceLabel}), sem desconto do ciclo, e aparece somado na simulação
-            acima. O valor do ciclo escolhido também é conferido na tela Assinatura antes de pagar.
+            {applySiteTokens(pricing.footnote, tokens)}
           </p>
 
           <div id="notas-fiscais" className="mt-12 grid scroll-mt-24 gap-4 lg:grid-cols-[1.1fr_0.9fr]">
             <div className="rounded-2xl border border-emerald-600/15 bg-white p-6 shadow-[0_20px_50px_-38px_rgba(3,20,15,0.35)]">
               <p className="text-xs font-semibold uppercase tracking-[0.14em] text-emerald-700">
-                {NOTAS_FISCAIS_INFO.title} · contratado separadamente
+                {pricing.notas.title} {pricing.notas.titleSuffix}
               </p>
               <p className="mt-3 text-xl font-bold tracking-tight text-[#06231a] sm:text-2xl">
-                {NOTAS_FISCAIS_INFO.offer}
+                {pricing.notas.offer}
               </p>
               <p className="mt-2 text-lg font-bold text-emerald-700" data-testid="notas-fiscais-price">
-                {NOTAS_FISCAIS_INFO.priceLabel}
+                {NOTAS_FISCAIS_MODULE.priceLabel}
               </p>
               <p className="mt-2 text-sm leading-6 text-slate-600">
-                {NOTAS_FISCAIS_INFO.summary} Marque a opção “Incluir módulo de notas fiscais” em qualquer plano para
-                ver o valor atualizado. A contratação e a ativação são feitas com o suporte.
+                {pricing.notas.summary} {pricing.notas.note}
               </p>
             </div>
             <div className="rounded-2xl border border-emerald-950/[0.06] bg-[#eef6f2] p-6">
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">O módulo cobre</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">{pricing.notas.coverageTitle}</p>
               <ul className="mt-3 space-y-2 text-sm text-slate-700">
-                {NOTAS_FISCAIS_INFO.types.map((type) => (
+                {pricing.notas.types.map((type) => (
                   <li key={type} className="flex items-start gap-2">
                     <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                     <span>{type}</span>
@@ -1063,15 +1052,22 @@ export default function Landing() {
           <div id="comparar" className="mt-16 scroll-mt-24">
             <div className="mx-auto max-w-2xl text-center">
               <h3 className="text-2xl font-bold tracking-tight text-[#06231a] sm:text-3xl">
-                Compare os planos recurso por recurso
+                {pricing.compareTitle}
               </h3>
               <p className="mt-3 text-sm leading-6 text-slate-600">
-                Todos os recursos importantes estão na tabela. O que não faz parte de um plano aparece como “Não
-                incluído neste plano”.
+                {pricing.compareDescription}
               </p>
             </div>
             <div className="mt-8">
-              <PlanComparison />
+              <PlanComparison
+                rows={pricing.comparisonRows}
+                notes={pricing.comparisonNotes}
+                planNames={{
+                  bronze: pricing.plans.bronze.name,
+                  prata: pricing.plans.prata.name,
+                  ouro: pricing.plans.ouro.name,
+                }}
+              />
             </div>
           </div>
         </div>
@@ -1081,12 +1077,12 @@ export default function Landing() {
       <section id="faq" className="scroll-mt-24 border-b border-emerald-950/[0.06] bg-white py-20 lg:py-28">
         <div className="mx-auto grid max-w-6xl gap-12 px-5 sm:px-8 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-700">Dúvidas frequentes</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-700">{faq.eyebrow}</p>
             <h2 className="mt-4 text-3xl font-bold tracking-tight text-[#06231a] sm:text-4xl">
-              Tudo claro antes de começar.
+              {faq.title}
             </h2>
             <p className="mt-4 text-base leading-7 text-slate-600">
-              Ainda ficou alguma dúvida? Crie sua conta e conheça o painel completo durante 7 dias, sem compromisso.
+              {faq.description}
             </p>
             <Button
               asChild
@@ -1095,15 +1091,15 @@ export default function Landing() {
               onClick={() => track({ name: 'signup_start', params: { plan: 'bronze' } })}
             >
               <HostLink to="/cadastro-empresa" data-testid="landing-faq-signup">
-                Criar minha conta <ArrowRight className="h-4 w-4" />
+                {faq.ctaLabel} <ArrowRight className="h-4 w-4" />
               </HostLink>
             </Button>
           </div>
 
           <div className="space-y-3">
-            {PUBLIC_FAQ.map(({ question, answer }) => (
+            {faq.items.map(({ question, answer }, index) => (
               <details
-                key={question}
+                key={`${question}-${index}`}
                 className="group rounded-2xl border border-emerald-950/[0.08] bg-[#f7faf9] px-5 py-4 transition-colors open:border-emerald-600/25 open:bg-white hover:border-emerald-600/20"
               >
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-semibold text-[#06231a] [&::-webkit-details-marker]:hidden sm:text-base">
@@ -1125,12 +1121,11 @@ export default function Landing() {
         <div aria-hidden className="lp-grid pointer-events-none absolute inset-0 opacity-70" />
         <div className="relative mx-auto max-w-4xl px-5 text-center sm:px-8">
           <span className="inline-flex items-center gap-2 rounded-full border border-emerald-300/20 bg-emerald-400/10 px-3.5 py-1.5 text-xs font-medium text-emerald-200">
-            <Sparkles className="h-3.5 w-3.5" /> 7 dias grátis · sem cartão de crédito
+            <Sparkles className="h-3.5 w-3.5" /> {cta.badge}
           </span>
-          <h2 className="mt-6 text-3xl font-bold tracking-tight text-white sm:text-5xl">Coloque sua operação em ordem.</h2>
+          <h2 className="mt-6 text-3xl font-bold tracking-tight text-white sm:text-5xl">{cta.title}</h2>
           <p className="mx-auto mt-5 max-w-xl text-base leading-7 text-emerald-100/65 sm:text-lg">
-            Teste o LivreOS por 7 dias e veja como um sistema de gestão simples organiza vendas, estoque, clientes,
-            dinheiro e atendimentos.
+            {cta.description}
           </p>
           <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Button
@@ -1140,14 +1135,14 @@ export default function Landing() {
               onClick={() => track({ name: 'signup_start', params: { plan: 'bronze' } })}
             >
               <HostLink to="/cadastro-empresa" data-testid="landing-cta-signup">
-                Começar agora, sem cartão <ArrowRight className="h-4 w-4" />
+                {cta.ctaLabel} <ArrowRight className="h-4 w-4" />
               </HostLink>
             </Button>
             <HostLink
               to={loginHref}
               className="inline-flex h-[52px] items-center justify-center rounded-xl border border-white/15 bg-white/[0.04] px-6 text-sm font-medium text-white transition-colors hover:bg-white/10"
             >
-              Já tenho conta · Entrar
+              {cta.secondaryLabel}
             </HostLink>
           </div>
         </div>
@@ -1160,8 +1155,7 @@ export default function Landing() {
             <div className="max-w-sm">
               <LivreOSLogo size="sm" tone="onDark" />
               <p className="mt-4 text-sm leading-6 text-emerald-100/55">
-                Sistema de gestão para empresas que vivem de operação: vendas, estoque, financeiro, clientes e ordens
-                de serviço em um só lugar.
+                {footer.description}
               </p>
               {(whatsappHref || contact.email || instagramHref || contact.address) && (
                 <ul className="mt-6 space-y-2.5 text-sm text-emerald-100/60">
@@ -1216,39 +1210,38 @@ export default function Landing() {
             </div>
             <div className="grid grid-cols-2 gap-10 sm:gap-16">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-300/70">Produto</p>
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-300/70">{footer.productTitle}</p>
                 <ul className="mt-4 space-y-2.5 text-sm text-emerald-100/60">
-                  <li><a href="#modulos" className="transition-colors hover:text-white">Módulos</a></li>
-                  <li><a href="#recursos" className="transition-colors hover:text-white">Recursos</a></li>
-                  <li><a href="#sistema" className="transition-colors hover:text-white">O sistema</a></li>
-                  <li><a href="#planos" className="transition-colors hover:text-white">Planos</a></li>
-                  <li><a href="#comparar" className="transition-colors hover:text-white">Comparar planos</a></li>
-                  <li><a href="#faq" className="transition-colors hover:text-white">Dúvidas</a></li>
+                  {footer.productLinks.map((link, index) => (
+                    <li key={`${link.href}-${index}`}>
+                      <a href={link.href} className="transition-colors hover:text-white">{link.label}</a>
+                    </li>
+                  ))}
                 </ul>
               </div>
               <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-300/70">Acesso</p>
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-300/70">{footer.accessTitle}</p>
                 <ul className="mt-4 space-y-2.5 text-sm text-emerald-100/60">
                   <li>
                     <HostLink to={loginHref} data-testid="landing-footer-login" className="transition-colors hover:text-white">
-                      Entrar no sistema
+                      {footer.loginLabel}
                     </HostLink>
                   </li>
                   <li>
                     <HostLink to="/cadastro-empresa" data-testid="landing-footer-signup" className="transition-colors hover:text-white">
-                      Criar minha conta
+                      {footer.signupLabel}
                     </HostLink>
                   </li>
                   <li>
-                    <Link to="/reset-password" className="transition-colors hover:text-white">Recuperar senha</Link>
+                    <Link to="/reset-password" className="transition-colors hover:text-white">{footer.passwordLabel}</Link>
                   </li>
                 </ul>
               </div>
             </div>
           </div>
           <div className="mt-12 flex flex-col items-center justify-between gap-3 border-t border-white/[0.06] pt-6 text-xs text-emerald-100/40 sm:flex-row">
-            <span>© {new Date().getFullYear()} LivreOS · Todos os direitos reservados.</span>
-            <span>Feito para empresas que vivem de operação.</span>
+            <span>{applySiteTokens(footer.copyright, tokens)}</span>
+            <span>{footer.tagline}</span>
           </div>
         </div>
       </footer>
@@ -1263,7 +1256,7 @@ export default function Landing() {
           data-testid="landing-mobile-login"
           className="flex h-11 flex-1 items-center justify-center rounded-xl border border-white/15 bg-white/[0.05] text-sm font-medium text-white"
         >
-          Entrar
+          {nav.mobileLoginLabel}
         </HostLink>
         <HostLink
           to="/cadastro-empresa"
@@ -1271,7 +1264,7 @@ export default function Landing() {
           onClick={() => track({ name: 'signup_start', params: { plan: 'bronze' } })}
           className="flex h-11 flex-[1.4] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-400 to-lime-300 text-sm font-semibold text-emerald-950"
         >
-          Testar grátis <ArrowRight className="h-4 w-4" />
+          {nav.mobileSignupLabel} <ArrowRight className="h-4 w-4" />
         </HostLink>
       </div>
     </div>

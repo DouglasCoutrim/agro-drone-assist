@@ -7,10 +7,24 @@ import {
   PUBLIC_PLAN_SLUGS,
   comparisonCellLabel,
   isNotIncludedCell,
+  type PlanComparisonRow,
+  type PublicPlanSlug,
 } from '@/lib/plan-catalog';
 
+interface PlanComparisonProps {
+  className?: string;
+  /** Linhas editáveis no painel; padrão = matriz pública do catálogo. */
+  rows?: PlanComparisonRow[];
+  notes?: string[];
+  /** Nomes dos planos editados no painel; padrão = catálogo. */
+  planNames?: Partial<Record<PublicPlanSlug, string>>;
+}
+
 /** Tabela de comparação dos planos (matriz pública): tabela no desktop, blocos expansíveis no celular. */
-export function PlanComparison({ className }: { className?: string }) {
+export function PlanComparison({ className, rows, notes, planNames }: PlanComparisonProps) {
+  const tableRows = rows ?? PLAN_COMPARISON_ROWS;
+  const tableNotes = notes ?? PLAN_COMPARISON_NOTES;
+  const planName = (slug: PublicPlanSlug) => planNames?.[slug]?.trim() || PLAN_CATALOG[slug].name;
   return (
     <div className={cn('space-y-4', className)}>
       <div className="hidden overflow-x-auto rounded-2xl border border-emerald-950/[0.08] bg-white md:block">
@@ -22,13 +36,13 @@ export function PlanComparison({ className }: { className?: string }) {
               </th>
               {PUBLIC_PLAN_SLUGS.map((slug) => (
                 <th key={slug} scope="col" className="px-5 py-4 text-sm font-bold text-[#06231a]">
-                  {PLAN_CATALOG[slug].name}
+                  {planName(slug)}
                 </th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {PLAN_COMPARISON_ROWS.map((row) => (
+            {tableRows.map((row) => (
               <tr key={row.feature} className="border-b border-emerald-950/[0.05] last:border-b-0">
                 <th scope="row" className="px-5 py-3 align-top text-sm font-medium text-[#06231a]">
                   {row.feature}
@@ -64,12 +78,12 @@ export function PlanComparison({ className }: { className?: string }) {
         {PUBLIC_PLAN_SLUGS.map((slug) => (
           <details key={slug} className="group rounded-2xl border border-emerald-950/[0.08] bg-white px-4 py-3">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-semibold text-[#06231a] [&::-webkit-details-marker]:hidden">
-              {PLAN_CATALOG[slug].name}
+              {planName(slug)}
               <span className="text-xs font-medium text-emerald-700 group-open:hidden">Ver recursos</span>
               <span className="hidden text-xs font-medium text-emerald-700 group-open:inline">Fechar</span>
             </summary>
             <dl className="mt-3 divide-y divide-emerald-950/[0.06]">
-              {PLAN_COMPARISON_ROWS.map((row) => {
+              {tableRows.map((row) => {
                 const cell = row[slug];
                 const notIncluded = isNotIncludedCell(cell);
                 return (
@@ -92,7 +106,7 @@ export function PlanComparison({ className }: { className?: string }) {
       </div>
 
       <ul className="space-y-1.5 text-xs leading-5 text-slate-500">
-        {PLAN_COMPARISON_NOTES.map((note) => (
+        {tableNotes.map((note) => (
           <li key={note}>• {note}</li>
         ))}
       </ul>

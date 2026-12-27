@@ -707,12 +707,19 @@ painel do Admin Master) ficam fora deste padrão.
   `checkout_sessions`, `payment_webhook_events`, colunas de cortesia/planos e os RPCs de
   cortesia). Nessas consultas o padrão é cast `as any` no builder; ao regenerar os tipos,
   remover os casts.
-- **Gestão do Site:** `site_config` é o conteúdo real da Landing — `landing_hero` alimenta
-  o hero (selo, título, destaque, descrição, texto do botão principal) e `site_contact` o
-  rodapé (WhatsApp, e-mail, Instagram, endereço). Padrões e parsers ficam em
-  `src/lib/site-config.ts` e são compartilhados pela Landing (`useSiteConfig`) e pelo
-  `SiteTab`. O CTA secundário do hero é fixo (login). `landing_features` não é lido pela
-  Landing atual.
+- **Gestão do Site:** `site_config` é o conteúdo real da Landing, uma linha JSON por seção
+  (`landing_hero`, `landing_seo`, `landing_nav`, `landing_segments`, `landing_modules`,
+  `landing_glossary`, `landing_system`, `landing_pricing`, `landing_faq`, `landing_cta`,
+  `landing_footer`, `site_contact`). Padrões, tipos, parsers (`parseLanding*`), o mapa
+  `SITE_CONFIG_KEYS`, `readSiteConfig` e `serializeSiteSection` ficam em
+  `src/lib/site-config.ts`, compartilhados pela Landing (`useSiteConfig`) e pelo `SiteTab`
+  (editor em abas, salvar/restaurar por seção). Textos com preço usam tokens `{preco_notas}`
+  e `{ano}` resolvidos por `applySiteTokens`. Os defaults das seções vêm de
+  `src/lib/plan-catalog.ts` (FAQ, glossário, planos, comparação, notas fiscais) — ao mudar o
+  catálogo, os padrões acompanham; o que o admin salva no painel tem prioridade. Ilustrações
+  (mockup do painel e visuais dos cards de módulos) e ícones são fixos; `modules.cards` tem
+  ids fixos (`vendas`, `estoque`, `financeiro`, `os`, `clientes`). `landing_features` não é
+  lido pela Landing.
   
   ## Assinatura recorrente no Asaas e financeiro da plataforma (Focus)
   

@@ -1527,3 +1527,40 @@ fatura real na aba Financeiro da Plataforma. Roteiro em
 - `CheckoutPublico`: texto de renovação deixou claro que a assinatura é recorrente (PIX, boleto
   ou cartão à escolha na página de pagamento).
 - `run_build` passou (snapshot isolado); `run_type_checks` sem erros nos arquivos alterados.
+
+## 2026-12-27 (5) — Gestão do Site: todos os textos e componentes da Landing editáveis
+
+**Pedido.** A seção de administração do site só editava hero e contatos; o usuário pediu que cada
+componente/texto do site fosse editável pelo painel.
+
+**O que foi feito.**
+- `src/lib/site-config.ts`: `SiteConfig` com 12 seções e chaves próprias em `site_config`
+  (`landing_hero`, `landing_seo`, `landing_nav`, `landing_segments`, `landing_modules`,
+  `landing_glossary`, `landing_system`, `landing_pricing`, `landing_faq`, `landing_cta`,
+  `landing_footer`, `site_contact`), defaults derivados de `plan-catalog.ts`, parsers
+  (`parseLanding*`), `SITE_CONFIG_KEYS`, `readSiteConfig`, `serializeSiteSection` (hero em
+  snake_case) e `applySiteTokens` (`{preco_notas}`, `{ano}`). Hero ganhou `ctaSecondary`,
+  `trustItems` e `mockupCaption`.
+- `src/hooks/useSiteConfig.ts` devolve o `SiteConfig` completo (todas as chaves).
+- `src/pages/Landing.tsx`: textos fixos removidos — hero, menu, segmentos, cards de módulos
+  (ids fixos `vendas`/`estoque`/`financeiro`/`os`/`clientes` com visuais fixos), glossário,
+  sistema (chips, card central, pilares), planos (catálogo por plano no painel, nota de rodapé,
+  módulo de notas fiscais, tabela de comparação), FAQ, CTA final, rodapé, barra móvel e SEO vêm
+  do `useSiteConfig`. `PlanComparison` aceita `rows`, `notes` e `planNames` opcionais.
+- `src/components/admin/site/SiteFieldEditors.tsx` (novo): `TextField`, `StringListEditor`,
+  `RecordListEditor`.
+- `src/components/admin/SiteTab.tsx` reescrito: editor em abas (12 seções), salvar/restaurar por
+  seção (restaurar apaga a linha e volta ao padrão, com `useConfirm`), validações mínimas,
+  `data-testid` `site-tab-*`/`site-save-*`.
+- `src/lib/site-config.test.ts` ampliado (padrões, leitura, listas vazias, merge de planos,
+  serialização do hero, tokens).
+
+**Banco.** Sem migration (tabela `site_config` já existia com leitura pública e policy de
+platform admin).
+
+**Verificação.** `run_type_checks` e `run_build` ok. Vitest sem runner (testes novos não
+executados). Sem e2e novo (edição exige platform admin).
+
+**Limites.** Ilustrações decorativas (mockup do painel e visuais dos cards) e ícones são fixos;
+textos calculados de preço continuam derivados de `subscription_plans` + ciclo. Roteiro em
+`docs/commits/gestao-site-editor-completo.md`.
