@@ -129,6 +129,9 @@ Estado após a migração: 2 configurações existentes, ambas `nfse_padrao = 'n
 
 - `supabase/functions/_shared/focus-nfe.ts` — helpers `rotaNfse(padrao)` e
   `padraoNotaNfse(nf, config)`.
+- `supabase/functions/_shared/nfse-nacional.ts` (novo) — regras puras da NFS-e Nacional
+  (`buildPayloadNacional`, `validarNfseNacional`, `tributacaoIss`, `dataHojeBrasil`), sem APIs do
+  Deno, para poderem ser importadas pelos testes.
 - `supabase/functions/emitir-nfse-os/index.ts` — emissão sempre em `POST /v2/nfsen` com
   `buildPayloadNacional`, reserva da DPS via RPC, `nfse_padrao: 'nacional'` na nota, polling em
   `GET /v2/nfsen/{ref}`; `consultar` usa a rota da nota; `validar` com regras nacionais
@@ -152,9 +155,17 @@ Estado após a migração: 2 configurações existentes, ambas `nfse_padrao = 'n
 
 - `run_type_checks` nos arquivos alterados: sem erros (o projeto continua com 42 erros de tipo
   pré-existentes fora do escopo).
+- `run_build`: passou.
+- `e2e-tests/nfse-nacional.spec.ts` (novo) — 16 testes de regressão das funções puras: payload do
+  DPS (opção do Simples/MEI, tomador PF/PJ, endereço opcional, cTribMun só com 3 dígitos,
+  tributação do ISSQN 1–4, retenção, limite de 1000 caracteres, ausência de alíquota),
+  validação (cTribNac, correlação 07.16 × NBS, tomador) e rota por nota (`/v2/nfsen` × `/v2/nfse`).
+  A execução reportou **16 passed, 0 failed**, mas o runner não conseguiu confirmar o encerramento
+  dos processos (problema de infraestrutura no ambiente, não de teste) e a rodada ficou **não
+  verificada**; as demais rodadas foram bloqueadas pela limpeza pendente.
 - **Não executado:** chamadas reais à Focus (sandbox sem roteador de saída para a API da Focus a
-  partir das Edge Functions), build de produção e testes e2e. O contrato foi extraído da própria
-  documentação oficial da Focus via `pg_net`.
+  partir das Edge Functions). O contrato foi extraído da própria documentação oficial da Focus via
+  `pg_net`.
 
 ## Roteiro manual de homologação (Focus homologação)
 

@@ -5,8 +5,11 @@
 > oferecida para novas notas. A Focus NFe expõe a NFS-e Nacional na rota `/v2/nfsen`
 > (https://doc.focusnfe.com.br/reference/nfse-nacional).
 >
-> **Escopo deste documento:** diagnóstico do código atual + plano de alteração. Nenhuma alteração de
-> código foi feita ainda.
+> **Escopo deste documento:** diagnóstico do código atual + plano de alteração.
+>
+> **Status:** fases 0–3 e 4.1 (extração do módulo puro + testes) concluídas; relatório em
+> `docs/commits/nfse-nacional-focus.md`. Falta a homologação manual na Focus (Fase 4.2) e o
+> piloto em produção (Fase 4.3), além das decisões pendentes do §7 (códigos fiscais do contador).
 
 ---
 

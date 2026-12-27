@@ -1609,8 +1609,14 @@ estimativa local, validação de cTribNac ao habilitar NFS-e. `NovaNfse` com cTr
 cTribMun 3 dígitos e textos do Emissor Nacional. `types.ts` atualizado (colunas e RPC).
 
 **Verificação.** `run_type_checks` nos arquivos alterados sem erros (42 erros pré-existentes fora
-do escopo). Não executados: chamadas reais à Focus, build de produção e testes e2e (os dois specs
-existentes são de lógica pura e não foram afetados). Estado do banco: as 2 configurações existentes
-estão em `nacional` com `nfse_codigo_tributacao_nacional = null` — **preencher o cTribNac em
-Fiscal → Configuração antes de emitir** (a emissão é bloqueada com mensagem clara enquanto faltar).
-Roteiro manual de homologação em `docs/commits/nfse-nacional-focus.md`.
+do escopo). `run_build` passou. Em seguida, as regras puras da NFS-e Nacional (payload do DPS e
+validação) foram extraídas para `supabase/functions/_shared/nfse-nacional.ts` e cobertas por
+`e2e-tests/nfse-nacional.spec.ts` (16 testes: opção do Simples/MEI, tomador PF/PJ, endereço
+opcional, cTribMun só com 3 dígitos, tributação do ISSQN, retenção, limite de 1000 caracteres,
+ausência de alíquota no payload, cTribNac, correlação 07.16 × NBS e rota por nota). A rodada
+reportou **16 passed, 0 failed**, mas o runner não confirmou o encerramento dos processos
+(falha de infraestrutura do ambiente) e ficou **não verificada**. Não executados: chamadas reais à
+Focus. Estado do banco: as 2 configurações existentes estão em `nacional` com
+`nfse_codigo_tributacao_nacional = null` — **preencher o cTribNac em Fiscal → Configuração antes de
+emitir** (a emissão é bloqueada com mensagem clara enquanto faltar). Roteiro manual de homologação
+em `docs/commits/nfse-nacional-focus.md`.

@@ -759,6 +759,9 @@ painel do Admin Master) ficam fora deste padrão.
   verdade; helpers `rotaNfse()` e `padraoNotaNfse()` em `supabase/functions/_shared/focus-nfe.ts`
   são usados em emissão, consulta, cancelamento e webhook. `nfe_config.nfse_padrao` fica sempre
   `'nacional'` (não há mais select de “Onde emitir”).
+- **Regras puras da NFS-e Nacional** (payload do DPS e validação) ficam em
+  `supabase/functions/_shared/nfse-nacional.ts` (`buildPayloadNacional`, `validarNfseNacional`,
+  `tributacaoIss`) — módulo sem APIs do Deno, coberto por `e2e-tests/nfse-nacional.spec.ts`.
 - **Numeração DPS:** `nfe_config.nfse_serie_dps` / `nfse_proximo_numero_dps`; a RPC
   `public.reservar_numero_dps(_org)` (só `service_role`) reserva `serie_dps`/`numero_dps` de forma
   atômica. Lacunas por rejeição síncrona são aceitas.
