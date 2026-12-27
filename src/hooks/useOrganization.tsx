@@ -27,14 +27,19 @@ export function useOrganization() {
   const cached = user ? orgCache.get(user.id) : undefined;
   const [organization, setOrganization] = useState<Organization | null>(cached?.organization ?? null);
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(cached?.isPlatformAdmin ?? false);
-  const [loading, setLoading] = useState(!cached);
+  // Guarda para qual usuário o resultado já foi resolvido. Enquanto não bate com o
+  // `user` atual, `loading` continua verdadeiro — evita que o ProtectedRoute decida
+  // com isPlatformAdmin=false (ex.: após F5) e mande o platform admin para /dashboard.
+  const [resolvedUserId, setResolvedUserId] = useState<string | null>(cached && user ? user.id : null);
+  const [fetching, setFetching] = useState(!cached);
 
   useEffect(() => {
     if (!user) {
       orgCache.clear();
       setOrganization(null);
       setIsPlatformAdmin(false);
-      setLoading(false);
+      setResolvedUserId(null);
+      setFetching(false);
       return;
     }
 
@@ -45,8 +50,8 @@ export function useOrganization() {
     if (hit) {
       setOrganization(hit.organization);
       setIsPlatformAdmin(hit.isPlatformAdmin);
-      setLoading(true);
     }
+    setFetching(true);
     let p = orgInflight.get(user.id);
     if (!p) {
       p = (async () => {
@@ -91,12 +96,14 @@ export function useOrganization() {
       if (!cancelled) {
         setIsPlatformAdmin(r.isPlatformAdmin);
         setOrganization(r.organization);
-        setLoading(false);
+        setResolvedUserId(user.id);
+        setFetching(false);
       }
     });
 
     return () => { cancelled = true; };
   }, [user]);
 
+  const loading = fetching || (!!user && resolvedUserId !== user.id);
   return { organization, isPlatformAdmin, loading };
 }

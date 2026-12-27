@@ -51,6 +51,11 @@ export default function ProtectedRoute({ children, requiredRole, allowBlocked, r
     return <Navigate to="/dashboard" replace />;
   }
 
+  // Platform admin atua somente no painel da plataforma: nunca renderiza telas de tenant.
+  if (isPlatformAdmin && !requiredPlatformAdmin) {
+    return <Navigate to="/admin/dashboard" replace />;
+  }
+
   // Org blocked? (platform admin bypasses)
   if (!allowBlocked && !isPlatformAdmin && organization && organization.status === 'blocked') {
     return <Navigate to="/mensalidade-em-atraso" replace />;

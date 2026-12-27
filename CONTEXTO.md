@@ -1066,3 +1066,45 @@ novos de auditoria.
 aqui); teste manual com Asaas (status em Configurações → sincronizar clientes → gerar fatura de
 uma empresa → sincronizar faturas → cancelar cobrança pendente). Registro em
 `docs/commits/asaas-clientes-e-gestao-financeira-painel.md`.
+
+## 2026-12-27 — Isolamento: platform admin só no painel; fim de vazamento entre tenants
+
+**Relato.** `douglascoutrim@outlook.com` (platform admin) caía na dashboard de tenant ao
+pressionar F5 e via as OS da AGROTECHNICA; dúvida se tenants viam dados uns dos outros.
+
+**Causas encontradas.**
+1. Corrida em `useOrganization`: `loading=false` com `isPlatformAdmin=false` antes da consulta
+   responder → `ProtectedRoute` de `/admin/dashboard` redirecionava para `/dashboard`.
+2. `ProtectedRoute` não barrava platform admin nas rotas de tenant.
+3. Políticas RLS `Platform admins manage all ...` em tabelas operacionais deixavam o admin ver
+   todas as OS/clientes/financeiro de todos os tenants (por isso as 49 OS da AGROTECHNICA).
+4. Vazamento real: política `"Admins view all organizations"` (só `has_role(...,'admin')`, sem
+   organização) deixava qualquer admin de tenant listar todas as organizações.
+5. `profiles` INSERT permitia usuário sem perfil escolher qualquer `organization_id` (e toda a
+   RLS usa `get_user_org_id`); há 4 usuários de auth sem perfil.
+6. `notify_org_all/notify_org_role/notify_user` (SECURITY DEFINER) executáveis por
+   `authenticated` sem checagem — qualquer usuário podia notificar qualquer tenant/usuário.
+7. A conta outlook.com tinha papel `consulta` em `user_roles` (do gatilho de signup).
+
+**Correções.** `useOrganization` com `resolvedUserId` (loading até resolver o usuário atual);
+`ProtectedRoute` redireciona platform admin para `/admin/dashboard` em qualquer rota de tenant;
+`usePermissions` marca loading antes de buscar. Banco: removida `"Admins view all
+organizations"`; `profiles` insert próprio só com `organization_id IS NULL` (admin só na
+própria org); removidas as políticas de platform admin de `ordens_servico`, `itens_os`,
+`clientes`, `orcamentos`, `financeiro`, `itens_estoque`, `movimentacoes_estoque`, `os_anexos`,
+`os_historico`, `contas_receber`, `contas_receber_os`, `empresa_config`, `notifications`,
+`audit_trail`; reescritas sem platform admin as SELECT de `technician_payout_invoices`,
+`technician_payout_invoice_items`, `commission_adjustments` e `recebimentos_os_lotes`; revogado
+EXECUTE de `notify_org_all/role/user` para authenticated/anon/PUBLIC; removido o papel
+`consulta` do platform admin.
+
+**Verificado por simulação de RLS (authenticated + request.jwt.claims).** Platform admin:
+6 organizations, 0 OS, 0 clientes, 0 financeiro, 0 estoque, 11 profiles. Admin AGROTECHNICA:
+1 organization (a própria), 49 OS, 33 clientes, 108 financeiro, 219 itens, 4 profiles.
+EletrikBikeCrt: 1 org, 0 OS, 1 cliente. Volt Master (demo1): 1 org, 12 OS, 5 clientes, 8
+financeiro, 2 itens. Usuário sem perfil: tudo 0. Função de diagnóstico temporária removida.
+
+**Pendente.** `npm run lint`, `npx tsc --noEmit`, `npm run build`, `npm test`, e2e (sem runner
+aqui); teste manual: login outlook.com → `/admin/dashboard`, F5 continua no painel, abrir
+`/dashboard` ou `/ordens-servico` volta ao painel; login yahoo.com → dashboard AGROTECHNICA
+sem outras empresas. Registro em `docs/commits/isolamento-platform-admin-e-tenants.md`.

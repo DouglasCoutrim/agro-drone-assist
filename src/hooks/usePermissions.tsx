@@ -81,6 +81,7 @@ export function usePermissions() {
       }
     };
 
+    setLoading(true);
     fetchPermissions();
   }, [user]);
 

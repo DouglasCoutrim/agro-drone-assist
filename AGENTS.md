@@ -466,6 +466,29 @@ painel do Admin Master) ficam fora deste padrão.
   `?tab=overview|tenants|plans|recebimentos|checkout|support|broadcast|wiki|site|config`
   (`AdminMaster` + `PlatformSidebar`). `recebimentos` e `checkout` renderizam o mesmo
   `RecebimentosTab` com `initialTab` diferente (Faturas / Checkout).
+- **Somente painel:** o platform admin nunca renderiza telas de tenant — `ProtectedRoute`
+  redireciona para `/admin/dashboard` quando `isPlatformAdmin` e a rota não é
+  `requiredPlatformAdmin`. O `useOrganization` mantém `loading = true` até o resultado
+  corresponder ao usuário atual (`resolvedUserId`); decidir com `isPlatformAdmin=false`
+  antes da consulta era o que jogava o admin para `/dashboard` no F5.
+- **RLS de platform admin só nas tabelas do painel:** `organizations`, `profiles`,
+  `user_roles`, `tenant_invoices`, `checkout_sessions`, `payment_webhook_events`,
+  `subscription_plans`, `support_tickets`/`support_messages`, `site_config`,
+  `platform_admins`, `admin_audit_log`, `wiki_*` e catálogos globais (`fiscal_regras`,
+  `relatorio_fontes`). As tabelas operacionais dos tenants (`ordens_servico`, `itens_os`,
+  `clientes`, `orcamentos`, `financeiro`, `itens_estoque`, `movimentacoes_estoque`,
+  `os_anexos`, `os_historico`, `contas_receber`, `contas_receber_os`, `empresa_config`,
+  `notifications`, `audit_trail`, faturas de saque/comissão) **não** têm política para
+  platform admin — não recriar sem necessidade real do painel. A conta do platform admin
+  também não deve ter papéis de tenant em `user_roles`.
+- **Isolamento entre tenants na RLS:** toda política de tabela com `organization_id` usa
+  `get_user_org_id(auth.uid())`. Nunca usar `has_role(auth.uid(),'admin')` sozinho (a
+  política antiga `"Admins view all organizations"` deixava qualquer admin de tenant listar
+  todas as organizações — removida em 2026-12-27). `profiles` só pode ser inserido pelo
+  próprio usuário com `organization_id IS NULL` (ou por admin da própria org/platform admin);
+  vínculo a um tenant é feito por admin/service role. Helpers `notify_org_all`,
+  `notify_org_role` e `notify_user` não têm `EXECUTE` para `authenticated` (uso interno por
+  gatilhos/RPCs `SECURITY DEFINER`).
 - **Papéis:** papéis de usuário ficam em `user_roles`; `profiles` **não** tem coluna `role`.
 - **Leitura de pagamento:** `checkout_sessions`, `payment_webhook_events` e `admin_audit_log`
   têm policy de `SELECT` para `is_platform_admin(auth.uid())` (e `GRANT SELECT` para
