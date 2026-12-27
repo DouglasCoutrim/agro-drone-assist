@@ -215,7 +215,21 @@ export default function RecebimentosTab({ initialTab = 'faturas' }: Props) {
       const { data, error } = await supabase.functions.invoke('generate-monthly-invoices', { body: {} });
       if (error) throw new Error(await mensagemDoErroFuncao(error, 'Falha ao gerar as faturas do mês.'));
       if (data?.error) throw new Error(String(data.error));
-      toast.success(typeof data?.message === 'string' ? data.message : 'Rotina de faturas executada.');
+
+      const result = (data || {}) as { created?: number; skipped?: number; failed?: number; errors?: string[] };
+      const criadas = typeof result.created === 'number' ? result.created : null;
+      if (criadas !== null) {
+        const resumo = `${criadas} fatura(s) gerada(s) · ${Number(result.skipped || 0)} já existente(s)`;
+        const failed = Number(result.failed || 0);
+        if (failed > 0) {
+          const motivo = result.errors?.[0] ? ` — ${result.errors[0]}` : '';
+          toast.warning(`${resumo} · ${failed} sem cobrança no Asaas${motivo}`);
+        } else {
+          toast.success(resumo);
+        }
+      } else {
+        toast.success(typeof data?.message === 'string' ? data.message : 'Rotina de faturas executada.');
+      }
       await fetchData();
     } catch (err) {
       toast.error(getErrorMessage(err));

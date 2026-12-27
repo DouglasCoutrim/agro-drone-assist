@@ -481,6 +481,12 @@ painel do Admin Master) ficam fora deste padrão.
   segredos das Edge Functions. O painel mostra a URL do webhook
   (`/functions/v1/asaas-platform-webhook`), o último evento, os ambientes usados nas faturas e
   o log de auditoria (`admin_audit_log`). Não recriar a tela `platform_config` (tabela não existe).
+- **Ambiente do Asaas da plataforma:** sem `platform_config`, a chave vem de
+  `PLATFORM_ASAAS_API_KEY` (ou `ASAAS_API_KEY`) e o ambiente é deduzido do prefixo:
+  `$aact_hmlg` = sandbox (`api-sandbox.asaas.com/v3`), resto = produção. Convenção usada em
+  `public-checkout`, `generate-monthly-invoices` e `create-subscription-checkout` — manter igual
+  e gravar `tenant_invoices.asaas_environment`. `status active = false` em `subscription_plans`
+  bloqueia venda/checkout do plano.
 - **Faturamento:** "Gerar faturas do mês" chama `generate-monthly-invoices` (rotina mensal);
   ciclos semestral/anual entram pelo checkout da assinatura.
 - **Tipos gerados:** `src/integrations/supabase/types.ts` está defasado (faltam

@@ -1004,3 +1004,27 @@ e2e do glossário atualizado para clicar nas abas (Atendimento → "Ordens de Se
 Gestão → "Notas fiscais"). Registro em `docs/commits/glossario-landing-abas.md`.
 
 **Pendente.** lint, `tsc`, build, testes e conferência visual desktop/celular.
+
+## 2026-12-27 — Cobrança da plataforma: ambiente Asaas e retorno da rotina de faturas
+
+**Continuação da revisão do painel.** Ao conferir os contratos das Edge Functions do fluxo de
+pagamento apareceram problemas reais:
+
+- `create-subscription-checkout` lia `platform_config` (tabela inexistente; erro ignorado) e
+  caía sempre na API de produção do Asaas — com chave sandbox (`$aact_hmlg…`) a cobrança
+  falhava. Também criava a fatura antes de validar a existência da chave (fatura órfã).
+- `generate-monthly-invoices` (botão "Gerar faturas do mês") tinha base de produção fixa e
+  engolia o erro do Asaas: fatura sem cobrança e toast genérico no painel.
+- `public-checkout` e `create-subscription-checkout` não checavam `subscription_plans.active`.
+
+**Entregue.** Ambiente/chave deduzidos do segredo como em `public-checkout`
+(`$aact_hmlg` = sandbox) nas duas funções; checagem de chave antes de inserir fatura;
+plano inativo bloqueado no checkout (404/409) e na troca de assinatura (409); faturas agora
+gravam `billing_cycle`, `asaas_environment`, `bank_slip_url`, `barcode` e `failure_reason`;
+`generate-monthly-invoices` retorna `failed` e `errors[]` (aditivo) e `RecebimentosTab` usa
+o retorno real no toast (sucesso ou `toast.warning` com o motivo). Logs das funções
+prefixados com `[função]`. Nada de RLS/policies ou regra de valor/ciclo foi alterado.
+
+**Pendente.** Conferência manual com Asaas sandbox (gerar faturas pelo painel, trocar plano em
+Assinatura) e lint/`tsc`/build/testes (sem runner aqui). Registro em
+`docs/commits/asaas-plataforma-ambiente-e-faturas.md`.

@@ -6,6 +6,15 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
+/** Mesma convenção de `public-checkout`: chaves sandbox do Asaas começam com `$aact_hmlg`. */
+function configAsaas(): { chave: string; base: string; ambiente: string } | null {
+  const chave = (Deno.env.get('PLATFORM_ASAAS_API_KEY') || Deno.env.get('ASAAS_API_KEY') || '').trim();
+  if (!chave) return null;
+  const ambiente = chave.startsWith('$aact_hmlg') ? 'sandbox' : 'producao';
+  const base = ambiente === 'sandbox' ? 'https://api-sandbox.asaas.com/v3' : 'https://api.asaas.com/v3';
+  return { chave, base, ambiente };
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
 
@@ -32,17 +41,9 @@ Deno.serve(async (req) => {
       Deno.env.get('SUPABASE_URL')!,
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
     );
-    const { data: platformConfig } = await admin
-      .from('platform_config')
-      .select('value')
-      .eq('key', 'asaas')
-      .maybeSingle();
-    const configured = platformConfig?.value && typeof platformConfig.value === 'object'
-      ? platformConfig.value as { asaas_api_key?: string; asaas_environment?: 'sandbox' | 'production' }
-      : {};
-    const asaasBase = configured.asaas_environment === 'sandbox'
-      ? 'https://api-sandbox.asaas.com/v3'
-      : 'https://api.asaas.com/v3';
+
+    const asaas = configAsaas();
+    if (!asaas) return json({ error: 'Asaas não configurado' }, 500);
 
     const { data: profile } = await admin.from('profiles').select('organization_id, email, nome').eq('id', userId).maybeSingle();
     if (!profile?.organization_id) return json({ error: 'Sem organização' }, 400);
@@ -53,6 +54,7 @@ Deno.serve(async (req) => {
 
     const { data: plan } = await admin.from('subscription_plans').select('*').eq('slug', plan_slug).maybeSingle();
     if (!plan) return json({ error: 'Plano não encontrado' }, 404);
+    if (!plan.active) return json({ error: 'Este plano está temporariamente indisponível.' }, 409);
 
     const months = cycle === 'mensal' ? 1 : cycle === 'semestral' ? 6 : 12;
     const discount = cycle === 'mensal' ? 0 : cycle === 'semestral' ? 0.10 : 0.20;
@@ -72,37 +74,40 @@ Deno.serve(async (req) => {
         vencimento: vencISO,
         competencia,
         status: 'pendente',
+        billing_cycle: cycle,
+        asaas_environment: asaas.ambiente,
       })
       .select()
       .single();
     if (invErr) throw invErr;
 
-    // 2) Asaas
-    const ASAAS_KEY = configured.asaas_api_key?.trim()
-      || Deno.env.get('PLATFORM_ASAAS_API_KEY')
-      || Deno.env.get('ASAAS_API_KEY');
-    if (!ASAAS_KEY) return json({ error: 'Asaas não configurado' }, 500);
-
-    // Buscar ou criar customer
+    // 2) Asaas — buscar ou criar customer
     let customerId: string | null = null;
-    const custSearch = await fetch(`${asaasBase}/customers?email=${encodeURIComponent(profile.email)}`, {
-      headers: { 'access_token': ASAAS_KEY },
-    }).then(r => r.json());
+    const custSearch = await fetch(`${asaas.base}/customers?email=${encodeURIComponent(profile.email)}`, {
+      headers: { 'access_token': asaas.chave },
+    }).then(r => r.json()).catch(() => null);
     if (custSearch?.data?.[0]?.id) {
       customerId = custSearch.data[0].id;
     } else {
-      const newCust = await fetch(`${asaasBase}/customers`, {
+      const newCust = await fetch(`${asaas.base}/customers`, {
         method: 'POST',
-        headers: { 'access_token': ASAAS_KEY, 'Content-Type': 'application/json' },
+        headers: { 'access_token': asaas.chave, 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: profile.nome || profile.email, email: profile.email }),
-      }).then(r => r.json());
-      customerId = newCust.id;
+      }).then(r => r.json()).catch(() => null);
+      customerId = newCust?.id ?? null;
     }
 
-    // Criar charge
-    const charge = await fetch(`${asaasBase}/payments`, {
+    if (!customerId) {
+      const detalhe = 'Não foi possível cadastrar o cliente no Asaas';
+      await admin.from('tenant_invoices').update({ failure_reason: detalhe }).eq('id', invoice.id);
+      console.error('[create-subscription-checkout] falha ao criar cliente Asaas', custSearch?.errors?.[0]?.description);
+      return json({ error: 'Não foi possível gerar a cobrança. Tente novamente.' }, 502);
+    }
+
+    // 3) Criar charge
+    const charge = await fetch(`${asaas.base}/payments`, {
       method: 'POST',
-      headers: { 'access_token': ASAAS_KEY, 'Content-Type': 'application/json' },
+      headers: { 'access_token': asaas.chave, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         customer: customerId,
         billingType: 'UNDEFINED',
@@ -111,21 +116,29 @@ Deno.serve(async (req) => {
         description: `Assinatura ${plan.name} - ${cycle}`,
         externalReference: invoice.id,
       }),
-    }).then(r => r.json());
+    }).then(r => r.json()).catch(() => null);
 
-    if (charge.errors) return json({ error: charge.errors[0]?.description || 'Erro Asaas' }, 400);
+    if (charge?.errors || !charge?.id) {
+      const detalhe = charge?.errors?.[0]?.description || 'Falha ao criar a cobrança no Asaas';
+      await admin.from('tenant_invoices').update({ failure_reason: detalhe }).eq('id', invoice.id);
+      console.error('[create-subscription-checkout] falha ao criar cobrança Asaas', detalhe);
+      return json({ error: detalhe }, 400);
+    }
 
     // Buscar PIX QR
     let pixQr: any = {};
     try {
-      pixQr = await fetch(`${asaasBase}/payments/${charge.id}/pixQrCode`, {
-        headers: { 'access_token': ASAAS_KEY },
+      pixQr = await fetch(`${asaas.base}/payments/${charge.id}/pixQrCode`, {
+        headers: { 'access_token': asaas.chave },
       }).then(r => r.json());
-    } catch (_) {}
+    } catch (_) { /* PIX é opcional: a cobrança já existe */ }
 
     await admin.from('tenant_invoices').update({
       asaas_charge_id: charge.id,
       payment_url: charge.invoiceUrl,
+      bank_slip_url: charge.bankSlipUrl ?? null,
+      barcode: charge.identificationField ?? null,
+      failure_reason: null,
     }).eq('id', invoice.id);
 
     // Atualizar ciclo escolhido na org
@@ -144,7 +157,7 @@ Deno.serve(async (req) => {
       pix_qr_image: pixQr.encodedImage,
     });
   } catch (e: any) {
-    console.error(e);
+    console.error('[create-subscription-checkout] erro inesperado', e);
     return json({ error: e?.message || 'Erro interno' }, 500);
   }
 });

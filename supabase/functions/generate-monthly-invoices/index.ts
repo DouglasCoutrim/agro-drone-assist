@@ -6,8 +6,14 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
-const ASAAS_KEY = Deno.env.get('PLATFORM_ASAAS_API_KEY') || Deno.env.get('ASAAS_API_KEY')!;
-const ASAAS_BASE = 'https://api.asaas.com/v3';
+/** Mesma convenção de `public-checkout`: chaves sandbox do Asaas começam com `$aact_hmlg`. */
+function configAsaas(): { chave: string; base: string; ambiente: string } | null {
+  const chave = (Deno.env.get('PLATFORM_ASAAS_API_KEY') || Deno.env.get('ASAAS_API_KEY') || '').trim();
+  if (!chave) return null;
+  const ambiente = chave.startsWith('$aact_hmlg') ? 'sandbox' : 'producao';
+  const base = ambiente === 'sandbox' ? 'https://api-sandbox.asaas.com/v3' : 'https://api.asaas.com/v3';
+  return { chave, base, ambiente };
+}
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
@@ -33,6 +39,8 @@ Deno.serve(async (req) => {
     if (vencimento < today) vencimento.setMonth(vencimento.getMonth() + 1);
     const vencimentoStr = vencimento.toISOString().slice(0, 10);
 
+    const asaas = configAsaas();
+
     // Fetch active orgs with monthly_fee > 0
     const { data: orgs } = await admin
       .from('organizations')
@@ -40,7 +48,8 @@ Deno.serve(async (req) => {
       .gt('monthly_fee', 0)
       .not('status', 'in', '("blocked","canceled")');
 
-    let created = 0, skipped = 0;
+    let created = 0, skipped = 0, failed = 0;
+    const errors: string[] = [];
     const results: any[] = [];
 
     for (const org of orgs || []) {
@@ -59,59 +68,88 @@ Deno.serve(async (req) => {
 
       let asaasChargeId: string | null = null;
       let paymentUrl: string | null = null;
+      let bankSlipUrl: string | null = null;
+      let barcode: string | null = null;
+      let chargeError: string | null = null;
 
-      if (ASAAS_KEY && profile?.email) {
+      if (!asaas) {
+        chargeError = 'Asaas não configurado (segredo da plataforma ausente).';
+      } else if (!profile?.email) {
+        chargeError = 'Responsável pela empresa sem e-mail cadastrado.';
+      } else {
         try {
           // 1. Find or create customer in Asaas
-          const findRes = await fetch(`${ASAAS_BASE}/customers?email=${encodeURIComponent(profile.email)}`, {
-            headers: { access_token: ASAAS_KEY },
+          const findRes = await fetch(`${asaas.base}/customers?email=${encodeURIComponent(profile.email)}`, {
+            headers: { access_token: asaas.chave },
           });
-          const findJson = await findRes.json();
+          const findJson = await findRes.json().catch(() => null);
           let customerId = findJson?.data?.[0]?.id;
 
           if (!customerId) {
-            const createRes = await fetch(`${ASAAS_BASE}/customers`, {
+            const createRes = await fetch(`${asaas.base}/customers`, {
               method: 'POST',
-              headers: { access_token: ASAAS_KEY, 'Content-Type': 'application/json' },
+              headers: { access_token: asaas.chave, 'Content-Type': 'application/json' },
               body: JSON.stringify({ name: org.name, email: profile.email }),
             });
-            const created = await createRes.json();
-            customerId = created?.id;
+            const createdCustomer = await createRes.json().catch(() => null);
+            customerId = createdCustomer?.id;
+            if (!customerId) {
+              throw new Error(createdCustomer?.errors?.[0]?.description || 'Falha ao criar o cliente no Asaas');
+            }
           }
 
-          if (customerId) {
-            const payRes = await fetch(`${ASAAS_BASE}/payments`, {
-              method: 'POST',
-              headers: { access_token: ASAAS_KEY, 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                customer: customerId, billingType: 'UNDEFINED',
-                value: Number(org.monthly_fee), dueDate: vencimentoStr,
-                description: `Mensalidade ${competencia} - ${org.name}`,
-                externalReference: `tenant:${org.id}:${competencia}`,
-              }),
-            });
-            const pay = await payRes.json();
-            asaasChargeId = pay?.id || null;
-            paymentUrl = pay?.invoiceUrl || pay?.bankSlipUrl || null;
+          // 2. Create the monthly charge
+          const payRes = await fetch(`${asaas.base}/payments`, {
+            method: 'POST',
+            headers: { access_token: asaas.chave, 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              customer: customerId, billingType: 'UNDEFINED',
+              value: Number(org.monthly_fee), dueDate: vencimentoStr,
+              description: `Mensalidade ${competencia} - ${org.name}`,
+              externalReference: `tenant:${org.id}:${competencia}`,
+            }),
+          });
+          const pay = await payRes.json().catch(() => null);
+          if (!pay?.id) {
+            throw new Error(pay?.errors?.[0]?.description || 'Falha ao criar a cobrança no Asaas');
           }
+          asaasChargeId = pay.id;
+          paymentUrl = pay.invoiceUrl || pay.bankSlipUrl || null;
+          bankSlipUrl = pay.bankSlipUrl || null;
+          barcode = pay.identificationField || null;
         } catch (e) {
-          console.error('Asaas error for org', org.id, e);
+          chargeError = e instanceof Error ? e.message : 'Falha ao gerar a cobrança no Asaas';
+          console.error('[generate-monthly-invoices] erro no Asaas para a empresa', org.id, e);
         }
+      }
+
+      if (chargeError) {
+        failed++;
+        errors.push(`${org.name}: ${chargeError}`);
       }
 
       const { error: insErr } = await admin.from('tenant_invoices').insert({
         organization_id: org.id, competencia, valor: org.monthly_fee,
         vencimento: vencimentoStr, status: 'pendente',
         asaas_charge_id: asaasChargeId, payment_url: paymentUrl,
+        bank_slip_url: bankSlipUrl, barcode,
+        billing_cycle: 'mensal',
+        asaas_environment: asaas?.ambiente ?? null,
+        failure_reason: chargeError,
       });
-      if (!insErr) { created++; results.push({ org: org.name, paymentUrl }); }
+      if (!insErr) {
+        created++;
+        results.push({ org: org.name, paymentUrl, chargeCreated: !!asaasChargeId });
+      } else {
+        console.error('[generate-monthly-invoices] falha ao inserir fatura', org.id, insErr);
+      }
     }
 
-    return new Response(JSON.stringify({ ok: true, created, skipped, results }), {
+    return new Response(JSON.stringify({ ok: true, created, skipped, failed, errors, results }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   } catch (e: any) {
-    console.error(e);
+    console.error('[generate-monthly-invoices] erro inesperado', e);
     return new Response(JSON.stringify({ ok: false, error: e?.message }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500,
     });

@@ -104,10 +104,12 @@ function chaveAsaas(): { chave: string; base: string; ambiente: string } | null 
 }
 
 async function buscarPlano(admin: any, slug: string) {
+  // Plano desativado no painel administrativo deixa de ser vendável (inclusive links já emitidos).
   const { data } = await admin
     .from('subscription_plans')
     .select('slug, name, monthly_price, max_users, max_os_per_month')
     .eq('slug', slug)
+    .eq('active', true)
     .maybeSingle();
   return data;
 }
