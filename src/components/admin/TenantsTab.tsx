@@ -30,6 +30,7 @@ interface Org {
   max_users: number; max_os_per_month: number; cortesia_ate: string | null;
   cortesia_concedida_em: string | null; blocked_at: string | null; blocked_reason: string | null;
   cancel_at_period_end: boolean; canceled_at: string | null;
+  asaas_subscription_id: string | null; asaas_subscription_status: string | null; asaas_subscription_billing_type: string | null;
   asaas_customer_id: string | null; asaas_customer_synced_at: string | null; asaas_customer_error: string | null;
   email_contato: string | null; celular: string | null; telefone: string | null; documento: string | null;
   cep: string | null; endereco: string | null; numero: string | null; complemento: string | null;
@@ -443,7 +444,7 @@ export default function TenantsTab() {
       } else if ((res.skipped || 0) > 0) {
         toast.info('Esta empresa já tem fatura na competência atual.');
       } else {
-        toast.warning('Nada foi gerado: a empresa precisa ter mensalidade acima de zero e não estar bloqueada ou cancelada.');
+        toast.warning('Nada foi gerado: a empresa precisa ter mensalidade acima de zero, não ter assinatura recorrente no Asaas e não estar bloqueada ou cancelada.');
       }
       await loadOrgDetail(org.id);
     } catch (err) {
@@ -781,6 +782,16 @@ export default function TenantsTab() {
                 <div className="rounded-lg border bg-muted/40 p-3">
                   <p className="text-xs text-muted-foreground">Próximo vencimento</p>
                   <p className="font-medium">{selectedOrg.next_due_date ? formatDate(selectedOrg.next_due_date) : '—'}</p>
+                </div>
+                <div className="rounded-lg border bg-muted/40 p-3">
+                  <p className="text-xs text-muted-foreground">Assinatura recorrente (Asaas)</p>
+                  <p className="font-medium break-all">
+                    {selectedOrg.asaas_subscription_id
+                      ? `${selectedOrg.asaas_subscription_id} · ${selectedOrg.asaas_subscription_billing_type === 'CREDIT_CARD' ? 'Cartão' : 'PIX/Boleto'}`
+                      : selectedOrg.asaas_subscription_billing_type
+                        ? `Sem assinatura ativa · ${selectedOrg.asaas_subscription_billing_type === 'CREDIT_CARD' ? 'Cartão' : 'PIX/Boleto'}`
+                        : '—'}
+                  </p>
                 </div>
                 <div className="rounded-lg border bg-muted/40 p-3">
                   <p className="text-xs text-muted-foreground">Teste grátis até</p>

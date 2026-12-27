@@ -46,6 +46,8 @@ Deno.serve(async (req) => {
       .gt('monthly_fee', 0)
       .not('status', 'in', '("blocked","canceled")')
       .eq('cancel_at_period_end', false)
+      // Empresas com assinatura recorrente no Asaas são cobradas por ele (não gerar cobrança avulsa).
+      .is('asaas_subscription_id', null)
       .order('created_at', { ascending: true });
     if (targetOrgId) orgsQuery = orgsQuery.eq('id', targetOrgId);
     const { data: orgs } = await orgsQuery;

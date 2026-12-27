@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Check, Crown, Sparkles, Zap, Copy, Link2, Loader2, type LucideIcon } from 'lucide-react';
+import { Check, Crown, Sparkles, Zap, Copy, Link2, Loader2, CreditCard, QrCode, type LucideIcon } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useOrganization } from '@/hooks/useOrganization';
 import { usePublicPlans } from '@/hooks/usePublicPlans';
@@ -39,6 +39,7 @@ export default function Assinatura() {
   const { organization } = useOrganization();
   const { plans } = usePublicPlans();
   const [cycle, setCycle] = useState<BillingCycle>('mensal');
+  const [metodo, setMetodo] = useState<'cartao' | 'pix_boleto'>('cartao');
   const [checkout, setCheckout] = useState<any>(null);
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
   const [polling, setPolling] = useState(false);
@@ -54,7 +55,7 @@ export default function Assinatura() {
     setCheckout(null);
     try {
       const { data, error } = await supabase.functions.invoke('create-subscription-checkout', {
-        body: { plan_slug: slug, cycle },
+        body: { plan_slug: slug, cycle, billing_type: metodo },
       });
       if (error) throw error;
       setCheckout(data);
@@ -219,6 +220,47 @@ export default function Assinatura() {
           </Button>
         </div>
 
+        <div className="rounded-xl border bg-card p-4">
+          <p className="text-sm font-semibold">Forma de pagamento da assinatura recorrente</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Sua assinatura é renovada automaticamente a cada ciclo pelo Asaas. Escolha como quer pagar:
+          </p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => setMetodo('cartao')}
+              data-testid="pagamento-cartao"
+              className={`flex items-start gap-3 rounded-lg border p-3 text-left transition-colors ${
+                metodo === 'cartao' ? 'border-primary bg-primary/5 ring-1 ring-primary/30' : 'hover:bg-muted/50'
+              }`}
+            >
+              <CreditCard className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+              <span>
+                <span className="block text-sm font-medium">Cartão de crédito</span>
+                <span className="block text-xs text-muted-foreground">
+                  Cobrança automática todo ciclo no cartão informado na página do Asaas.
+                </span>
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMetodo('pix_boleto')}
+              data-testid="pagamento-pix-boleto"
+              className={`flex items-start gap-3 rounded-lg border p-3 text-left transition-colors ${
+                metodo === 'pix_boleto' ? 'border-primary bg-primary/5 ring-1 ring-primary/30' : 'hover:bg-muted/50'
+              }`}
+            >
+              <QrCode className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+              <span>
+                <span className="block text-sm font-medium">PIX ou boleto</span>
+                <span className="block text-xs text-muted-foreground">
+                  Uma cobrança é gerada a cada ciclo para você pagar por PIX ou boleto.
+                </span>
+              </span>
+            </button>
+          </div>
+        </div>
+
         <div className="grid md:grid-cols-3 gap-5">
           {plans.map(p => {
             const Icon = PLAN_ICONS[p.slug];
@@ -325,7 +367,8 @@ export default function Assinatura() {
             <h3 className="text-xl font-bold">Link de pagamento pronto</h3>
             <p className="text-sm text-muted-foreground">
               Envie este link para quem vai pagar a assinatura {link.plano?.nome} ({link.ciclo}). Ao confirmar o
-              pagamento, o plano é ativado automaticamente. O link vale até{' '}
+              pagamento, o plano é ativado automaticamente e a renovação fica como assinatura recorrente no Asaas
+              (quem paga escolhe cartão, PIX ou boleto). O link vale até{' '}
               {new Date(link.expires_at).toLocaleDateString('pt-BR')}.
             </p>
             <div className="flex gap-2">
@@ -346,8 +389,24 @@ export default function Assinatura() {
             <h3 className="text-xl font-bold mb-1">Aguardando pagamento</h3>
             <p className="text-muted-foreground text-sm mb-4">
               {polling && <Loader2 className="h-4 w-4 inline mr-2 animate-spin" />}
-              Assim que o pagamento for confirmado seu plano será ativado automaticamente.
+              Assim que o pagamento for confirmado seu plano será ativado automaticamente. A renovação fica como
+              assinatura recorrente no Asaas.
             </p>
+            {checkout.billing_type === 'CREDIT_CARD' ? (
+              <div className="space-y-3">
+                <p className="text-sm text-muted-foreground">
+                  Informe os dados do cartão na página segura do Asaas. Depois do primeiro pagamento, os próximos
+                  ciclos são cobrados automaticamente nesse cartão.
+                </p>
+                {checkout.invoice_url && (
+                  <Button asChild>
+                    <a href={checkout.invoice_url} target="_blank" rel="noreferrer">
+                      Informar cartão e pagar no Asaas →
+                    </a>
+                  </Button>
+                )}
+              </div>
+            ) : (
             <div className="grid md:grid-cols-2 gap-6">
               {checkout.pix_qr_image && (
                 <div>
@@ -383,6 +442,7 @@ export default function Assinatura() {
                 </Button>
               )}
             </div>
+            )}
           </Card>
         )}
 

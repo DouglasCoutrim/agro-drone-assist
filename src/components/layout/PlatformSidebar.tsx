@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 import {
-  LayoutDashboard, Building2, Package, LifeBuoy, Megaphone, BookOpen, Settings, LogOut, Globe, Receipt, CreditCard,
+  LayoutDashboard, Building2, Package, LifeBuoy, Megaphone, BookOpen, Settings, LogOut, Globe, Receipt, CreditCard, Wallet,
 } from "lucide-react";
 import { useLocation, Link, useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
@@ -19,6 +19,7 @@ const navSections = [
     title: "FINANCEIRO",
     items: [
       { title: "Faturas", icon: Receipt, tab: "recebimentos" },
+      { title: "Financeiro da Plataforma", icon: Wallet, tab: "finance" },
       { title: "Checkout & Pagamentos", icon: CreditCard, tab: "checkout" },
     ],
   },

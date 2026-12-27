@@ -11,6 +11,11 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
 import { ALLOWED_ORIGIN } from '../_shared/cors.ts';
 import { loadPlatformAsaasConfig } from '../_shared/platform-asaas.ts';
 import { cancelarFaturasEmAberto } from '../_shared/platform-invoices.ts';
+import {
+  cancelPlatformSubscription,
+  createPlatformSubscription,
+  findSubscriptionPayment,
+} from '../_shared/asaas-subscription.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
@@ -369,7 +374,7 @@ async function gerarCobranca(admin: any, sessao: any, body: any) {
 
   const { data: org } = await admin
     .from('organizations')
-    .select('id, documento, asaas_customer_id')
+    .select('id, documento, asaas_customer_id, asaas_subscription_id')
     .eq('id', sessao.organization_id)
     .maybeSingle();
 
@@ -389,27 +394,51 @@ async function gerarCobranca(admin: any, sessao: any, body: any) {
     motivo: 'Substituída por nova cobrança do link de pagamento.',
   });
 
-  const cobranca = await fetch(`${asaas.base}/payments`, {
-    method: 'POST',
-    headers: { 'access_token': asaas.chave, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      customer: cliente.id,
-      billingType: 'UNDEFINED',
-      value: valor,
-      dueDate: vencimento,
-      description: `Assinatura ${plano.name} - plano ${sessao.billing_cycle}`,
-      externalReference: `tenant:${sessao.organization_id}:${competencia}`,
-    }),
-  }).then((r) => r.json()).catch(() => null);
+  // Assinatura recorrente no Asaas (UNDEFINED: quem paga escolhe cartão, PIX ou boleto na página).
+  const assinatura = await createPlatformSubscription(asaas, {
+    customer: cliente.id,
+    billingType: 'UNDEFINED',
+    cycle: sessao.billing_cycle,
+    value: valor,
+    nextDueDate: vencimento,
+    description: `Assinatura ${plano.name} - plano ${sessao.billing_cycle}`,
+    externalReference: `tenant:${sessao.organization_id}:${competencia}`,
+  });
 
-  if (!cobranca?.id) {
-    const detalhe = cobranca?.errors?.[0]?.description;
-    console.error('[public-checkout] falha ao criar cobrança Asaas', detalhe);
+  if (!assinatura.id) {
+    const detalhe = assinatura.error;
+    console.error('[public-checkout] falha ao criar assinatura Asaas', detalhe);
     await admin.from('checkout_sessions').update({
       status: 'failed',
-      last_error: detalhe || 'Falha ao criar a cobrança',
+      last_error: detalhe || 'Falha ao criar a assinatura',
     }).eq('id', sessao.id);
     return json({ error: detalhe || 'Não foi possível gerar a cobrança. Tente novamente.' }, 400);
+  }
+
+  const cobranca = await findSubscriptionPayment(asaas, assinatura.id);
+  if (!cobranca?.id) {
+    await cancelPlatformSubscription(asaas, assinatura.id);
+    const detalhe = 'Não foi possível obter a primeira cobrança da assinatura. Tente novamente.';
+    console.error('[public-checkout] primeira cobrança não encontrada para', assinatura.id);
+    await admin.from('checkout_sessions').update({
+      status: 'failed',
+      last_error: detalhe,
+    }).eq('id', sessao.id);
+    return json({ error: detalhe }, 502);
+  }
+
+  // Substitui a assinatura anterior da empresa (se houver) para não cobrar em dobro.
+  const assinaturaAnterior = org?.asaas_subscription_id ? String(org.asaas_subscription_id) : null;
+  if (assinaturaAnterior && assinaturaAnterior !== assinatura.id) {
+    const rem = await cancelPlatformSubscription(asaas, assinaturaAnterior);
+    if (rem.ok) {
+      await admin.from('organizations').update({
+        asaas_subscription_id: null,
+        asaas_subscription_status: null,
+      }).eq('id', sessao.organization_id).eq('asaas_subscription_id', assinaturaAnterior);
+    } else {
+      console.warn('[public-checkout] não foi possível remover assinatura anterior', assinaturaAnterior, rem.status);
+    }
   }
 
   const faturaPayload = {
@@ -418,6 +447,7 @@ async function gerarCobranca(admin: any, sessao: any, body: any) {
     vencimento,
     status: 'pendente',
     asaas_charge_id: cobranca.id,
+    asaas_subscription_id: assinatura.id,
     payment_url: cobranca.invoiceUrl ?? null,
     bank_slip_url: cobranca.bankSlipUrl ?? null,
     barcode: cobranca.identificationField ?? null,
@@ -468,6 +498,11 @@ async function gerarCobranca(admin: any, sessao: any, body: any) {
     asaas_customer_synced_at: new Date().toISOString(),
     asaas_customer_error: null,
   }).eq('id', sessao.organization_id).is('asaas_customer_id', null);
+
+  // Forma de pagamento do link público (quem paga escolhe cartão/PIX/boleto na página do Asaas).
+  await admin.from('organizations')
+    .update({ asaas_subscription_billing_type: 'UNDEFINED' })
+    .eq('id', sessao.organization_id);
 
   const pagamento = await detalhesCobranca(asaas.base, asaas.chave, cobranca.id);
 

@@ -3,6 +3,12 @@ import { ALLOWED_ORIGIN } from '../_shared/cors.ts';
 import { loadPlatformAsaasConfig } from '../_shared/platform-asaas.ts';
 import { ensurePlatformCustomer } from '../_shared/asaas-customer.ts';
 import { cancelarFaturasEmAberto } from '../_shared/platform-invoices.ts';
+import {
+  cancelPlatformSubscription,
+  createPlatformSubscription,
+  findSubscriptionPayment,
+  normalizeBillingType,
+} from '../_shared/asaas-subscription.ts';
 import { amountForCycle, competenciaOf, ymd } from '../_shared/subscription-cycle.ts';
 
 const corsHeaders = {
@@ -29,9 +35,13 @@ Deno.serve(async (req) => {
     if (!claims?.claims) return json({ error: 'Unauthorized' }, 401);
     const userId = claims.claims.sub as string;
 
-    const { plan_slug, cycle } = await req.json();
+    const { plan_slug, cycle, billing_type } = await req.json();
     if (!['bronze', 'prata', 'ouro'].includes(plan_slug)) return json({ error: 'Plano inválido' }, 400);
     if (!VALID_CYCLES.includes(cycle)) return json({ error: 'Ciclo inválido' }, 400);
+
+    // 'credit_card' → assinatura no cartão (Asaas cobra os próximos ciclos automaticamente)
+    // 'pix_boleto' (ou vazio) → assinatura UNDEFINED (o cliente escolhe PIX ou boleto na página do Asaas)
+    const billingType = normalizeBillingType(billing_type);
 
     // Admin client para escrita e leitura sem RLS issues
     const admin = createClient(
@@ -71,10 +81,17 @@ Deno.serve(async (req) => {
       return json({ error: customer.error || 'Não foi possível gerar a cobrança. Tente novamente.' }, 502);
     }
 
-    // 2) Cancela cobranças em aberto da mesma competência (evita duas faturas e bloqueio indevido depois)
+    // 2) Cancela cobranças avulsas em aberto da mesma competência (evita duas faturas e bloqueio indevido depois)
     await cancelarFaturasEmAberto(admin, asaas, profile.organization_id, competencia, {
-      motivo: 'Substituída por nova cobrança do plano.',
+      motivo: 'Substituída por nova assinatura do plano.',
     });
+
+    const { data: orgAtual } = await admin
+      .from('organizations')
+      .select('asaas_subscription_id')
+      .eq('id', profile.organization_id)
+      .maybeSingle();
+    const assinaturaAnterior = orgAtual?.asaas_subscription_id ? String(orgAtual.asaas_subscription_id) : null;
 
     // 3) Cria a fatura local já com o plano comprado (o webhook ativa plano e ciclo ao confirmar o pagamento)
     const { data: invoice, error: invErr } = await admin
@@ -93,38 +110,66 @@ Deno.serve(async (req) => {
       .single();
     if (invErr) throw invErr;
 
-    // 4) Cria a cobrança no Asaas
-    const charge = await fetch(`${asaas.base}/payments`, {
-      method: 'POST',
-      headers: { 'access_token': asaas.chave, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        customer: customer.id,
-        billingType: 'UNDEFINED',
-        value: valor,
-        dueDate: vencISO,
-        description: `Assinatura ${plan.name} - ${cycle}`,
-        externalReference: invoice.id,
-      }),
-    }).then(r => r.json()).catch(() => null);
+    // 4) Cria a ASSINATURA recorrente no Asaas — ela gera a primeira cobrança e as dos próximos ciclos
+    const assinatura = await createPlatformSubscription(asaas, {
+      customer: customer.id,
+      billingType: billingType,
+      cycle,
+      value: valor,
+      nextDueDate: vencISO,
+      description: `Assinatura ${plan.name} - ${cycle}`,
+      externalReference: invoice.id,
+    });
 
-    if (charge?.errors || !charge?.id) {
-      const detalhe = charge?.errors?.[0]?.description || 'Falha ao criar a cobrança no Asaas';
-      // Sem cobrança no Asaas a fatura não pode ficar pendente (não teria link e bloquearia o cliente depois).
+    if (!assinatura.id) {
+      const detalhe = assinatura.error || 'Falha ao criar a assinatura no Asaas';
       await admin.from('tenant_invoices').update({ status: 'cancelado', failure_reason: detalhe }).eq('id', invoice.id);
-      console.error('[create-subscription-checkout] falha ao criar cobrança Asaas', detalhe);
+      console.error('[create-subscription-checkout] falha ao criar assinatura Asaas', detalhe);
       return json({ error: detalhe }, 400);
     }
 
-    // Buscar PIX QR
+    // 5) Primeira cobrança da assinatura (PIX/boleto ou página do cartão)
+    const charge = await findSubscriptionPayment(asaas, assinatura.id);
+    if (!charge?.id) {
+      // Sem a primeira cobrança a fatura não teria link: remove a assinatura para não deixar cobrança órfã.
+      await cancelPlatformSubscription(asaas, assinatura.id);
+      const detalhe = 'Não foi possível obter a primeira cobrança da assinatura. Tente novamente.';
+      await admin.from('tenant_invoices').update({ status: 'cancelado', failure_reason: detalhe }).eq('id', invoice.id);
+      console.error('[create-subscription-checkout] primeira cobrança não encontrada para', assinatura.id);
+      return json({ error: detalhe }, 502);
+    }
+
+    // 6) Substitui a assinatura anterior da empresa (se houver) — evita cobrança em dobro
+    if (assinaturaAnterior && assinaturaAnterior !== assinatura.id) {
+      const rem = await cancelPlatformSubscription(asaas, assinaturaAnterior);
+      if (!rem.ok) {
+        console.warn('[create-subscription-checkout] não foi possível remover assinatura anterior', assinaturaAnterior, rem.status);
+      } else {
+        await admin.from('organizations').update({
+          asaas_subscription_id: null,
+          asaas_subscription_status: null,
+        }).eq('id', profile.organization_id).eq('asaas_subscription_id', assinaturaAnterior);
+      }
+    }
+
+    // Guarda a forma de pagamento escolhida para a recriação em caso de reativação.
+    await admin.from('organizations')
+      .update({ asaas_subscription_billing_type: billingType })
+      .eq('id', profile.organization_id);
+
+    // PIX QR só faz sentido quando a cobrança aceita PIX (assinatura no cartão não tem PIX).
     let pixQr: any = {};
-    try {
-      pixQr = await fetch(`${asaas.base}/payments/${charge.id}/pixQrCode`, {
-        headers: { 'access_token': asaas.chave },
-      }).then(r => r.json());
-    } catch (_) { /* PIX é opcional: a cobrança já existe */ }
+    if (billingType !== 'CREDIT_CARD') {
+      try {
+        pixQr = await fetch(`${asaas.base}/payments/${charge.id}/pixQrCode`, {
+          headers: { 'access_token': asaas.chave },
+        }).then(r => r.json());
+      } catch (_) { /* PIX é opcional: a cobrança já existe */ }
+    }
 
     await admin.from('tenant_invoices').update({
       asaas_charge_id: charge.id,
+      asaas_subscription_id: assinatura.id,
       payment_url: charge.invoiceUrl,
       bank_slip_url: charge.bankSlipUrl ?? null,
       barcode: charge.identificationField ?? null,
@@ -134,6 +179,8 @@ Deno.serve(async (req) => {
     return json({
       invoice_id: invoice.id,
       charge_id: charge.id,
+      subscription_id: assinatura.id,
+      billing_type: billingType,
       invoice_url: charge.invoiceUrl,
       bank_slip_url: charge.bankSlipUrl,
       barcode: charge.identificationField,

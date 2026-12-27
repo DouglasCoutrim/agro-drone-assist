@@ -1,12 +1,21 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
 import { ALLOWED_ORIGIN } from '../_shared/cors.ts';
-import { addCycleMonths, ymd } from '../_shared/subscription-cycle.ts';
+import { loadPlatformAsaasConfig } from '../_shared/platform-asaas.ts';
+import { ensurePlatformCustomer } from '../_shared/asaas-customer.ts';
+import {
+  cancelPlatformSubscription,
+  createPlatformSubscription,
+  normalizeBillingType,
+} from '../_shared/asaas-subscription.ts';
+import { addCycleMonths, amountForCycle, ymd } from '../_shared/subscription-cycle.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
+
+const PLANOS_PUBLICOS = ['bronze', 'prata', 'ouro'];
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -57,7 +66,9 @@ Deno.serve(async (req) => {
 
     const { data: org } = await admin
       .from('organizations')
-      .select('id, status, subscription_status, plan, plan_id, next_due_date, billing_cycle, cancel_at_period_end, canceled_at')
+      .select(
+        'id, name, status, subscription_status, plan, plan_id, next_due_date, billing_cycle, cancel_at_period_end, canceled_at, asaas_customer_id, asaas_subscription_id, asaas_subscription_billing_type',
+      )
       .eq('id', profile.organization_id)
       .maybeSingle();
     if (!org) return json({ error: 'Organização não encontrada' }, 404);
@@ -65,6 +76,7 @@ Deno.serve(async (req) => {
     const agora = new Date();
     const agoraIso = agora.toISOString();
     const hoje = ymd(agora);
+    const assinaturaAtual = org.asaas_subscription_id ? String(org.asaas_subscription_id) : null;
 
     if (action === 'reactivate') {
       if (org.status !== 'active') {
@@ -74,9 +86,59 @@ Deno.serve(async (req) => {
         return json({ error: 'A assinatura não está marcada para cancelamento.' }, 400);
       }
 
+      const patch: Record<string, unknown> = { cancel_at_period_end: false, canceled_at: null };
+
+      // A assinatura recorrente no Asaas foi removida no cancelamento: recria com a mesma
+      // forma de pagamento e ciclo, com a próxima cobrança no vencimento já pago.
+      if (!assinaturaAtual) {
+        const planSlug = String(org.plan || '').toLowerCase();
+        if (!PLANOS_PUBLICOS.includes(planSlug)) {
+          return json({ error: 'Plano sem cobrança recorrente. Escolha um plano para reativar.' }, 400);
+        }
+        const { data: plano } = await admin
+          .from('subscription_plans')
+          .select('name, monthly_price')
+          .eq('slug', planSlug)
+          .maybeSingle();
+        if (!plano) return json({ error: 'Plano não encontrado.' }, 400);
+
+        const asaas = await loadPlatformAsaasConfig(admin);
+        if (!asaas) return json({ error: 'Pagamento indisponível no momento. Fale com o suporte.' }, 503);
+
+        let customerId = org.asaas_customer_id ? String(org.asaas_customer_id) : null;
+        if (!customerId) {
+          const customer = await ensurePlatformCustomer(admin, asaas, org.id);
+          if (!customer.id) return json({ error: customer.error || 'Não foi possível localizar o cliente no Asaas.' }, 502);
+          customerId = customer.id;
+        }
+
+        const vencimentoAtual = org.next_due_date ? String(org.next_due_date).slice(0, 10) : '';
+        const proximaCobranca = vencimentoAtual >= hoje
+          ? vencimentoAtual
+          : ymd(new Date(agora.getTime() + 3 * 86400000));
+        const billingType = normalizeBillingType(org.asaas_subscription_billing_type);
+        const valor = amountForCycle(Number(plano.monthly_price), org.billing_cycle);
+
+        const assinatura = await createPlatformSubscription(asaas, {
+          customer: customerId,
+          billingType,
+          cycle: org.billing_cycle,
+          value: valor,
+          nextDueDate: proximaCobranca,
+          description: `Assinatura ${plano.name} - ${org.billing_cycle || 'mensal'}`,
+          externalReference: `tenant:${org.id}:${proximaCobranca.slice(0, 7)}`,
+        });
+        if (!assinatura.id) {
+          console.error('[cancel-subscription] falha ao recriar assinatura Asaas', assinatura.error);
+          return json({ error: assinatura.error || 'Não foi possível reativar a assinatura no Asaas. Tente novamente.' }, 502);
+        }
+        patch.asaas_subscription_id = assinatura.id;
+        patch.asaas_subscription_status = 'ACTIVE';
+      }
+
       const { error: updateError } = await admin
         .from('organizations')
-        .update({ cancel_at_period_end: false, canceled_at: null })
+        .update(patch)
         .eq('id', org.id);
       if (updateError) throw updateError;
 
@@ -110,6 +172,18 @@ Deno.serve(async (req) => {
       });
     }
 
+    // Remove a assinatura recorrente no Asaas ANTES de marcar o cancelamento: sem isso o Asaas
+    // emitiria a cobrança do próximo ciclo automaticamente.
+    if (assinaturaAtual) {
+      const asaas = await loadPlatformAsaasConfig(admin);
+      if (!asaas) return json({ error: 'Pagamento indisponível no momento. Fale com o suporte.' }, 503);
+      const rem = await cancelPlatformSubscription(asaas, assinaturaAtual);
+      if (!rem.ok) {
+        console.error('[cancel-subscription] falha ao remover assinatura Asaas', assinaturaAtual, rem.status);
+        return json({ error: 'Não foi possível cancelar a assinatura recorrente no Asaas. Tente novamente.' }, 502);
+      }
+    }
+
     const cancelarAgora = async (motivo: string) => {
       const { error } = await admin
         .from('organizations')
@@ -120,6 +194,8 @@ Deno.serve(async (req) => {
           canceled_at: agoraIso,
           blocked_at: agoraIso,
           blocked_reason: motivo,
+          asaas_subscription_id: null,
+          asaas_subscription_status: null,
         })
         .eq('id', org.id);
       if (error) throw error;
@@ -134,6 +210,7 @@ Deno.serve(async (req) => {
           trial: emTeste,
           previous_plan: org.plan,
           previous_status: org.subscription_status,
+          removed_subscription: assinaturaAtual,
         },
         created_at: agoraIso,
       });
@@ -166,6 +243,8 @@ Deno.serve(async (req) => {
         cancel_at_period_end: true,
         canceled_at: agoraIso,
         next_due_date: endsAt,
+        asaas_subscription_id: null,
+        asaas_subscription_status: null,
       })
       .eq('id', org.id);
     if (updateError) throw updateError;
@@ -180,6 +259,7 @@ Deno.serve(async (req) => {
         ends_at: endsAt,
         previous_plan: org.plan,
         previous_status: org.subscription_status,
+        removed_subscription: assinaturaAtual,
       },
       created_at: agoraIso,
     });
@@ -188,7 +268,7 @@ Deno.serve(async (req) => {
       ok: true,
       action: 'scheduled',
       ends_at: endsAt,
-      message: `Cancelamento agendado. Você mantém o acesso até o fim do período pago.`,
+      message: 'Cancelamento agendado. Você mantém o acesso até o fim do período pago.',
     });
   } catch (e: any) {
     console.error('[cancel-subscription] erro', e);

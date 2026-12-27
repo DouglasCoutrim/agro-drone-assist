@@ -18,6 +18,9 @@ export interface Organization {
   blocked_reason: string | null;
   cancel_at_period_end?: boolean | null;
   canceled_at?: string | null;
+  asaas_subscription_id?: string | null;
+  asaas_subscription_status?: string | null;
+  asaas_subscription_billing_type?: string | null;
   max_users: number;
   max_os_per_month: number;
 }

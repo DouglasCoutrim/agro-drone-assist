@@ -2,7 +2,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
 import { loadPlatformAsaasConfig, loadPlatformAsaasWebhookSecret } from '../_shared/platform-asaas.ts';
 import { cancelarFaturasEmAberto } from '../_shared/platform-invoices.ts';
-import { addCycleMonths, cycleDiscount, normalizeCycle } from '../_shared/subscription-cycle.ts';
+import { addCycleMonths, competenciaOf, cycleDiscount, normalizeCycle, ymd } from '../_shared/subscription-cycle.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': 'https://iynljexyjhbkfxsurddn.supabase.co',
@@ -64,8 +64,10 @@ Deno.serve(async (req) => {
     }
     if (eventError && eventError.code !== '23505') throw eventError;
 
-    // Localiza a fatura da plataforma: pela cobrança Asaas, pelo id da fatura (create-subscription-checkout)
-    // ou por `tenant:<org>:<competencia>` (link público / rotina mensal).
+    const asaas = await loadPlatformAsaasConfig(admin);
+
+    // Localiza a fatura da plataforma: pela cobrança Asaas, pelo id da fatura (create-subscription-checkout),
+    // por `tenant:<org>:<competencia>` (link público / rotina mensal) ou pela assinatura recorrente.
     let { data: invoiceRows } = await admin
       .from('tenant_invoices')
       .select('*')
@@ -91,7 +93,76 @@ Deno.serve(async (req) => {
         invoice = data?.[0] ?? null;
       }
     }
+
+    // Cobranças geradas pela assinatura recorrente vêm com `payment.subscription`.
+    const subscriptionId = typeof payment.subscription === 'string' && payment.subscription.trim()
+      ? payment.subscription.trim()
+      : null;
+    const dueDateYmd = typeof payment.dueDate === 'string' ? payment.dueDate.slice(0, 10) : '';
+    const competenciaDoPagamento = /^\d{4}-\d{2}/.test(dueDateYmd)
+      ? dueDateYmd.slice(0, 7)
+      : competenciaOf(new Date());
+
+    let subscriptionOrg: any = null;
+    if (subscriptionId) {
+      const { data: orgSub } = await admin
+        .from('organizations')
+        .select('id, plan, billing_cycle, name')
+        .eq('asaas_subscription_id', subscriptionId)
+        .maybeSingle();
+      subscriptionOrg = orgSub ?? null;
+
+      if (!invoice && subscriptionOrg?.id) {
+        const { data: existentes } = await admin
+          .from('tenant_invoices')
+          .select('*')
+          .eq('organization_id', subscriptionOrg.id)
+          .eq('competencia', competenciaDoPagamento)
+          .order('created_at', { ascending: false })
+          .limit(1);
+        invoice = existentes?.[0] ?? null;
+      }
+      if (!invoice) {
+        const { data: porAssinatura } = await admin
+          .from('tenant_invoices')
+          .select('*')
+          .eq('asaas_subscription_id', subscriptionId)
+          .eq('competencia', competenciaDoPagamento)
+          .order('created_at', { ascending: false })
+          .limit(1);
+        invoice = porAssinatura?.[0] ?? null;
+      }
+
+      // Renovação gerada pelo Asaas antes de existir fatura local: cria a fatura da competência.
+      if (!invoice && subscriptionOrg?.id) {
+        const planSlugSub = PLANOS_PUBLICOS.includes(String(subscriptionOrg.plan)) ? String(subscriptionOrg.plan) : null;
+        const { data: criada } = await admin.from('tenant_invoices').insert({
+          organization_id: subscriptionOrg.id,
+          competencia: competenciaDoPagamento,
+          valor: Number(payment.value) || 0,
+          vencimento: dueDateYmd || new Date().toISOString().slice(0, 10),
+          status: 'pendente',
+          billing_cycle: normalizeCycle(subscriptionOrg.billing_cycle),
+          plan_slug: planSlugSub,
+          asaas_environment: asaas?.ambiente ?? null,
+          asaas_charge_id: payment.id,
+          asaas_subscription_id: subscriptionId,
+          payment_url: payment.invoiceUrl ?? null,
+          bank_slip_url: payment.bankSlipUrl ?? null,
+          barcode: payment.identificationField ?? null,
+        }).select('*').maybeSingle();
+        invoice = criada ?? null;
+      }
+    }
+
     if (!invoice) {
+      // Eventos que só informam criação/vencimento de cobrança não precisam de fatura local.
+      if (event === 'PAYMENT_CREATED' || event === 'PAYMENT_UPDATED' || event === 'PAYMENT_OVERDUE') {
+        await admin.from('payment_webhook_events').update({ status: 'processed', processed_at: new Date().toISOString() }).eq('id', eventRowId);
+        return new Response(JSON.stringify({ ok: true, ignored: true }), {
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
       await admin.from('payment_webhook_events').update({ status: 'failed', error_message: 'invoice not found' }).eq('id', eventRowId);
       return new Response('invoice not found', { headers: corsHeaders });
     }
@@ -122,7 +193,7 @@ Deno.serve(async (req) => {
 
       const { data: organization } = await admin
         .from('organizations')
-        .select('plan, billing_cycle')
+        .select('plan, billing_cycle, next_due_date')
         .eq('id', invoice.organization_id)
         .maybeSingle();
 
@@ -135,6 +206,7 @@ Deno.serve(async (req) => {
         status: 'pago',
         pago_em: pagoEm,
         asaas_charge_id: payment.id,
+        asaas_subscription_id: subscriptionId || invoice.asaas_subscription_id || null,
         last_webhook_event: webhookEventId,
       }).eq('id', invoice.id);
 
@@ -156,6 +228,11 @@ Deno.serve(async (req) => {
       }
 
       // Ativa a assinatura: libera o acesso, aplica o plano/ciclo comprados e avança o vencimento.
+      // Em renovação antecipada (período atual ainda vigente) o próximo vencimento parte dele.
+      const hojeYmd = ymd(new Date());
+      const baseNext = organization?.next_due_date && String(organization.next_due_date).slice(0, 10) > hojeYmd
+        ? new Date(`${String(organization.next_due_date).slice(0, 10)}T12:00:00Z`)
+        : new Date();
       const orgUpdate: Record<string, unknown> = {
         status: 'active',
         subscription_status: 'active',
@@ -165,8 +242,12 @@ Deno.serve(async (req) => {
         canceled_at: null,
         billing_cycle: cycle,
         cycle_discount: cycleDiscount(cycle),
-        next_due_date: addCycleMonths(new Date(), cycle),
+        next_due_date: addCycleMonths(baseNext, cycle),
       };
+      if (subscriptionId) {
+        orgUpdate.asaas_subscription_id = subscriptionId;
+        orgUpdate.asaas_subscription_status = 'ACTIVE';
+      }
 
       if (PLANOS_PUBLICOS.includes(planSlug)) {
         const { data: plano } = await admin
@@ -187,11 +268,23 @@ Deno.serve(async (req) => {
 
       // Se sobrou outra fatura em aberto da mesma competência (ex.: cobrança anterior),
       // cancela no Asaas e localmente para não bloquear o cliente que acabou de pagar.
-      const asaas = await loadPlatformAsaasConfig(admin);
       await cancelarFaturasEmAberto(admin, asaas, invoice.organization_id, invoice.competencia, {
         exceptId: invoice.id,
         motivo: 'Substituída pela fatura paga da mesma competência.',
       });
+    } else if (event === 'PAYMENT_CREATED' || event === 'PAYMENT_UPDATED') {
+      // Cobrança criada/atualizada no Asaas (primeira do checkout ou renovação da assinatura):
+      // mantém os links e o vínculo da fatura em dia. Não muda status nem ativa plano.
+      if (invoice.status !== 'pago' && invoice.status !== 'cancelado') {
+        await admin.from('tenant_invoices').update({
+          asaas_charge_id: payment.id,
+          asaas_subscription_id: subscriptionId || invoice.asaas_subscription_id || null,
+          payment_url: payment.invoiceUrl ?? invoice.payment_url ?? null,
+          bank_slip_url: payment.bankSlipUrl ?? invoice.bank_slip_url ?? null,
+          barcode: payment.identificationField ?? invoice.barcode ?? null,
+          last_webhook_event: webhookEventId,
+        }).eq('id', invoice.id);
+      }
     } else if (event === 'PAYMENT_OVERDUE') {
       await admin.from('tenant_invoices').update({
         status: 'vencido',

@@ -11,6 +11,7 @@ import WikiTab from "@/components/admin/WikiTab";
 import ConfigTab from "@/components/admin/ConfigTab";
 import SiteTab from "@/components/admin/SiteTab";
 import RecebimentosTab from "@/components/admin/RecebimentosTab";
+import FinanceiroTab from "@/components/admin/FinanceiroTab";
 import { PlatformSidebar } from "@/components/layout/PlatformSidebar";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
@@ -22,6 +23,7 @@ const TAB_TITLES: Record<string, string> = {
   tenants: "Gerenciamento de Clientes",
   plans: "Planos e Preços",
   recebimentos: "Faturas e Recebimentos",
+  finance: "Financeiro da Plataforma",
   checkout: "Checkout e Pagamentos",
   support: "Suporte Global",
   broadcast: "Comunicados do Sistema",
@@ -53,6 +55,7 @@ export default function AdminMaster() {
       case "tenants": return <TenantsTab />;
       case "plans": return <PlansTab />;
       case "recebimentos": return <RecebimentosTab initialTab="faturas" />;
+      case "finance": return <FinanceiroTab />;
       case "checkout": return <RecebimentosTab initialTab="checkout" />;
       case "support": return <SupportTab />;
       case "broadcast": return <BroadcastTab />;

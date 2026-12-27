@@ -1732,6 +1732,9 @@ export type Database = {
       organizations: {
         Row: {
           active: boolean
+          asaas_subscription_billing_type: string | null
+          asaas_subscription_id: string | null
+          asaas_subscription_status: string | null
           billing_cycle: string
           blocked_at: string | null
           blocked_reason: string | null
@@ -1759,6 +1762,9 @@ export type Database = {
         }
         Insert: {
           active?: boolean
+          asaas_subscription_billing_type?: string | null
+          asaas_subscription_id?: string | null
+          asaas_subscription_status?: string | null
           billing_cycle?: string
           blocked_at?: string | null
           blocked_reason?: string | null
@@ -1786,6 +1792,9 @@ export type Database = {
         }
         Update: {
           active?: boolean
+          asaas_subscription_billing_type?: string | null
+          asaas_subscription_id?: string | null
+          asaas_subscription_status?: string | null
           billing_cycle?: string
           blocked_at?: string | null
           blocked_reason?: string | null
@@ -3121,6 +3130,7 @@ export type Database = {
       tenant_invoices: {
         Row: {
           asaas_charge_id: string | null
+          asaas_subscription_id: string | null
           competencia: string
           created_at: string
           id: string
@@ -3134,6 +3144,7 @@ export type Database = {
         }
         Insert: {
           asaas_charge_id?: string | null
+          asaas_subscription_id?: string | null
           competencia: string
           created_at?: string
           id?: string
@@ -3147,6 +3158,7 @@ export type Database = {
         }
         Update: {
           asaas_charge_id?: string | null
+          asaas_subscription_id?: string | null
           competencia?: string
           created_at?: string
           id?: string

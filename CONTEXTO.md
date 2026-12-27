@@ -1468,3 +1468,48 @@ escopo); `check-overdue-tenants/index.test.ts` atualizado para a nova consulta.
 `docs/commits/cancelamento-fim-periodo.md`. Deploy das funções alteradas
 (`cancel-subscription`, `generate-monthly-invoices`, `check-overdue-tenants`,
 `asaas-platform-webhook`).
+
+## 2026-12-27 (4) — Assinatura recorrente no Asaas + Financeiro da plataforma (custo Focus)
+
+**Pedido.** No checkout o cliente escolhe **cartão** ou **PIX/boleto** para a **recorrência**
+(assinatura recorrente no Asaas, não cobrança avulsa). Painel passa a mostrar o custo da Focus
+NFe (plano Start R$119,90/mês, 3 CNPJs, 100 docs por CNPJ, R$39,90 por CNPJ adicional e
+R$0,11 por doc adicional; emitido **ou** recebido conta como unidade), com uma empresa parceira
+que não paga mensalidade mas paga a fatura da Focus (custo coberto).
+
+**Banco (aplicado).**
+- `20261227200000_assinatura_recorrente_asaas.sql`: `organizations.asaas_subscription_id`,
+  `asaas_subscription_status`, `asaas_subscription_billing_type`; `tenant_invoices.asaas_subscription_id`;
+  índices; `protect_org_billing_fields()` recriada com os campos novos.
+- `20261227210000_financeiro_plataforma.sql`: `platform_cost_settings` (linha única com
+  parâmetros do plano Focus + `focus_payer_organization_id`), `platform_focus_bills`
+  (fatura real por competência), grants, RLS só para `is_platform_admin`, RPC
+  `platform_finance_overview(p_competencia)` contando emitidos (`nota_fiscal_emitida`
+  autorizado/cancelado) + recebidos (`notas_recebidas`) por empresa no mês.
+
+**Edge Functions.** Novo `_shared/asaas-subscription.ts` (`createPlatformSubscription`,
+`findSubscriptionPayment`, `cancelPlatformSubscription`, `normalizeBillingType`, `asaasCycle`).
+`create-subscription-checkout` cria assinatura recorrente (`CREDIT_CARD` ou `UNDEFINED`),
+busca a 1ª cobrança, remove a assinatura anterior e grava `asaas_subscription_id` na fatura;
+`public-checkout` idem (UNDEFINED); `asaas-platform-webhook` resolve/cria fatura por
+`payment.subscription` (renovações), trata `PAYMENT_CREATED/UPDATED`, grava vínculo de
+assinatura e `next_due_date` a partir do período vigente em renovação antecipada;
+`cancel-subscription` remove a assinatura no Asaas ao cancelar e recria ao reativar;
+`generate-monthly-invoices` pula orgs com `asaas_subscription_id` (fallback mensal).
+
+**Frontend.** `/assinatura`: bloco "Forma de pagamento da assinatura recorrente" (cartão x
+PIX/boleto, `data-testid="pagamento-cartao"`/`"pagamento-pix-boleto"`), envia `billing_type`,
+card de pagamento condicional para cartão. `TenantsTab`: card "Assinatura recorrente (Asaas)".
+Novo `FinanceiroTab` + aba `tab=finance` no `AdminMaster` e item "Financeiro da Plataforma" na
+`PlatformSidebar` (KPIs de receita prevista/recebido/custo estimado/custo líquido/resultado,
+lançamento da fatura real, parâmetros do plano Focus e tabela de margem por empresa).
+
+**Testes.** `run_type_checks` sem erros nos arquivos alterados; consulta da RPC validada com
+dados reais (AGROTECHNICA: 18 emitidos + 7 recebidos em 2026-12).
+
+**Pendente.** Sem runner: lint, build, `npm test`, e2e. Deploy das funções (`_shared/asaas-subscription.ts`,
+`create-subscription-checkout`, `public-checkout`, `asaas-platform-webhook`, `cancel-subscription`,
+`generate-monthly-invoices`). Validar no sandbox do Asaas `POST /subscriptions` com
+`billingType: UNDEFINED` e `cycle: SEMIANNUAL`. Selecionar a empresa parceira pagadora e lançar a
+fatura real na aba Financeiro da Plataforma. Roteiro em
+`docs/commits/assinatura-recorrente-e-financeiro-focus.md`.

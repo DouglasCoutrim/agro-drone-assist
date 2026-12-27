@@ -713,3 +713,25 @@ painel do Admin Master) ficam fora deste padrão.
   `src/lib/site-config.ts` e são compartilhados pela Landing (`useSiteConfig`) e pelo
   `SiteTab`. O CTA secundário do hero é fixo (login). `landing_features` não é lido pela
   Landing atual.
+  
+  ## Assinatura recorrente no Asaas e financeiro da plataforma (Focus)
+  
+  - **Assinaturas:** a mensalidade é uma **assinatura recorrente** no Asaas (`POST /subscriptions`),
+    criada por `create-subscription-checkout` (painel, `billing_type` `'cartao'`/`'credit_card'` →
+    `CREDIT_CARD`, `'pix_boleto'` → `UNDEFINED`) e por `public-checkout` (`UNDEFINED`). Helpers em
+    `supabase/functions/_shared/asaas-subscription.ts`. `organizations.asaas_subscription_id`,
+    `asaas_subscription_status`, `asaas_subscription_billing_type` (protegidos pelo gatilho de
+    faturamento) e `tenant_invoices.asaas_subscription_id` vinculam a assinatura.
+  - **Webhook:** cobranças com `payment.subscription` são resolvidas pela assinatura da org; se não
+    houver fatura local da competência, o webhook cria (renovações). `next_due_date` avança a partir
+    de `max(hoje, next_due_date)` + ciclo. `generate-monthly-invoices` pula orgs com
+    `asaas_subscription_id` (fallback para quem ficou sem assinatura recorrente).
+  - **Cancelar/reativar:** `cancel-subscription` remove a assinatura no Asaas (`DELETE
+    /subscriptions/{id}`) ao cancelar (senão o Asaas cobraria o próximo ciclo) e a recria ao
+    reativar com plano, ciclo e forma de pagamento salvos.
+  - **Financeiro da plataforma:** `platform_cost_settings` (linha única com plano Focus: base
+    119,90, 3 CNPJs, 100 docs/CNPJ, 39,90 por CNPJ extra, 0,11 por doc extra e
+    `focus_payer_organization_id` — empresa que paga a fatura Focus pela plataforma),
+    `platform_focus_bills` (fatura real por competência) e RPC `platform_finance_overview(p_competencia)`
+    (contagem de docs emitidos autorizado/cancelado + recebidos por org). Tudo só para
+    `is_platform_admin`. Aba `AdminMaster` `tab=finance` (`FinanceiroTab`).
