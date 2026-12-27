@@ -117,3 +117,55 @@ export async function loadPlatformAsaasConfig(admin: any): Promise<PlatformAsaas
     updatedAt: null,
   };
 }
+
+export interface PlatformAsaasWebhookSecret {
+  secret: string;
+  source: PlatformAsaasSource;
+  hint: string | null;
+  updatedAt: string | null;
+}
+
+/**
+ * Lê o token de autenticação do webhook da plataforma.
+ * Prioriza o token gerado pelo painel e usa
+ * `PLATFORM_ASAAS_WEBHOOK_SECRET`/`WEBHOOK_SECRET` como fallback legado.
+ */
+export async function loadPlatformAsaasWebhookSecret(admin: any): Promise<PlatformAsaasWebhookSecret | null> {
+  try {
+    const { data, error } = await admin
+      .from(TABLE)
+      .select('encrypted_webhook_token, webhook_token_hint, webhook_token_updated_at')
+      .eq('id', ROW_ID)
+      .maybeSingle();
+
+    if (error) {
+      console.warn('[platform-asaas] falha ao ler token do webhook do painel; tentando ambiente', error.message);
+    } else if (data?.encrypted_webhook_token) {
+      try {
+        const secret = (await decryptPlatformSecret(String(data.encrypted_webhook_token))).trim();
+        if (secret) {
+          return {
+            secret,
+            source: 'database',
+            hint: data.webhook_token_hint ? String(data.webhook_token_hint) : asaasKeyHint(secret),
+            updatedAt: data.webhook_token_updated_at ? String(data.webhook_token_updated_at) : null,
+          };
+        }
+        console.error('[platform-asaas] token do webhook salvo está vazio; tentando ambiente');
+      } catch (e: any) {
+        console.error('[platform-asaas] falha ao descriptografar token do webhook; tentando ambiente', e?.message || e);
+      }
+    }
+  } catch (e: any) {
+    console.warn('[platform-asaas] token do webhook do painel indisponível; tentando ambiente', e?.message || e);
+  }
+
+  const envSecret = (Deno.env.get('PLATFORM_ASAAS_WEBHOOK_SECRET') || Deno.env.get('WEBHOOK_SECRET') || '').trim();
+  if (!envSecret) return null;
+  return {
+    secret: envSecret,
+    source: 'environment',
+    hint: null,
+    updatedAt: null,
+  };
+}

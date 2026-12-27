@@ -596,8 +596,12 @@ painel do Admin Master) ficam fora deste padrão.
   `AI_AGENT_ENCRYPTION_KEY` ou `SUPABASE_SERVICE_ROLE_KEY`) e grava em
   `public.platform_asaas_credentials` (linha única `id = 1`, RLS ligada sem policies, ACL só
   service role — nem `authenticated`/`anon` nem platform admin leem direto). A chave nunca
-  volta para o navegador; o painel mostra apenas `key_hint`, ambiente, conta e data. O painel
-  também mostra a URL do webhook (`/functions/v1/asaas-platform-webhook`), o último evento, os
+  volta para o navegador; o painel mostra apenas `key_hint`, ambiente, conta e data. A mesma
+  linha guarda o token de autenticação do webhook (`encrypted_webhook_token`), gerado pela
+  ação `generate-webhook-token`, exibido em texto puro **uma única vez** ao platform admin e
+  nunca mais; o `asaas-platform-webhook` lê por `loadPlatformAsaasWebhookSecret` e usa
+  `PLATFORM_ASAAS_WEBHOOK_SECRET`/`WEBHOOK_SECRET` apenas como fallback. O painel também
+  mostra a URL do webhook (`/functions/v1/asaas-platform-webhook`), o último evento, os
   ambientes usados nas faturas e o log de auditoria (`admin_audit_log`). Não recriar a tela
   `platform_config` (tabela não existe).
 - **Ambiente do Asaas da plataforma:** `supabase/functions/_shared/platform-asaas.ts`
@@ -615,10 +619,10 @@ painel do Admin Master) ficam fora deste padrão.
   `asaas_customer_error`) guarda o cliente da empresa na conta Asaas da plataforma; gatilho
   `protect_org_asaas_fields` só deixa platform admin (JWT) ou service role alterar esses campos.
   Toda operação privilegiada com o Asaas no painel passa pela Edge Function `asaas-admin`
-  (`status`, `save-credentials`, `create-customer`, `sync-customers`, `sync-invoices`,
-  `cancel-invoice`), que exige `platform_admin`. Asaas é a fonte de verdade das cobranças;
-  `tenant_invoices` é espelho, e o efeito de negócio do pagamento (plano/bloqueio) continua no
-  `asaas-platform-webhook`.
+  (`status`, `save-credentials`, `generate-webhook-token`, `create-customer`, `sync-customers`,
+  `sync-invoices`, `cancel-invoice`), que exige `platform_admin`. Asaas é a fonte de verdade
+  das cobranças; `tenant_invoices` é espelho, e o efeito de negócio do pagamento
+  (plano/bloqueio) continua no `asaas-platform-webhook`.
 - **Tipos gerados:** `src/integrations/supabase/types.ts` está defasado (faltam
   `checkout_sessions`, `payment_webhook_events`, colunas de cortesia/planos e os RPCs de
   cortesia). Nessas consultas o padrão é cast `as any` no builder; ao regenerar os tipos,

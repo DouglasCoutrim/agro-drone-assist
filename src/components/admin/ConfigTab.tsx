@@ -28,6 +28,8 @@ interface InvoiceEnvRow { asaas_environment: string | null; status: string; last
 interface AsaasStatusState {
   configured: boolean; connected?: boolean; ambiente?: string | null;
   source?: 'database' | 'environment' | null; key_hint?: string | null; updated_at?: string | null;
+  webhook_configured?: boolean; webhook_source?: 'database' | 'environment' | null;
+  webhook_token_hint?: string | null; webhook_token_updated_at?: string | null;
   conta?: { name: string | null; email: string | null } | null; error?: string | null;
 }
 
@@ -47,6 +49,7 @@ const ACTION_LABELS: Record<string, string> = {
   asaas_invoices_synced: 'Faturas conferidas no Asaas',
   asaas_invoice_canceled: 'Cobrança cancelada no Asaas',
   platform_asaas_credentials_saved: 'Chave Asaas da plataforma salva',
+  platform_asaas_webhook_token_rotated: 'Token do webhook Asaas gerado',
 };
 
 const actionLabel = (action: string) =>
@@ -78,12 +81,15 @@ export default function ConfigTab() {
   const [asaasApiKey, setAsaasApiKey] = useState('');
   const [showAsaasApiKey, setShowAsaasApiKey] = useState(false);
   const [savingAsaasKey, setSavingAsaasKey] = useState(false);
+  const [generatingWebhookToken, setGeneratingWebhookToken] = useState(false);
+  const [generatedWebhookToken, setGeneratedWebhookToken] = useState<string | null>(null);
   const [auditSearch, setAuditSearch] = useState('');
   const [auditAction, setAuditAction] = useState('all');
 
   const fetchData = useCallback(async () => {
     setLoading(true);
     setErro(null);
+    setGeneratedWebhookToken(null);
     try {
       const [auditRes, orgRes, profileRes, adminsRes, webhookRes, envRes] = await Promise.all([
         supabase.from('admin_audit_log')
@@ -162,6 +168,32 @@ export default function ConfigTab() {
       toast.error(await mensagemDoErroFuncao(err, 'Não foi possível salvar a credencial do Asaas.'));
     } finally {
       setSavingAsaasKey(false);
+    }
+  };
+
+  const gerarTokenWebhook = async () => {
+    setGeneratingWebhookToken(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('asaas-admin', {
+        body: { action: 'generate-webhook-token' },
+      });
+      if (error) throw error;
+      if (data?.ok === false) throw new Error(data?.error || 'Não foi possível gerar o token do webhook.');
+      setGeneratedWebhookToken(typeof data?.webhook_token === 'string' ? data.webhook_token : null);
+      setAsaasStatus((prev) => ({
+        ...(prev || { configured: false }),
+        webhook_configured: true,
+        webhook_source: 'database',
+        webhook_token_hint: data?.webhook_token_hint ?? null,
+        webhook_token_updated_at: data?.webhook_token_updated_at ?? null,
+      }));
+      setAsaasStatusError(null);
+      toast.success('Token do webhook gerado. Copie-o e cadastre no Asaas.');
+    } catch (err) {
+      console.error('Erro ao gerar token do webhook Asaas:', err);
+      toast.error(await mensagemDoErroFuncao(err, 'Não foi possível gerar o token do webhook.'));
+    } finally {
+      setGeneratingWebhookToken(false);
     }
   };
 
@@ -360,6 +392,67 @@ export default function ConfigTab() {
               <p className="text-xs text-muted-foreground">
                 Cadastre esta URL no Asaas para receber a confirmação de pagamento e liberar o plano automaticamente.
               </p>
+
+              <div className="mt-3 space-y-2 rounded-lg border bg-background p-3">
+                <p className="text-xs font-medium">Token de autenticação do webhook</p>
+                {asaasStatus?.webhook_configured ? (
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                    <Badge variant="outline">
+                      {asaasStatus.webhook_source === 'environment' ? 'Variável de ambiente' : 'Salvo pelo painel'}
+                    </Badge>
+                    {asaasStatus.webhook_token_hint && (
+                      <code className="rounded bg-muted px-1.5 py-0.5">{asaasStatus.webhook_token_hint}</code>
+                    )}
+                    {asaasStatus.webhook_token_updated_at && (
+                      <span>gerado em {dateTime(asaasStatus.webhook_token_updated_at)}</span>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-xs text-muted-foreground">Nenhum token de webhook configurado ainda.</p>
+                )}
+                <p className="text-xs leading-5 text-muted-foreground">
+                  Gere um token aqui e cole-o no campo de token de autenticação do webhook no Asaas.
+                  Ao gerar um novo, o anterior deixa de valer.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={gerarTokenWebhook}
+                  disabled={generatingWebhookToken}
+                >
+                  {generatingWebhookToken
+                    ? <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    : <KeyRound className="mr-2 h-4 w-4" />}
+                  {asaasStatus?.webhook_configured ? 'Gerar novo token' : 'Gerar token seguro'}
+                </Button>
+                {generatedWebhookToken && (
+                  <div className="rounded-md border border-primary/30 bg-primary/5 p-3">
+                    <p className="text-xs font-medium">
+                      Copie o token agora — ele não será exibido novamente:
+                    </p>
+                    <div className="mt-2 flex gap-2">
+                      <code className="flex-1 break-all rounded bg-background p-2 text-xs">{generatedWebhookToken}</code>
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="outline"
+                        aria-label="Copiar token do webhook"
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(generatedWebhookToken);
+                            toast.success('Token do webhook copiado.');
+                          } catch {
+                            toast.error('Não foi possível copiar.');
+                          }
+                        }}
+                      >
+                        <Copy className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

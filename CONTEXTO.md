@@ -1311,3 +1311,33 @@ com indicação de origem, máscara (`••••••••1234`), ambiente e
 helper. Sem runner: lint/tsc/build/testes e teste manual com Asaas (salvar chave sandbox/
 produção, status conectado, gerar fatura e checkout) ficam pendentes.
 Registro em `docs/commits/asaas-credencial-painel-plataforma.md`.
+
+## 2026-12-27 — Token do webhook Asaas gerado pelo painel
+
+**Pedido.** Continuar a configuração da integração Asaas apenas pelo painel, sem depender de
+segredo de webhook cadastrado no Supabase.
+
+**Banco (aplicado).** `platform_asaas_credentials` ganhou `encrypted_webhook_token`,
+`webhook_token_hint` e `webhook_token_updated_at`; `encrypted_api_key`, `key_hint` e
+`ambiente` passaram a aceitar nulo para permitir salvar a chave e o token do webhook de forma
+independente. A linha continua única (`id = 1`), com RLS sem policies e ACL só de
+`service_role`.
+
+**Edge Functions.** `_shared/platform-asaas.ts` ganhou `loadPlatformAsaasWebhookSecret`
+(prioriza o token criptografado do painel; fallback `PLATFORM_ASAAS_WEBHOOK_SECRET` e depois
+`WEBHOOK_SECRET`). `asaas-admin` ganhou a ação `generate-webhook-token`: gera 24 bytes
+aleatórios em hexadecimal, grava criptografado, registra auditoria
+(`platform_asaas_webhook_token_rotated`) e devolve o token em texto puro **uma única vez**.
+`status` agora informa `webhook_configured`, `webhook_source`, `webhook_token_hint` e
+`webhook_token_updated_at`. `asaas-platform-webhook` passou a autenticar pelo token salvo no
+painel (ou fallback de ambiente), responde 503 se nenhum segredo existir e 401 para token
+inválido.
+
+**Painel.** `ConfigTab` mostra o estado do token do webhook e o botão **Gerar token seguro /
+Gerar novo token**, com bloco de cópia única e aviso de que o token anterior deixa de valer.
+A URL do webhook continua no mesmo cartão para cadastro no Asaas.
+
+**Pendente.** Sem runner: lint/tsc/build/testes. Teste manual: gerar token no painel, colar
+no campo de autenticação do webhook no Asaas, confirmar que um POST sem token retorna 401 e
+que um pagamento de teste chega em `payment_webhook_events`.
+Registro em `docs/commits/asaas-webhook-token-painel.md`.

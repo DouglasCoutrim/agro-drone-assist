@@ -9,6 +9,7 @@ import {
   asaasKeyHint,
   encryptPlatformSecret,
   loadPlatformAsaasConfig,
+  loadPlatformAsaasWebhookSecret,
   type PlatformAsaasConfig,
 } from '../_shared/platform-asaas.ts';
 
@@ -78,6 +79,12 @@ function validEmail(value: unknown): string | null {
 function validCpfCnpj(value: unknown): string | null {
   const digits = onlyDigits(value);
   return digits.length === 11 || digits.length === 14 ? digits : null;
+}
+
+function gerarTokenWebhook(): string {
+  const bytes = new Uint8Array(24);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes).map((byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
 interface OrgCustomerSource {
@@ -339,12 +346,20 @@ Deno.serve(async (req) => {
     const asaas = await loadPlatformAsaasConfig(admin);
 
     if (action === 'status') {
-      if (!asaas) return json({ ok: true, configured: false });
+      const webhookSecret = await loadPlatformAsaasWebhookSecret(admin);
+      const webhookMeta = {
+        webhook_configured: !!webhookSecret,
+        webhook_source: webhookSecret?.source ?? null,
+        webhook_token_hint: webhookSecret?.hint ?? null,
+        webhook_token_updated_at: webhookSecret?.updatedAt ?? null,
+      };
+      if (!asaas) return json({ ok: true, configured: false, ...webhookMeta });
       const metadata = {
         source: asaas.source,
         key_hint: asaas.keyHint,
         updated_at: asaas.updatedAt,
         ambiente: asaas.ambiente,
+        ...webhookMeta,
       };
       const account = await asaasFetch(asaas, '/myAccount');
       if (!account.ok) {
@@ -360,6 +375,49 @@ Deno.serve(async (req) => {
           email: account.body?.email ?? account.body?.loginEmail ?? null,
           walletId: account.body?.walletId ?? null,
         },
+      });
+    }
+
+    if (action === 'generate-webhook-token') {
+      const webhookToken = gerarTokenWebhook();
+      const hint = asaasKeyHint(webhookToken);
+      const now = new Date().toISOString();
+      let encrypted: string;
+      try {
+        encrypted = await encryptPlatformSecret(webhookToken);
+      } catch (encryptError) {
+        console.error('[asaas-admin] falha ao criptografar o token do webhook', encryptError);
+        return json({ ok: false, error: 'Não foi possível proteger o token do webhook no servidor. Tente novamente.' }, 500);
+      }
+
+      const { error: saveWebhookError } = await admin.from('platform_asaas_credentials').upsert({
+        id: 1,
+        encrypted_webhook_token: encrypted,
+        webhook_token_hint: hint,
+        webhook_token_updated_at: now,
+        updated_by: userData.user.id,
+      }, { onConflict: 'id' });
+
+      if (saveWebhookError) {
+        console.error('[asaas-admin] falha ao salvar o token do webhook no banco', saveWebhookError);
+        return json({ ok: false, error: 'Não foi possível salvar o token do webhook. Tente novamente.' }, 500);
+      }
+
+      await admin.from('admin_audit_log').insert({
+        action: 'platform_asaas_webhook_token_rotated',
+        organization_id: null,
+        target_id: null,
+        performed_by: userData.user.id,
+        details: { token_hint: hint },
+      });
+
+      return json({
+        ok: true,
+        webhook_configured: true,
+        webhook_source: 'database',
+        webhook_token_hint: hint,
+        webhook_token_updated_at: now,
+        webhook_token: webhookToken,
       });
     }
 
@@ -438,6 +496,7 @@ Deno.serve(async (req) => {
         details: { ambiente, key_hint: hint },
       });
 
+      const webhookSecret = await loadPlatformAsaasWebhookSecret(admin);
       return json({
         ok: true,
         configured: true,
@@ -447,6 +506,10 @@ Deno.serve(async (req) => {
         updated_at: now,
         ambiente,
         conta: { name: accountName, email: accountEmail },
+        webhook_configured: !!webhookSecret,
+        webhook_source: webhookSecret?.source ?? null,
+        webhook_token_hint: webhookSecret?.hint ?? null,
+        webhook_token_updated_at: webhookSecret?.updatedAt ?? null,
       });
     }
 

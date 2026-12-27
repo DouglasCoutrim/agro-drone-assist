@@ -1,5 +1,6 @@
 // Webhook do Asaas Master — recebe confirmação de pagamento das mensalidades dos tenants
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
+import { loadPlatformAsaasWebhookSecret } from '../_shared/platform-asaas.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': 'https://iynljexyjhbkfxsurddn.supabase.co',
@@ -9,14 +10,20 @@ const corsHeaders = {
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
 
-  const secret = Deno.env.get('WEBHOOK_SECRET');
-  {
-    const provided = req.headers.get('x-webhook-secret') || req.headers.get('asaas-access-token') || '';
-    if (!secret || provided !== secret) {
-      return new Response(JSON.stringify({ error: 'Unauthorized' }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401,
-      });
-    }
+  const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+  const webhookSecret = await loadPlatformAsaasWebhookSecret(admin);
+  if (!webhookSecret) {
+    console.error('[asaas-platform-webhook] segredo de autenticação do webhook não configurado');
+    return new Response(JSON.stringify({ error: 'Webhook não configurado' }), {
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 503,
+    });
+  }
+
+  const provided = (req.headers.get('x-webhook-secret') || req.headers.get('asaas-access-token') || '').trim();
+  if (provided !== webhookSecret.secret) {
+    return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401,
+    });
   }
 
   try {
@@ -25,7 +32,6 @@ Deno.serve(async (req) => {
     const payment = payload?.payment;
     if (!payment) return new Response('no payment', { headers: corsHeaders });
 
-    const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
     const webhookEventId = String(payload?.id || `${event}:${payment.id}:${payment.status || ''}`);
     const { data: registeredEvent, error: eventError } = await admin.from('payment_webhook_events').insert({
       event_id: webhookEventId,
