@@ -400,10 +400,18 @@ async function execListNotasFiscais(args: any, ctx: ExecCtx) {
 }
 
 async function execCalcularComissoes(args: any, ctx: ExecCtx) {
-  const rpc = await ctx.caller.rpc("get_org_commissions_report", {
-    _period_start: args.data_inicio || null,
-    _period_end: args.data_fim || null,
-  });
+  // Só envia as datas quando informadas: passar null explícito anula o DEFAULT
+  // da RPC (mês corrente) e zeraria os totais do período.
+  const params: Record<string, string> = {};
+  for (const [field, param] of [["data_inicio", "_period_start"], ["data_fim", "_period_end"]] as const) {
+    const value = args[field];
+    if (value === undefined || value === null || value === "") continue;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value))) {
+      throw new Error(`Campo ${field} deve estar no formato AAAA-MM-DD`);
+    }
+    params[param] = String(value);
+  }
+  const rpc = await ctx.caller.rpc("get_org_commissions_report", params);
   if (rpc.error) throw rpc.error;
   return { tipo: "consulta", entidade: "comissoes", dados: rpc.data };
 }

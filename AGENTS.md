@@ -394,6 +394,9 @@ Consequências práticas:
 
 A partir de 2026-12-01, novas listagens devem reutilizar `src/components/data-table/` e, quando aplicável, `PremiumTable`. O cabeçalho deve diferenciar-se dos registros por meio de `bg-muted`, borda inferior reforçada e texto de maior contraste; status de negócio continuam representados por `Badge`, não pela cor integral da linha. Tabelas semânticas legadas recebem os tokens globais de listagem em `src/index.css`, enquanto grids manuais devem usar `data-table-grid-header` e `data-table-grid-row`. O padrão mobile oficial para listagens principais é resumo da linha com detalhes expansíveis. Exceções precisam ser documentadas no componente.
 
+- **`RecordList` sem filtros**: `filters` e `onFilterChange` são opcionais (padrão `{}` e no-op). Listagens que não usam filtros estruturados (ex.: Estoque/Inventário) podem omitir as props — nunca acessar `Object.values(filters)` sem o default do componente.
+- **`useUrlState`**: a gravação na URL só chama `navigate` quando a query string realmente muda. `navigate` muda de identidade a cada navegação no React Router; regravar a mesma URL re-dispara o efeito em loop (o app inteiro navegava sem parar e gerava `page_view` em série). `useAnalytics` conta `page_view` apenas quando o `pathname` muda.
+
 ### Fundação visual (fonte, escala, superfícies)
 
 - **Fonte única**: `Plus Jakarta Sans` em toda a interface, carregada por `<link>` no

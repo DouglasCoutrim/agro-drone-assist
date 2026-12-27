@@ -50,42 +50,12 @@
     <meta name="twitter:title" content="LivreOS | Controle vendas, estoque, clientes, dinheiro e atendimentos">
     <meta name="twitter:description" content="Sistema de gestão para empresas: vendas, clientes, produtos, estoque, financeiro, serviços e Ordens de Serviço em um só lugar. 7 dias grátis, sem cartão.">
 
-    <!-- Meta Pixel Code -->
-    <script>
-      !(function(f, b, e, v, n, t, s) {
-        if (f.fbq) return;
-        n = f.fbq = function() {
-          n.callMethod ?
-            n.callMethod.apply(n, arguments) : n.queue.push(arguments);
-        };
-        if (!f._fbq) f._fbq = n;
-        n.push = n;
-        n.loaded = !0;
-        n.version = '2.0';
-        n.queue = [];
-        t = b.createElement(e);
-        t.async = !0;
-        t.src = v;
-        s = b.getElementsByTagName(e)[0];
-        s.parentNode.insertBefore(t, s);
-      })(window, document, 'script',
-        'https://connect.facebook.net/en_US/fbevents.js');
-      fbq('init', 'PIXEL_ID_AQUI');
-      fbq('track', 'PageView');
-    </script>
-    <noscript>
-      <img height="1" width="1" style="display:none" src="https://www.facebook.com/tr?id=PIXEL_ID_AQUI&ev=PageView&noscript=1" />
-    </noscript>
-    <!-- End Meta Pixel Code -->
-
-    <!-- Google tag (gtag.js) -->
-    <script async src="https://www.googletagmanager.com/gtag/js?id=MEASUREMENT_ID_AQUI"></script>
-    <script>
-      window.dataLayer = window.dataLayer || [];
-      function gtag(){dataLayer.push(arguments);}
-      gtag('js', new Date());
-      gtag('config', 'MEASUREMENT_ID_AQUI');
-    </script>
+    <!--
+      Meta Pixel e Google Analytics não são carregados aqui: os IDs de exemplo
+      (PIXEL_ID_AQUI / MEASUREMENT_ID_AQUI) geravam erro no console e requisições
+      inúteis. Quando houver IDs reais, carregue os scripts somente se o ID existir.
+      Os eventos do app (`track` em src/lib/analytics.ts) já detectam window.fbq/gtag.
+    -->
   </head>
   <body>
     <div id="root"></div>

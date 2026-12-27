@@ -89,9 +89,9 @@ export interface RecordListProps<T> {
   search: string;
   onSearchChange: (value: string) => void;
 
-  // Filtros estruturados
-  filters: Record<string, string | number | boolean | null>;
-  onFilterChange: (filters: Record<string, string | number | boolean | null>) => void;
+  // Filtros estruturados (opcionais: listagens sem filtros podem omitir)
+  filters?: Record<string, string | number | boolean | null>;
+  onFilterChange?: (filters: Record<string, string | number | boolean | null>) => void;
   onClearFilters?: () => void;
   filterDefs?: RecordFilterDef[];
 

@@ -31,9 +31,12 @@ async function classifyIntent(
   message: string,
   actionCatalog: string,
 ): Promise<Classification> {
+  const hojeBr = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
   const systemPrompt = `Você é o LivreOS Copiloto, um assistente operacional para uma empresa de assistência técnica de drones e equipamentos agrícolas.
 
 Sua tarefa é classificar a intenção do usuário e extrair parâmetros estruturados.
+
+Hoje é ${hojeBr} (fuso America/Sao_Paulo).
 
 AÇÕES DISPONÍVEIS (chave | campos):
 ${actionCatalog}
@@ -49,6 +52,7 @@ Responda APENAS em JSON no formato:
 Regras:
 - Nunca invente valores. Se não souber um parâmetro, coloque null e liste o nome do campo em "response".
 - Faça UMA pergunta por vez quando houver dados faltantes.
+- Datas vão sempre em AAAA-MM-DD. Quando o usuário citar um período (ex.: "este mês", "em novembro", "até o final de dezembro"), preencha data_inicio e/ou data_fim nas ações que aceitam esses campos (ex.: calcular_comissoes, gerar_relatorio). Interprete o ano corrente quando só o mês for citado: "até o final de dezembro" = do primeiro dia do mês corrente até 31/12 do ano corrente; "em dezembro" = 01/12 a 31/12. Se o usuário não citar período algum, deixe as datas fora de args para o relatório usar o mês corrente.
 - Para criar cliente: nome e telefone são obrigatórios.
 - Para criar OS: cliente_id e descricao_problema são obrigatórios (o cliente precisa ser identificado pelo ID).
 - Para registrar recebimento: os_id e valor são obrigatórios.
@@ -128,6 +132,35 @@ function missingRequired(schema: Record<string, any>, args: any): string[] {
 
 function formatQueryAnswer(actionName: string, result: any): string {
   if (!result) return "Não encontrei dados para essa consulta.";
+  if (actionName === "calcular_comissoes" && result.dados) {
+    const d = result.dados;
+    const dinheiro = (v: any) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(v) || 0);
+    const dataBr = (v: any) => {
+      const iso = String(v || "").slice(0, 10);
+      const [a, m, dia] = iso.split("-");
+      return a && m && dia ? `${dia}/${m}/${a}` : "";
+    };
+    const inicio = dataBr(d.periodo_inicio);
+    const fim = dataBr(d.periodo_fim);
+    const periodo = inicio && fim ? `de ${inicio} a ${fim}` : "do período atual";
+    const tecnicos = Array.isArray(d.tecnicos) ? d.tecnicos : [];
+    if (tecnicos.length === 0) return `Não encontrei comissões ${periodo}.`;
+    const linhas = tecnicos.map((t: any) => {
+      const partes: string[] = [`• ${t.nome || "Técnico"}`];
+      const qtdOs = Number(t.os_count) || 0;
+      const qtdVendas = Number(t.vendas_count) || 0;
+      const detalhes = [qtdOs ? `${qtdOs} OS` : "", qtdVendas ? `${qtdVendas} venda(s)` : ""].filter(Boolean).join(", ");
+      partes.push(`concluído ${periodo}: ${dinheiro(t.comissao_liquida)}${detalhes ? ` (${detalhes})` : ""}`);
+      if (Number(t.impostos_retidos) > 0) partes.push(`impostos retidos: ${dinheiro(t.impostos_retidos)}`);
+      if (Number(t.comissao_pendente) > 0) partes.push(`em aberto (a receber): ${dinheiro(t.comissao_pendente)}`);
+      return partes.join(" — ");
+    });
+    return [
+      `Comissões ${periodo}:`,
+      ...linhas,
+      `Total concluído no período: ${dinheiro(d.total_liquido)} — Em aberto (a receber): ${dinheiro(d.total_pendente)}`,
+    ].join("\n");
+  }
   if (Array.isArray(result.registros)) {
     const total = result.total ?? result.registros.length;
     if (total === 0) return "Não encontrei registros para essa consulta.";

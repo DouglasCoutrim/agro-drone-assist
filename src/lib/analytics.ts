@@ -20,7 +20,7 @@ function isDev() {
 
 export function track(event: AnalyticsEvent) {
   if (!enabled && !isDev()) return;
-  console.log('[analytics]', event.name, event.params);
+  if (isDev()) console.log('[analytics]', event.name, event.params);
 
   // Google Analytics (gtag)
   if (typeof window !== 'undefined' && (window as any).gtag) {

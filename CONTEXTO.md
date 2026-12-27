@@ -1620,3 +1620,55 @@ Focus. Estado do banco: as 2 configurações existentes estão em `nacional` com
 `nfse_codigo_tributacao_nacional = null` — **preencher o cTribNac em Fiscal → Configuração antes de
 emitir** (a emissão é bloqueada com mensagem clara enquanto faltar). Roteiro manual de homologação
 em `docs/commits/nfse-nacional-focus.md`.
+
+## 2026-12-27 (7) — Correção das listagens (crash `Object.values`), loop de URL e analytics
+
+**Sintoma.** Console de produção com `TypeError: Cannot convert undefined or null to object at
+Object.values` no chunk `useUrlState-*.js` (páginas em branco), dezenas de `[analytics] page_view`
+e `Invalid PixelID` (placeholder `PIXEL_ID_AQUI`).
+
+**Causas e correções.**
+
+- `Estoque.tsx` renderiza `RecordList` sem `filters`/`onFilterChange` e o componente fazia
+  `Object.values(filters)` sem default → crash no estado vazio. `RecordListProps` passou a ter
+  `filters?`/`onFilterChange?` opcionais e `RecordList` usa `filters = {}`/`onFilterChange = () => {}`
+  (`src/lib/record-list.types.ts`, `src/components/record-list/RecordList.tsx`).
+- `useUrlState` chamava `navigate` a cada execução do efeito de gravação; como `useNavigate` muda
+  de identidade a cada navegação no React Router v6, gravar a mesma query gerava loop infinito de
+  navegações (explicando o `page_view` em série e as páginas de Clientes, Estoque, OS e Serviços
+  travando). Agora só navega quando `nextQuery !== searchParams.toString()`.
+- `useAnalytics` dispara `page_view` apenas quando `pathname` muda.
+- `index.html`: removidos Meta Pixel e Google Analytics com IDs de placeholder
+  (`PIXEL_ID_AQUI`/`MEASUREMENT_ID_AQUI`), que geravam erro e requisições inúteis. `analytics.ts`
+  só loga no console em `localhost`.
+
+**Verificação.** `run_type_checks` nos arquivos alterados sem erros; `run_build` passou. Não
+executado: teste manual em navegador das 4 listagens (roteiro no relatório). Relatório em
+`docs/commits/correcao-listagens-url-analytics.md`; `AGENTS.md` atualizado (seção de listagens).
+
+## 2026-12-27 (8) — Copiloto: comissões do período zeradas e resposta em JSON cru
+
+**Sintoma.** “Valor que o Técnico Douglas tem para receber até o final de dezembro” retornou
+`{"tipo":"consulta","entidade":"comissoes",...}` com `comissao_bruta: 0`, `periodo: null` e
+`comissao_pendente: 1260`.
+
+**Causa.** `execCalcularComissoes` enviava `_period_start: null`/`_period_end: null`; no Postgres
+um NULL explícito anula o DEFAULT da RPC `get_org_commissions_report`, então `data_referencia >=
+NULL` excluía todas as comissões CONCLUIDA (só as ABERTA, independentes de período, apareciam).
+O prompt de classificação também não informava a data atual, e `formatQueryAnswer` devolvia JSON
+cru para `result.dados`.
+
+**Correções.**
+
+- Banco: `get_org_commissions_report` faz `coalesce` do período com o mês corrente (fuso
+  `business_tz()`); assinatura/grants/`SECURITY DEFINER` mantidos.
+- `supabase/functions/_shared/actions.ts`: `execCalcularComissoes` só envia as datas quando
+  existem e valida `AAAA-MM-DD`.
+- `supabase/functions/livreos-agent/index.ts`: prompt com a data de hoje (America/Sao_Paulo) e
+  regra de conversão de períodos citados para `data_inicio`/`data_fim`; `formatQueryAnswer`
+  formata comissões em texto pt-BR (concluído no período, qtd OS/vendas, impostos, em aberto e
+  totais).
+
+**Valores conferidos (dez/2026, org e31fe856).** Douglas Coutrim: R$ 1.983,00 concluídos no
+período (9 OS) e R$ 1.260,00 em aberto; perfil “Técnico” sem nome: R$ 1.700,00 em aberto.
+Relatório em `docs/commits/correcao-copiloto-comissoes.md`.

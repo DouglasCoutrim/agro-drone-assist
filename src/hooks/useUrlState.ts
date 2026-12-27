@@ -143,7 +143,13 @@ export function useUrlState({
       sessionStorage.removeItem(sessionKey(route));
     }
 
-    navigate(`?${next.toString()}`, { replace: true });
+    // Só navega se a query mudou de fato. `navigate` muda de identidade a cada
+    // navegação no React Router e, sem esta checagem, gravar a mesma URL
+    // re-disparava o efeito em loop (page_view a cada volta, página travada).
+    const nextQuery = next.toString();
+    if (nextQuery !== searchParams.toString()) {
+      navigate(`?${nextQuery}`, { replace: true });
+    }
     writingRef.current = false;
   }, [state, searchParams, navigate, route, filterDefs, sensitiveKeys]);
 
