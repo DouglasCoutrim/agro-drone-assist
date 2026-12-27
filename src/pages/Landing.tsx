@@ -8,7 +8,7 @@ import { usePublicPlans } from '@/hooks/usePublicPlans';
 import { useSiteConfig } from '@/hooks/useSiteConfig';
 import { instagramUrl, whatsappUrl } from '@/lib/site-config';
 import { PlanComparison } from '@/components/plans/PlanComparison';
-import { GlossaryAccordion } from '@/components/landing/GlossaryAccordion';
+import { GlossaryTabs } from '@/components/landing/GlossaryTabs';
 import {
   BILLING_CYCLES,
   FEATURE_GLOSSARY,
@@ -710,11 +710,10 @@ export default function Landing() {
               O que cada recurso significa
             </h2>
             <p className="mt-4 text-base leading-7 text-slate-600">{SYSTEM_EXPLANATION}</p>
-            <p className="mt-3 text-sm text-slate-500">Selecione um recurso para ver a explicação.</p>
           </Reveal>
 
           <Reveal className="mt-10" delay={100}>
-            <GlossaryAccordion items={FEATURE_GLOSSARY} defaultOpen={FEATURE_GLOSSARY[0]?.term} />
+            <GlossaryTabs items={FEATURE_GLOSSARY} />
           </Reveal>
         </div>
       </section>

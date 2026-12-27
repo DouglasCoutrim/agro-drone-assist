@@ -3,6 +3,7 @@ import {
   BILLING_CYCLES,
   FEATURE_GLOSSARY,
   FALLBACK_PLAN_NUMBERS,
+  GLOSSARY_GROUPS,
   NOTAS_FISCAIS_INFO,
   NOTAS_FISCAIS_MODULE,
   NOT_INCLUDED_CELL,
@@ -17,6 +18,7 @@ import {
   cyclePeriodLabel,
   formatPlanPrice,
   getBillingCycle,
+  groupGlossaryItems,
   includedSummary,
   isBillingCycle,
   isNotIncludedCell,
@@ -122,6 +124,20 @@ describe('plan-catalog: comparação e glossário', () => {
     for (const item of FEATURE_GLOSSARY) {
       expect(item.description.length).toBeGreaterThan(20);
     }
+  });
+
+  it('agrupa o glossário nas abas da Landing sem perder nem duplicar termos', () => {
+    const groups = groupGlossaryItems(FEATURE_GLOSSARY);
+    expect(groups.map((group) => group.label)).toEqual(GLOSSARY_GROUPS.map((group) => group.label));
+    expect(groups.map((group) => group.id)).toEqual(['cadastros', 'vendas', 'atendimento', 'financeiro', 'gestao']);
+
+    const groupedTerms = groups.flatMap((group) => group.items.map((item) => item.term));
+    expect(groupedTerms.sort()).toEqual(FEATURE_GLOSSARY.map((item) => item.term).sort());
+    expect(groups.find((group) => group.id === 'atendimento')?.items.map((item) => item.term)).toContain(
+      'Ordens de Serviço',
+    );
+    expect(groups.find((group) => group.id === 'gestao')?.items.map((item) => item.term)).toContain('Notas fiscais');
+    expect(groupGlossaryItems([])).toEqual([]);
   });
 
   it('FAQ responde notas fiscais, cancelamento, ajuda e exportação', () => {

@@ -427,6 +427,10 @@ painel do Admin Master) ficam fora deste padrão.
 - **Slugs são contrato:** `bronze`, `prata`, `ouro` são usados por `organizations.plan`,
   `signup-tenant`, `create-subscription-checkout`, `create-customer-charge`, `create-user`,
   `public-checkout` e webhook. Renomear plano é mudar `name`/conteúdo; trocar slug quebra dados.
+- **Glossário da Landing:** `FEATURE_GLOSSARY` traz `group` (`cadastros`, `vendas`,
+  `atendimento`, `financeiro`, `gestao`); `GLOSSARY_GROUPS` define as abas e
+  `groupGlossaryItems` agrupa. A seção `#recursos` usa `GlossaryTabs` (abas compactas) para
+  não alongar a página — não voltar para grade longa nem accordion de 18 linhas.
 - **`subscription_plans.features` é permissão**, não vitrine: controla entitlements (ex.:
   `cobrancas_asaas` na `create-customer-charge`). Não usar o array para montar card público nem
   alterá-lo por causa de texto comercial.

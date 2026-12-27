@@ -111,11 +111,18 @@ test.describe("Planos e recursos públicos (matriz 2027)", () => {
     await page.goto("/");
     const glossary = page.locator("#recursos");
     await expect(glossary.getByRole("heading", { name: "O que cada recurso significa" })).toBeVisible();
-    await expect(glossary.getByRole("heading", { name: "Ordens de Serviço", exact: true })).toBeVisible();
-    await expect(glossary.getByRole("heading", { name: "Notas fiscais", exact: true })).toBeVisible();
+
+    const tabs = glossary.getByRole("tab");
+    await expect(tabs).toHaveText(["Cadastros e estoque", "Vendas", "Atendimento", "Financeiro", "Gestão"]);
     await expect(
       glossary.getByText("Cadastre pessoas e empresas, telefone, e-mail, endereço e histórico de relacionamento."),
     ).toBeVisible();
+
+    await glossary.getByRole("tab", { name: "Atendimento" }).click();
+    await expect(glossary.getByRole("heading", { name: "Ordens de Serviço", exact: true })).toBeVisible();
+
+    await glossary.getByRole("tab", { name: "Gestão" }).click();
+    await expect(glossary.getByRole("heading", { name: "Notas fiscais", exact: true })).toBeVisible();
   });
 
   test("cadastro abre com o plano escolhido e mostra o resumo", async ({ page }) => {

@@ -186,65 +186,101 @@ export const PLAN_COMPARISON_NOTES = [
   'O módulo de notas fiscais é contratado separadamente por R$ 179,90/mês por CNPJ: até 100 notas fiscais emitidas ou recebidas por mês, para 1 empresa.',
 ];
 
+export type GlossaryGroupId = 'cadastros' | 'vendas' | 'atendimento' | 'financeiro' | 'gestao';
+
 export interface GlossaryItem {
   term: string;
   description: string;
+  group: GlossaryGroupId;
 }
 
+/** Abas do glossário na Landing, nesta ordem. */
+export const GLOSSARY_GROUPS: { id: GlossaryGroupId; label: string }[] = [
+  { id: 'cadastros', label: 'Cadastros e estoque' },
+  { id: 'vendas', label: 'Vendas' },
+  { id: 'atendimento', label: 'Atendimento' },
+  { id: 'financeiro', label: 'Financeiro' },
+  { id: 'gestao', label: 'Gestão' },
+];
+
 export const FEATURE_GLOSSARY: GlossaryItem[] = [
-  { term: 'Clientes', description: 'Cadastre pessoas e empresas, telefone, e-mail, endereço e histórico de relacionamento.' },
-  { term: 'Produtos e serviços', description: 'Cadastre o que sua empresa vende ou realiza, com preço, descrição e categoria.' },
+  { term: 'Clientes', group: 'cadastros', description: 'Cadastre pessoas e empresas, telefone, e-mail, endereço e histórico de relacionamento.' },
+  { term: 'Produtos e serviços', group: 'cadastros', description: 'Cadastre o que sua empresa vende ou realiza, com preço, descrição e categoria.' },
   {
     term: 'Estoque e peças',
+    group: 'cadastros',
     description: 'Acompanhe os produtos disponíveis, entradas, saídas, reposição e peças utilizadas em vendas ou atendimentos.',
   },
   {
     term: 'Vendas e pedidos',
+    group: 'vendas',
     description: 'Registre o que foi vendido, para quem foi vendido, quais produtos ou serviços foram incluídos e qual é o valor total.',
   },
-  { term: 'Orçamentos', description: 'Prepare uma proposta de preço antes de confirmar a venda ou o serviço.' },
-  {
-    term: 'Ordens de Serviço',
-    description:
-      'Registre um atendimento completo. Pode ser uma visita, manutenção, instalação, reparo, aplicação agrícola ou outro trabalho realizado para um cliente.',
-  },
-  { term: 'Financeiro', description: 'Acompanhe o dinheiro que a empresa precisa receber, pagar e movimentar.' },
-  { term: 'Contas a receber', description: 'Veja valores que seus clientes ainda precisam pagar, vencimentos e recebimentos.' },
-  { term: 'Contas a pagar', description: 'Registre despesas e compromissos que a empresa precisa pagar.' },
-  {
-    term: 'Cobranças',
-    description: 'Crie cobranças para clientes e acompanhe o pagamento, conforme os meios disponíveis no sistema.',
-  },
-  {
-    term: 'Relatórios',
-    description: 'Consulte informações sobre vendas, serviços, estoque, recebimentos e resultados da empresa.',
-  },
-  {
-    term: 'Anexos',
-    description: 'Guarde fotos, comprovantes, laudos e outros arquivos relacionados a um cliente, venda ou atendimento.',
-  },
-  { term: 'Checklists', description: 'Use uma lista de conferência para garantir que nenhuma etapa de um atendimento seja esquecida.' },
-  {
-    term: 'Tags',
-    description: 'Use etiquetas como “urgente”, “garantia”, “aguardando peça” ou “retorno” para encontrar registros mais rápido.',
-  },
-  {
-    term: 'Agenda e rotas',
-    description: 'Organize compromissos e deslocamentos da equipe quando o módulo estiver liberado para o plano contratado.',
-  },
+  { term: 'Orçamentos', group: 'vendas', description: 'Prepare uma proposta de preço antes de confirmar a venda ou o serviço.' },
   {
     term: 'Propostas comerciais',
+    group: 'vendas',
     description: 'Crie uma proposta mais completa para enviar ao cliente, com itens, valores e condições.',
   },
   {
     term: 'Pedidos de venda',
+    group: 'vendas',
     description: 'Transforme uma negociação aprovada em um pedido para acompanhar confirmação, faturamento e entrega.',
   },
   {
+    term: 'Ordens de Serviço',
+    group: 'atendimento',
+    description:
+      'Registre um atendimento completo. Pode ser uma visita, manutenção, instalação, reparo, aplicação agrícola ou outro trabalho realizado para um cliente.',
+  },
+  {
+    term: 'Anexos',
+    group: 'atendimento',
+    description: 'Guarde fotos, comprovantes, laudos e outros arquivos relacionados a um cliente, venda ou atendimento.',
+  },
+  { term: 'Checklists', group: 'atendimento', description: 'Use uma lista de conferência para garantir que nenhuma etapa de um atendimento seja esquecida.' },
+  {
+    term: 'Tags',
+    group: 'atendimento',
+    description: 'Use etiquetas como “urgente”, “garantia”, “aguardando peça” ou “retorno” para encontrar registros mais rápido.',
+  },
+  {
+    term: 'Agenda e rotas',
+    group: 'atendimento',
+    description: 'Organize compromissos e deslocamentos da equipe quando o módulo estiver liberado para o plano contratado.',
+  },
+  { term: 'Financeiro', group: 'financeiro', description: 'Acompanhe o dinheiro que a empresa precisa receber, pagar e movimentar.' },
+  { term: 'Contas a receber', group: 'financeiro', description: 'Veja valores que seus clientes ainda precisam pagar, vencimentos e recebimentos.' },
+  { term: 'Contas a pagar', group: 'financeiro', description: 'Registre despesas e compromissos que a empresa precisa pagar.' },
+  {
+    term: 'Cobranças',
+    group: 'financeiro',
+    description: 'Crie cobranças para clientes e acompanhe o pagamento, conforme os meios disponíveis no sistema.',
+  },
+  {
+    term: 'Relatórios',
+    group: 'gestao',
+    description: 'Consulte informações sobre vendas, serviços, estoque, recebimentos e resultados da empresa.',
+  },
+  {
     term: 'Notas fiscais',
+    group: 'gestao',
     description: 'Emita ou consulte notas fiscais conforme o tipo de nota habilitado, a configuração da empresa e o módulo contratado.',
   },
 ];
+
+export interface GlossaryGroupSection {
+  id: GlossaryGroupId;
+  label: string;
+  items: GlossaryItem[];
+}
+
+/** Agrupa o glossário pelas abas da Landing, preservando a ordem das abas e dos termos. */
+export function groupGlossaryItems(items: GlossaryItem[]): GlossaryGroupSection[] {
+  return GLOSSARY_GROUPS
+    .map((group) => ({ ...group, items: items.filter((item) => item.group === group.id) }))
+    .filter((group) => group.items.length > 0);
+}
 
 export const NOTAS_FISCAIS_INFO = {
   title: 'Módulo de notas fiscais',

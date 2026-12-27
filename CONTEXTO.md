@@ -990,3 +990,17 @@ linha de orientação "Selecione um recurso para ver a explicação.". Conteúdo
 não mudou. Registro em `docs/commits/glossario-landing-accordion.md`.
 
 **Pendente.** lint, `tsc`, build, testes e conferência visual desktop/celular.
+
+## 2026-12-27 — Landing: glossário em abas por categoria
+
+**Pedido.** Mesmo em accordion, a lista de 18 termos continuava deixando o site comprido.
+
+**Entregue.** `GlossaryItem.group` + `GLOSSARY_GROUPS` + `groupGlossaryItems` em
+`plan-catalog.ts` (5 abas: Cadastros e estoque, Vendas, Atendimento, Financeiro, Gestão);
+`src/components/landing/GlossaryTabs.tsx` (novo, usando `Tabs` de `ui/tabs.tsx`) substitui
+`GlossaryAccordion.tsx` (removido); `#recursos` na Landing usa `GlossaryTabs` e a seção
+passa a ter altura de um painel só. Teste de agrupamento em `plan-catalog.test.ts` e teste
+e2e do glossário atualizado para clicar nas abas (Atendimento → "Ordens de Serviço";
+Gestão → "Notas fiscais"). Registro em `docs/commits/glossario-landing-abas.md`.
+
+**Pendente.** lint, `tsc`, build, testes e conferência visual desktop/celular.
