@@ -8,6 +8,7 @@ import { usePublicPlans } from '@/hooks/usePublicPlans';
 import { useSiteConfig } from '@/hooks/useSiteConfig';
 import { instagramUrl, whatsappUrl } from '@/lib/site-config';
 import { PlanComparison } from '@/components/plans/PlanComparison';
+import { GlossaryAccordion } from '@/components/landing/GlossaryAccordion';
 import {
   BILLING_CYCLES,
   FEATURE_GLOSSARY,
@@ -709,18 +710,12 @@ export default function Landing() {
               O que cada recurso significa
             </h2>
             <p className="mt-4 text-base leading-7 text-slate-600">{SYSTEM_EXPLANATION}</p>
+            <p className="mt-3 text-sm text-slate-500">Selecione um recurso para ver a explicação.</p>
           </Reveal>
 
-          <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {FEATURE_GLOSSARY.map((item, index) => (
-              <Reveal key={item.term} delay={(index % 3) * 60} className="h-full">
-                <div className="h-full rounded-2xl border border-emerald-950/[0.07] bg-white p-5 shadow-[0_18px_45px_-38px_rgba(3,20,15,0.45)]">
-                  <h3 className="text-sm font-semibold text-[#06231a] sm:text-base">{item.term}</h3>
-                  <p className="mt-2 text-sm leading-6 text-slate-600">{item.description}</p>
-                </div>
-              </Reveal>
-            ))}
-          </div>
+          <Reveal className="mt-10" delay={100}>
+            <GlossaryAccordion items={FEATURE_GLOSSARY} defaultOpen={FEATURE_GLOSSARY[0]?.term} />
+          </Reveal>
         </div>
       </section>
 

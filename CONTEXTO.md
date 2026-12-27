@@ -972,3 +972,21 @@ payload de `admin-reset-tenant-password` e colunas de `profiles` conferem com o 
 **Pendente.** `npm run lint`, `npx tsc --noEmit`, `npm run build`, `npm test`, e2e e
 conferência visual da Landing + aba Gestão do Site. Registro em
 `docs/commits/gestao-site-landing-config.md`.
+
+## 2026-12-27 — Landing: glossário em accordion
+
+**Pedido.** A seção "O que cada recurso significa" (`#recursos`, 18 cartões) ficou longa;
+usuário pediu accordion ou slide, escolhendo o mais profissional.
+
+**Decisão.** Accordion (Radix, `type="single"` + `collapsible`) em vez de carrossel: os 18
+termos continuam visíveis como títulos `h3`, só a explicação abre; o carrossel esconderia
+termos e quebraria o e2e de `planos-publicos` ("Ordens de Serviço" e "Notas fiscais" como
+headings, texto de "Clientes" visível sem clique).
+
+**Entregue.** `src/components/landing/GlossaryAccordion.tsx` (novo, cartões brancos,
+chevron animado, animações `accordion-down/up` já no Tailwind, 1/2/3 colunas por
+breakpoint) e substituição da grade em `Landing.tsx`, com "Clientes" aberto por padrão e
+linha de orientação "Selecione um recurso para ver a explicação.". Conteúdo do catálogo
+não mudou. Registro em `docs/commits/glossario-landing-accordion.md`.
+
+**Pendente.** lint, `tsc`, build, testes e conferência visual desktop/celular.
