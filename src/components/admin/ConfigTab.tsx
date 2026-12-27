@@ -7,10 +7,11 @@ import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { EstadoErro } from '@/components/listagem/EstadoErro';
 import {
-  Activity, Copy, CreditCard, ExternalLink, History, Loader2, RefreshCw, Search, ShieldCheck, Users,
+  Activity, CloudCog, Copy, CreditCard, ExternalLink, History, Loader2, RefreshCw, Search, ShieldCheck, Users,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { getErrorMessage } from '@/lib/formatters';
+import { mensagemDoErroFuncao } from '@/lib/functionsError';
 import { useAuth } from '@/hooks/useAuth';
 
 const PROJECT_REF = 'qanmmpjofbacoxlxcgfy';
@@ -25,6 +26,10 @@ interface PlatformAdminRow { user_id: string; created_at: string; }
 interface ProfileLite { id: string; email: string; nome: string; }
 interface WebhookLite { id: string; event_type: string; status: string; created_at: string; error_message: string | null; }
 interface InvoiceEnvRow { asaas_environment: string | null; status: string; last_webhook_event: string | null; updated_at: string; }
+interface AsaasStatusState {
+  configured: boolean; connected?: boolean; ambiente?: string | null;
+  conta?: { name: string | null; email: string | null } | null; error?: string | null;
+}
 
 const ACTION_LABELS: Record<string, string> = {
   courtesy_granted: 'Cortesia concedida',
@@ -37,6 +42,10 @@ const ACTION_LABELS: Record<string, string> = {
   tenant_vip_toggled: 'VIP alterado',
   tenant_password_reset_manual: 'Senha redefinida manualmente',
   subscription_canceled: 'Assinatura cancelada',
+  asaas_customer_synced: 'Cliente sincronizado no Asaas',
+  asaas_customers_synced: 'Clientes sincronizados no Asaas (lote)',
+  asaas_invoices_synced: 'Faturas conferidas no Asaas',
+  asaas_invoice_canceled: 'Cobrança cancelada no Asaas',
 };
 
 const actionLabel = (action: string) =>
@@ -63,6 +72,8 @@ export default function ConfigTab() {
   const [admins, setAdmins] = useState<PlatformAdminRow[]>([]);
   const [lastWebhooks, setLastWebhooks] = useState<WebhookLite[]>([]);
   const [invoiceEnvs, setInvoiceEnvs] = useState<InvoiceEnvRow[]>([]);
+  const [asaasStatus, setAsaasStatus] = useState<AsaasStatusState | null>(null);
+  const [asaasStatusError, setAsaasStatusError] = useState<string | null>(null);
   const [auditSearch, setAuditSearch] = useState('');
   const [auditAction, setAuditAction] = useState('all');
 
@@ -99,6 +110,20 @@ export default function ConfigTab() {
       setAdmins((adminsRes.data as PlatformAdminRow[]) || []);
       setLastWebhooks((webhookRes.data as WebhookLite[]) || []);
       setInvoiceEnvs((envRes.data as InvoiceEnvRow[]) || []);
+
+      // Status da conta Asaas é informativo: falha aqui não impede a tela de abrir.
+      try {
+        const { data: statusData, error: statusError } = await supabase.functions.invoke('asaas-admin', {
+          body: { action: 'status' },
+        });
+        if (statusError) throw statusError;
+        setAsaasStatus((statusData || null) as AsaasStatusState | null);
+        setAsaasStatusError(null);
+      } catch (statusErr) {
+        console.warn('Não foi possível consultar o status do Asaas:', statusErr);
+        setAsaasStatus(null);
+        setAsaasStatusError(await mensagemDoErroFuncao(statusErr, 'Não foi possível consultar o status do Asaas.'));
+      }
     } catch (err) {
       console.error('Erro ao carregar configurações da plataforma:', err);
       toast.error(getErrorMessage(err));
@@ -176,6 +201,40 @@ export default function ConfigTab() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
+            <div className="rounded-lg border p-3 text-sm">
+              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <CloudCog className="h-3.5 w-3.5" />Conexão com a conta Asaas
+              </p>
+              {asaasStatusError ? (
+                <p className="mt-1 text-xs text-destructive">{asaasStatusError}</p>
+              ) : !asaasStatus ? (
+                <p className="mt-1 text-xs text-muted-foreground">Consultando o Asaas…</p>
+              ) : !asaasStatus.configured ? (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Token não configurado. Cadastre o segredo <code>PLATFORM_ASAAS_API_KEY</code> nas Edge Functions.
+                </p>
+              ) : asaasStatus.connected === false ? (
+                <p className="mt-1 text-xs text-destructive">
+                  Credencial configurada, mas o Asaas recusou a conexão: {asaasStatus.error || 'verifique o token.'}
+                </p>
+              ) : (
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  <Badge className="border-emerald-500/20 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">
+                    Conectado · {asaasStatus.ambiente === 'sandbox' ? 'Sandbox' : 'Produção'}
+                  </Badge>
+                  {(asaasStatus.conta?.name || asaasStatus.conta?.email) && (
+                    <span className="text-xs text-muted-foreground">
+                      {[asaasStatus.conta?.name, asaasStatus.conta?.email].filter(Boolean).join(' · ')}
+                    </span>
+                  )}
+                </div>
+              )}
+              <p className="mt-2 text-xs leading-5 text-muted-foreground">
+                Empresas cadastradas como clientes, geração de faturas, sincronização de status e cancelamento de
+                cobranças são feitos direto na conta Asaas pelo painel.
+              </p>
+            </div>
+
             <div className="rounded-lg border bg-muted/40 p-3 text-sm">
               <p className="font-medium">Credenciais protegidas</p>
               <p className="mt-1 text-xs leading-5 text-muted-foreground">

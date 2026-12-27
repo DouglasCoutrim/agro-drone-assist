@@ -1028,3 +1028,41 @@ prefixados com `[função]`. Nada de RLS/policies ou regra de valor/ciclo foi al
 **Pendente.** Conferência manual com Asaas sandbox (gerar faturas pelo painel, trocar plano em
 Assinatura) e lint/`tsc`/build/testes (sem runner aqui). Registro em
 `docs/commits/asaas-plataforma-ambiente-e-faturas.md`.
+
+## 2026-12-27 — Asaas: tenants como clientes e gestão financeira pelo painel
+
+**Pedido.** Verificar a documentação do Asaas (`docs.asaas.com/reference/comece-por-aqui`) e
+fazer os tenants virarem clientes na conta Asaas da plataforma, com as faturas geradas pelo
+painel e o gerenciamento financeiro acontecendo no Asaas. **Sem acesso à internet nesta sessão**
+(a página não pôde ser aberta); implementado com os endpoints v3 já usados no repositório
+(`access_token`, `api.asaas.com/v3` / `api-sandbox.asaas.com/v3` por prefixo da chave,
+`{ errors: [{ description }] }`).
+
+**Banco (aplicado).** `organizations` ganhou `asaas_customer_id`, `asaas_customer_synced_at`,
+`asaas_customer_error` + índice parcial; gatilho `protect_org_asaas_fields` impede que não
+platform-admin (via JWT) altere esses campos. Sem RLS/policy nova.
+
+**Edge Function nova `asaas-admin`** (exige platform admin): ações `status` (`GET /myAccount`),
+`create-customer` (atualiza cliente vinculado, reaproveita por CPF/CNPJ → e-mail ou cria),
+`sync-customers` (lote até 60 empresas), `sync-invoices` (espelha status/links/código de
+barras/pago_em de `GET /payments` nas faturas locais, casando por `asaas_charge_id` ou
+`tenant:<org>:<competencia>`), `cancel-invoice` (`DELETE /payments/{id}` → fatura `cancelado`).
+Auditoria: `asaas_customer_synced`, `asaas_customers_synced`, `asaas_invoices_synced`,
+`asaas_invoice_canceled`.
+
+**Funções ajustadas.** `generate-monthly-invoices` aceita `{ organization_id }` (gerar uma só
+empresa), reusa `organizations.asaas_customer_id` e grava o vínculo quando cria/encontra cliente;
+`public-checkout` e `create-subscription-checkout` vinculam o cliente do checkout à empresa
+(quando ainda não há vínculo). Valores, ciclos, vencimentos e o efeito de pagamento no webhook
+não mudaram.
+
+**Painel.** `TenantsTab`: botão "Sincronizar clientes no Asaas", bloco "Cliente no Asaas" no
+detalhe (id, data, último erro) com "Cadastrar/Atualizar no Asaas", e "Gerar fatura do mês".
+`RecebimentosTab`: botão "Sincronizar com o Asaas" e "Cancelar no Asaas" no detalhe da fatura.
+`ConfigTab`: bloco "Conexão com a conta Asaas" (conectado/ambiente/conta ou erro) e rótulos
+novos de auditoria.
+
+**Pendente.** `npm run lint`, `npx tsc --noEmit`, `npm run build`, `npm test`, e2e (sem runner
+aqui); teste manual com Asaas (status em Configurações → sincronizar clientes → gerar fatura de
+uma empresa → sincronizar faturas → cancelar cobrança pendente). Registro em
+`docs/commits/asaas-clientes-e-gestao-financeira-painel.md`.

@@ -41,12 +41,19 @@ Deno.serve(async (req) => {
 
     const asaas = configAsaas();
 
+    // Permite gerar para uma única empresa (botão do painel); sem filtro, gera para todas.
+    const body = await req.json().catch(() => ({}));
+    const targetOrgId = typeof body?.organization_id === 'string' && body.organization_id ? body.organization_id : null;
+
     // Fetch active orgs with monthly_fee > 0
-    const { data: orgs } = await admin
+    let orgsQuery = admin
       .from('organizations')
-      .select('id, name, monthly_fee, owner_id')
+      .select('id, name, monthly_fee, owner_id, asaas_customer_id')
       .gt('monthly_fee', 0)
-      .not('status', 'in', '("blocked","canceled")');
+      .not('status', 'in', '("blocked","canceled")')
+      .order('created_at', { ascending: true });
+    if (targetOrgId) orgsQuery = orgsQuery.eq('id', targetOrgId);
+    const { data: orgs } = await orgsQuery;
 
     let created = 0, skipped = 0, failed = 0;
     const errors: string[] = [];
@@ -74,28 +81,44 @@ Deno.serve(async (req) => {
 
       if (!asaas) {
         chargeError = 'Asaas não configurado (segredo da plataforma ausente).';
-      } else if (!profile?.email) {
+      } else if (!org.asaas_customer_id && !profile?.email) {
         chargeError = 'Responsável pela empresa sem e-mail cadastrado.';
       } else {
         try {
-          // 1. Find or create customer in Asaas
-          const findRes = await fetch(`${asaas.base}/customers?email=${encodeURIComponent(profile.email)}`, {
-            headers: { access_token: asaas.chave },
-          });
-          const findJson = await findRes.json().catch(() => null);
-          let customerId = findJson?.data?.[0]?.id;
+          // 1. Reaproveita o cliente já vinculado à empresa; senão busca/cria no Asaas
+          let customerId: string | null = org.asaas_customer_id || null;
+          let customerResolved = false;
 
           if (!customerId) {
-            const createRes = await fetch(`${asaas.base}/customers`, {
-              method: 'POST',
-              headers: { access_token: asaas.chave, 'Content-Type': 'application/json' },
-              body: JSON.stringify({ name: org.name, email: profile.email }),
+            const findRes = await fetch(`${asaas.base}/customers?email=${encodeURIComponent(profile!.email)}`, {
+              headers: { access_token: asaas.chave },
             });
-            const createdCustomer = await createRes.json().catch(() => null);
-            customerId = createdCustomer?.id;
+            const findJson = await findRes.json().catch(() => null);
+            customerId = findJson?.data?.[0]?.id || null;
+            customerResolved = !!customerId;
+
             if (!customerId) {
-              throw new Error(createdCustomer?.errors?.[0]?.description || 'Falha ao criar o cliente no Asaas');
+              const createRes = await fetch(`${asaas.base}/customers`, {
+                method: 'POST',
+                headers: { access_token: asaas.chave, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: org.name, email: profile!.email }),
+              });
+              const createdCustomer = await createRes.json().catch(() => null);
+              customerId = createdCustomer?.id || null;
+              customerResolved = !!customerId;
+              if (!customerId) {
+                throw new Error(createdCustomer?.errors?.[0]?.description || 'Falha ao criar o cliente no Asaas');
+              }
             }
+          }
+
+          // Vincula o cliente à empresa para os próximos ciclos e para o painel
+          if (customerResolved && customerId && !org.asaas_customer_id) {
+            await admin.from('organizations').update({
+              asaas_customer_id: customerId,
+              asaas_customer_synced_at: new Date().toISOString(),
+              asaas_customer_error: null,
+            }).eq('id', org.id).is('asaas_customer_id', null);
           }
 
           // 2. Create the monthly charge
@@ -139,7 +162,7 @@ Deno.serve(async (req) => {
       });
       if (!insErr) {
         created++;
-        results.push({ org: org.name, paymentUrl, chargeCreated: !!asaasChargeId });
+        results.push({ organization_id: org.id, org: org.name, paymentUrl, chargeCreated: !!asaasChargeId });
       } else {
         console.error('[generate-monthly-invoices] falha ao inserir fatura', org.id, insErr);
       }

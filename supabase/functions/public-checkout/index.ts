@@ -417,6 +417,13 @@ async function gerarCobranca(admin: any, sessao: any, body: any) {
     last_error: null,
   }).eq('id', sessao.id);
 
+  // Vincula o cliente Asaas à empresa (quando ainda não houver vínculo)
+  await admin.from('organizations').update({
+    asaas_customer_id: cliente.id,
+    asaas_customer_synced_at: new Date().toISOString(),
+    asaas_customer_error: null,
+  }).eq('id', sessao.organization_id).is('asaas_customer_id', null);
+
   const pagamento = await detalhesCobranca(asaas.base, asaas.chave, cobranca.id);
 
   return json({

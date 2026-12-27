@@ -10,7 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { KpiCard } from '@/components/premium/KpiCard';
 import { EstadoErro } from '@/components/listagem/EstadoErro';
 import {
-  Activity, AlertTriangle, Copy, CreditCard, ExternalLink, FileText, Loader2, RefreshCw, Search,
+  Activity, AlertTriangle, CloudCog, Copy, CreditCard, ExternalLink, FileText, Loader2, RefreshCw, Search, XCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatCurrency, formatDate, getErrorMessage } from '@/lib/formatters';
@@ -94,6 +94,8 @@ export default function RecebimentosTab({ initialTab = 'faturas' }: Props) {
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [cancelingId, setCancelingId] = useState<string | null>(null);
 
   const [invoiceSearch, setInvoiceSearch] = useState('');
   const [invoiceStatus, setInvoiceStatus] = useState('all');
@@ -238,6 +240,53 @@ export default function RecebimentosTab({ initialTab = 'faturas' }: Props) {
     }
   };
 
+  const handleSyncAsaas = async () => {
+    setSyncing(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('asaas-admin', { body: { action: 'sync-invoices' } });
+      if (error) throw new Error(await mensagemDoErroFuncao(error, 'Não foi possível sincronizar com o Asaas.'));
+      const res = (data || {}) as { ok?: boolean; error?: string; checked?: number; updated?: number; unmatched?: number };
+      if (res.ok === false) throw new Error(res.error || 'Falha ao sincronizar com o Asaas.');
+      const resumo = `${Number(res.checked || 0)} cobrança(s) conferida(s) · ${Number(res.updated || 0)} fatura(s) atualizada(s)`;
+      if (Number(res.unmatched || 0) > 0) {
+        toast.info(`${resumo} · ${res.unmatched} cobrança(s) do Asaas sem fatura local`);
+      } else {
+        toast.success(resumo);
+      }
+      await fetchData();
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const handleCancelInvoice = async (invoice: Invoice) => {
+    const ok = await confirm({
+      title: 'Cancelar cobrança no Asaas',
+      description: `A cobrança de ${formatCurrency(Number(invoice.valor || 0))} (${invoice.competencia}) será removida no Asaas e a fatura local ficará como cancelada.`,
+      confirmText: 'Cancelar cobrança',
+      variant: 'destructive',
+    });
+    if (!ok) return;
+    setCancelingId(invoice.id);
+    try {
+      const { data, error } = await supabase.functions.invoke('asaas-admin', {
+        body: { action: 'cancel-invoice', invoice_id: invoice.id },
+      });
+      if (error) throw new Error(await mensagemDoErroFuncao(error, 'Não foi possível cancelar a cobrança no Asaas.'));
+      const res = (data || {}) as { ok?: boolean; error?: string };
+      if (res.ok === false) throw new Error(res.error || 'Não foi possível cancelar a cobrança no Asaas.');
+      toast.success('Cobrança cancelada no Asaas.');
+      setInvoiceDetail(null);
+      await fetchData();
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setCancelingId(null);
+    }
+  };
+
   if (loading) return <div className="flex justify-center py-20"><Loader2 className="animate-spin text-muted-foreground" /></div>;
   if (erro) return <EstadoErro mensagem={`Não foi possível carregar os pagamentos. ${erro}`} aoTentarNovamente={fetchData} />;
 
@@ -255,6 +304,10 @@ export default function RecebimentosTab({ initialTab = 'faturas' }: Props) {
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" onClick={fetchData}>
             <RefreshCw className="mr-2 h-4 w-4" />Atualizar
+          </Button>
+          <Button variant="outline" size="sm" onClick={handleSyncAsaas} disabled={syncing} title="Conferir status das cobranças direto na conta Asaas">
+            {syncing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CloudCog className="mr-2 h-4 w-4" />}
+            Sincronizar com o Asaas
           </Button>
           <Button size="sm" onClick={handleGenerateInvoices} disabled={generating}>
             {generating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileText className="mr-2 h-4 w-4" />}
@@ -626,6 +679,21 @@ export default function RecebimentosTab({ initialTab = 'faturas' }: Props) {
                 {invoiceDetail.bank_slip_url && (
                   <Button asChild variant="outline" size="sm">
                     <a href={invoiceDetail.bank_slip_url} target="_blank" rel="noreferrer">Abrir boleto</a>
+                  </Button>
+                )}
+                {invoiceDetail.asaas_charge_id && !['pago', 'cancelado'].includes(invoiceDetail.status) && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="text-destructive"
+                    onClick={() => handleCancelInvoice(invoiceDetail)}
+                    disabled={cancelingId === invoiceDetail.id}
+                    title="Remove a cobrança pendente na conta Asaas"
+                  >
+                    {cancelingId === invoiceDetail.id
+                      ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                      : <XCircle className="mr-1.5 h-3.5 w-3.5" />}
+                    Cancelar no Asaas
                   </Button>
                 )}
               </div>

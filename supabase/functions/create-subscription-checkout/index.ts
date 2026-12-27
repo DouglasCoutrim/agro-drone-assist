@@ -104,6 +104,13 @@ Deno.serve(async (req) => {
       return json({ error: 'Não foi possível gerar a cobrança. Tente novamente.' }, 502);
     }
 
+    // Vincula o cliente Asaas à empresa (quando ainda não houver vínculo)
+    await admin.from('organizations').update({
+      asaas_customer_id: customerId,
+      asaas_customer_synced_at: new Date().toISOString(),
+      asaas_customer_error: null,
+    }).eq('id', profile.organization_id).is('asaas_customer_id', null);
+
     // 3) Criar charge
     const charge = await fetch(`${asaas.base}/payments`, {
       method: 'POST',

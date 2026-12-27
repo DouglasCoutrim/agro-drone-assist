@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
-  Ban, CheckCircle2, CreditCard, Crown, Eye, Gift, Key, Loader2, MoreHorizontal,
+  Ban, CheckCircle2, CloudCog, CreditCard, Crown, Eye, FilePlus2, Gift, Key, Loader2, MoreHorizontal,
   Package, Receipt, RefreshCw, Search, Users, XCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -29,6 +29,7 @@ interface Org {
   created_at: string; trial_ends_at: string | null; billing_cycle: string; cycle_discount: number;
   max_users: number; max_os_per_month: number; cortesia_ate: string | null;
   cortesia_concedida_em: string | null; blocked_at: string | null; blocked_reason: string | null;
+  asaas_customer_id: string | null; asaas_customer_synced_at: string | null; asaas_customer_error: string | null;
 }
 interface Plan {
   id: string; name: string; slug: string; monthly_price: number; yearly_price: number;
@@ -84,6 +85,8 @@ export default function TenantsTab() {
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  /** 'all' durante a sincronização em lote; id da empresa nas ações individuais no Asaas. */
+  const [asaasBusy, setAsaasBusy] = useState<string | null>(null);
 
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
@@ -346,6 +349,100 @@ export default function TenantsTab() {
     setPasswordDialog(null);
   };
 
+  const callAsaasAdmin = useCallback(async <T,>(action: string, payload?: Record<string, unknown>): Promise<T> => {
+    const { data, error } = await supabase.functions.invoke('asaas-admin', {
+      body: { action, ...(payload || {}) },
+    });
+    if (error) throw new Error(await mensagemDoErroFuncao(error, 'Não foi possível falar com o Asaas.'));
+    const corpo = data as { ok?: boolean; error?: string } | null;
+    if (corpo && corpo.ok === false) throw new Error(corpo.error || 'Falha na integração com o Asaas.');
+    return data as T;
+  }, []);
+
+  const syncAllCustomers = async () => {
+    const ok = await confirm({
+      title: 'Sincronizar clientes com o Asaas',
+      description:
+        'As empresas serão cadastradas ou atualizadas como clientes na conta Asaas da plataforma. Clientes já existentes são reaproveitados pelo CPF/CNPJ ou e-mail.',
+      confirmText: 'Sincronizar',
+    });
+    if (!ok) return;
+    setAsaasBusy('all');
+    try {
+      const res = await callAsaasAdmin<{ total: number; created: number; linked: number; updated: number; failed: number; errors?: { error: string }[] }>('sync-customers');
+      const resumo = `${res.total} empresa(s) verificada(s) · ${res.created} criada(s) · ${res.linked} vinculada(s) · ${res.updated} atualizada(s)`;
+      if (res.failed > 0) {
+        toast.warning(`${resumo} · ${res.failed} com erro`, { description: res.errors?.[0]?.error });
+      } else {
+        toast.success(resumo);
+      }
+      await fetchData();
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setAsaasBusy(null);
+    }
+  };
+
+  const syncOrgCustomer = async (org: Org) => {
+    setAsaasBusy(org.id);
+    try {
+      const res = await callAsaasAdmin<{ status: 'created' | 'linked' | 'updated'; customer_id: string }>('create-customer', {
+        organization_id: org.id,
+      });
+      const label = res.status === 'created'
+        ? 'Cliente criado no Asaas'
+        : res.status === 'linked'
+          ? 'Cliente já existente vinculado no Asaas'
+          : 'Cadastro do cliente atualizado no Asaas';
+      const syncedAt = new Date().toISOString();
+      setOrgs((prev) => prev.map((o) => (o.id === org.id
+        ? { ...o, asaas_customer_id: res.customer_id, asaas_customer_synced_at: syncedAt, asaas_customer_error: null }
+        : o)));
+      toast.success(`${label} (${res.customer_id})`);
+    } catch (err) {
+      const msg = getErrorMessage(err);
+      setOrgs((prev) => prev.map((o) => (o.id === org.id ? { ...o, asaas_customer_error: msg } : o)));
+      toast.error(msg);
+    } finally {
+      setAsaasBusy(null);
+    }
+  };
+
+  const generateInvoiceForOrg = async (org: Org) => {
+    const ok = await confirm({
+      title: 'Gerar fatura do mês no Asaas',
+      description: `Será criada a cobrança da mensalidade de ${org.name} na conta Asaas da plataforma, com vencimento no próximo dia 10.`,
+      confirmText: 'Gerar fatura',
+    });
+    if (!ok) return;
+    setAsaasBusy(org.id);
+    try {
+      const { data, error } = await supabase.functions.invoke('generate-monthly-invoices', {
+        body: { organization_id: org.id },
+      });
+      if (error) throw new Error(await mensagemDoErroFuncao(error, 'Não foi possível gerar a fatura.'));
+      const res = (data || {}) as {
+        created?: number; skipped?: number; failed?: number; errors?: string[];
+        results?: { paymentUrl: string | null; chargeCreated: boolean }[];
+      };
+      if ((res.created || 0) > 0 && res.results?.[0]?.chargeCreated) {
+        toast.success('Fatura gerada no Asaas com o link de pagamento.');
+      } else if ((res.created || 0) > 0) {
+        toast.warning('Fatura registrada sem cobrança no Asaas', { description: res.errors?.[0] });
+      } else if ((res.skipped || 0) > 0) {
+        toast.info('Esta empresa já tem fatura na competência atual.');
+      } else {
+        toast.warning('Nada foi gerado: a empresa precisa ter mensalidade acima de zero e não estar bloqueada ou cancelada.');
+      }
+      await loadOrgDetail(org.id);
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setAsaasBusy(null);
+    }
+  };
+
   const statusBadges = (o: Org) => {
     const items: ReactElement[] = [];
     if (o.is_vip) {
@@ -471,6 +568,11 @@ export default function TenantsTab() {
                 <SelectItem value="vip">VIP</SelectItem>
               </SelectContent>
             </Select>
+            <Button variant="outline" onClick={syncAllCustomers} disabled={asaasBusy === 'all'} title="Cadastrar ou atualizar as empresas como clientes na conta Asaas">
+              {asaasBusy === 'all' ? <Loader2 className="h-4 w-4 animate-spin lg:mr-2" /> : <CloudCog className="h-4 w-4 lg:mr-2" />}
+              <span className="hidden lg:inline">Sincronizar clientes no Asaas</span>
+              <span className="lg:hidden">Asaas</span>
+            </Button>
             <Button variant="outline" size="icon" onClick={fetchData} aria-label="Atualizar clientes">
               <RefreshCw className="h-4 w-4" />
             </Button>
@@ -666,9 +768,53 @@ export default function TenantsTab() {
                 </div>
               </div>
 
+              <div className="flex flex-col gap-3 rounded-lg border bg-muted/40 p-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="text-xs text-muted-foreground">Cliente no Asaas</p>
+                  {selectedOrg.asaas_customer_id ? (
+                    <>
+                      <p className="truncate font-mono text-xs font-medium">{selectedOrg.asaas_customer_id}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {selectedOrg.asaas_customer_synced_at
+                          ? `Sincronizado em ${new Date(selectedOrg.asaas_customer_synced_at).toLocaleString('pt-BR')}`
+                          : 'Sincronizado anteriormente'}
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-muted-foreground">Ainda não cadastrado como cliente no Asaas.</p>
+                  )}
+                  {selectedOrg.asaas_customer_error && (
+                    <p className="mt-1 break-words text-xs text-destructive">Último erro: {selectedOrg.asaas_customer_error}</p>
+                  )}
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => syncOrgCustomer(selectedOrg)}
+                  disabled={asaasBusy === selectedOrg.id}
+                >
+                  {asaasBusy === selectedOrg.id
+                    ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                    : <CloudCog className="mr-1.5 h-3.5 w-3.5" />}
+                  {selectedOrg.asaas_customer_id ? 'Atualizar no Asaas' : 'Cadastrar no Asaas'}
+                </Button>
+              </div>
+
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="outline" onClick={() => openPlanDialog(selectedOrg)} disabled={cobravelPlans.length === 0}>
                   <Package className="mr-1.5 h-3.5 w-3.5" />Alterar plano
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => generateInvoiceForOrg(selectedOrg)}
+                  disabled={asaasBusy === selectedOrg.id}
+                  title="Gerar a fatura da competência atual no Asaas"
+                >
+                  {asaasBusy === selectedOrg.id
+                    ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                    : <FilePlus2 className="mr-1.5 h-3.5 w-3.5" />}
+                  Gerar fatura do mês
                 </Button>
                 <Button size="sm" variant="outline" onClick={() => openCourtesyDialog(selectedOrg)} disabled={courtesyPlans.length === 0}>
                   <Gift className="mr-1.5 h-3.5 w-3.5" />Conceder cortesia

@@ -489,6 +489,13 @@ painel do Admin Master) ficam fora deste padrão.
   bloqueia venda/checkout do plano.
 - **Faturamento:** "Gerar faturas do mês" chama `generate-monthly-invoices` (rotina mensal);
   ciclos semestral/anual entram pelo checkout da assinatura.
+- **Cliente Asaas por tenant:** `organizations.asaas_customer_id` (+ `asaas_customer_synced_at`,
+  `asaas_customer_error`) guarda o cliente da empresa na conta Asaas da plataforma; gatilho
+  `protect_org_asaas_fields` só deixa platform admin (JWT) ou service role alterar esses campos.
+  Toda operação privilegiada com o Asaas no painel passa pela Edge Function `asaas-admin`
+  (`status`, `create-customer`, `sync-customers`, `sync-invoices`, `cancel-invoice`), que exige
+  `platform_admin`. Asaas é a fonte de verdade das cobranças; `tenant_invoices` é espelho, e o
+  efeito de negócio do pagamento (plano/bloqueio) continua no `asaas-platform-webhook`.
 - **Tipos gerados:** `src/integrations/supabase/types.ts` está defasado (faltam
   `checkout_sessions`, `payment_webhook_events`, colunas de cortesia/planos e os RPCs de
   cortesia). Nessas consultas o padrão é cast `as any` no builder; ao regenerar os tipos,
