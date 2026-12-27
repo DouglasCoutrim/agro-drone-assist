@@ -4,6 +4,7 @@ import { ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { NavSection } from './navConfig';
+import { openCopilotChat } from '@/lib/copilot-chat';
 
 const STORAGE_KEY = 'livreos:nav-grupos-abertos';
 
@@ -53,19 +54,41 @@ function Module({ section, open, onToggle, onNavigate, dark }: ModuleProps) {
         <div className={cn('ml-5 mt-1 space-y-0.5 border-l pl-2', dark ? 'border-sidebar-border' : 'border-border')}>
           {section.items.map(item => {
             const on = pathname === item.href;
+            const itemClass = cn(
+              'relative h-auto min-h-9 w-full justify-start whitespace-normal rounded-lg px-3 py-2 text-left text-[13px] font-normal',
+              on
+                ? dark
+                  ? 'bg-sidebar-accent font-semibold text-sidebar-accent-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
+                  : 'bg-primary/10 font-semibold text-primary'
+                : base,
+            );
+            // O Copiloto não tem página: o item do menu abre a janelinha de chat.
+            if (item.feature === 'copilot') {
+              return (
+                <Button
+                  asChild
+                  key={item.href}
+                  variant="ghost"
+                  className={itemClass}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onNavigate?.();
+                      openCopilotChat();
+                    }}
+                  >
+                    {item.title}
+                  </button>
+                </Button>
+              );
+            }
             return (
               <Button
                 asChild
                 key={item.href}
                 variant="ghost"
-                className={cn(
-                  'relative h-auto min-h-9 w-full justify-start whitespace-normal rounded-lg px-3 py-2 text-left text-[13px] font-normal',
-                  on
-                    ? dark
-                      ? 'bg-sidebar-accent font-semibold text-sidebar-accent-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
-                      : 'bg-primary/10 font-semibold text-primary'
-                    : base,
-                )}
+                className={itemClass}
               >
                 <Link to={item.href} onClick={onNavigate}>
                   {on && (

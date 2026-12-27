@@ -1,32 +1,41 @@
-import { Bot, Sparkles } from "lucide-react";
-import { Link, useLocation } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { useCopilotEnabled } from "@/hooks/useCopilotEnabled";
+import { closeCopilotChat, openCopilotChat, useCopilotChatOpen } from "@/lib/copilot-chat";
+import { CopilotChatPopup } from "@/components/ai/CopilotChatPopup";
+import copilotMascot from "@/assets/copilot-mascot.gif";
 
+/**
+ * Mascote flutuante do Copiloto. Só aparece depois que o administrador
+ * habilita o Copiloto na empresa; clicar abre a janelinha de chat sobre a
+ * tela atual, sem navegar para outra página.
+ */
 export function FloatingCopilotButton() {
-  const location = useLocation();
   const enabled = useCopilotEnabled();
-  // O botão só aparece depois que o administrador habilita o Copiloto na empresa.
-  if (!enabled || location.pathname === "/copiloto") return null;
+  const open = useCopilotChatOpen();
+  if (!enabled) return null;
+
+  if (open) return <CopilotChatPopup onClose={closeCopilotChat} />;
 
   return (
-    <Link
-      to="/copiloto"
+    <button
+      type="button"
+      onClick={openCopilotChat}
       aria-label="Abrir LivreOS Copiloto"
       title="Abrir LivreOS Copiloto"
+      data-testid="copilot-launcher"
       className={cn(
-        "group fixed right-4 z-[120] flex items-center gap-2 rounded-full border border-primary/20",
-        "bg-primary px-4 py-3 text-primary-foreground shadow-lg shadow-primary/25",
-        "transition-all duration-200 hover:-translate-y-0.5 hover:bg-primary/90 hover:shadow-xl",
+        "group fixed right-4 z-[120] flex h-16 w-16 items-center justify-center rounded-full border border-primary/20",
+        "bg-white shadow-[0_18px_40px_-18px_rgba(16,185,129,0.9)] ring-2 ring-primary/30",
+        "transition-transform duration-200 hover:-translate-y-0.5 hover:ring-primary/60 active:scale-95",
         "bottom-[calc(var(--bottom-nav-height)+env(safe-area-inset-bottom)+1rem)] lg:bottom-6",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
+        "focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/40",
       )}
     >
-      <span className="relative flex h-7 w-7 items-center justify-center rounded-full bg-primary-foreground/15">
-        <Bot className="h-4 w-4" />
-        <Sparkles className="absolute -right-2 -top-2 h-3 w-3 text-amber-200 transition-transform group-hover:rotate-12" />
-      </span>
-      <span className="hidden text-sm font-semibold sm:inline">Copiloto</span>
-    </Link>
+      <img
+        src={copilotMascot}
+        alt=""
+        className="h-14 w-14 object-contain"
+      />
+    </button>
   );
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Bot, CheckCircle2, Eye, EyeOff, KeyRound, Loader2, Save, Trash2 } from "lucide-react";
+import { CheckCircle2, Eye, EyeOff, KeyRound, Loader2, Save, Trash2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import { COPILOT_ENABLED_QUERY_KEY } from "@/hooks/useCopilotEnabled";
+import copilotMascot from "@/assets/copilot-mascot.gif";
 
 export function AiAgentConfigCard() {
   const queryClient = useQueryClient();
@@ -97,7 +98,7 @@ export function AiAgentConfigCard() {
   return (
     <Card className="shadow-soft max-w-2xl">
       <CardHeader>
-        <CardTitle className="flex items-center gap-2"><Bot className="h-5 w-5 text-primary" />LivreOS Copiloto</CardTitle>
+        <CardTitle className="flex items-center gap-2"><img src={copilotMascot} alt="" className="h-7 w-7 object-contain" />LivreOS Copiloto</CardTitle>
         <p className="text-sm text-muted-foreground">
           Uma chave OpenRouter por empresa. A chave fica criptografada no servidor e nunca é exibida completa.
           O Copiloto só aparece no sistema depois de habilitado aqui e só pode ser habilitado com a chave configurada.

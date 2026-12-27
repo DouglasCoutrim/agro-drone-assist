@@ -36,7 +36,7 @@ const renderRecordList = (props: Partial<Parameters<typeof RecordList>[0]>) => {
       onSortChange={props.onSortChange ?? vi.fn()}
       search={props.search ?? ""}
       onSearchChange={props.onSearchChange ?? vi.fn()}
-      debounceMs={0}
+      debounceMs={props.debounceMs ?? 0}
       rowActions={props.rowActions ?? []}
       emptyMessage="Nenhum registro encontrado"
       title="Teste"
@@ -108,28 +108,7 @@ describe("RecordList", () => {
 
   it("aplica debounce na busca quando debounceMs > 0", () => {
     const onSearchChange = vi.fn();
-    render({ <RecordList<Item>
-      items={items}
-      total={items.length}
-      loading={false}
-      error={null}
-      hasPermission={true}
-      columns={columns}
-      getRowId={(i) => i.id}
-      page={1}
-      pageSize={10}
-      onPageChange={vi.fn()}
-      onPageSizeChange={vi.fn()}
-      sort=""
-      sortDir="asc"
-      onSortChange={vi.fn()}
-      search=""
-      onSearchChange={onSearchChange}
-      debounceMs={300}
-      rowActions={[]}
-      emptyMessage="Nenhum registro encontrado"
-      title="Teste"
-    /> });
+    renderRecordList({ onSearchChange, debounceMs: 300 });
     const input = screen.getByPlaceholderText(/buscar/i);
     fireEvent.change(input, { target: { value: "Item" } });
     expect(onSearchChange).not.toHaveBeenCalled();
