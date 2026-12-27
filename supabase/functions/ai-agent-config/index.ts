@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { corsHeaders } from "../_shared/cors.ts";
+import { copilotHabilitado, podeHabilitarCopilot } from "../_shared/copilot-gate.ts";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
@@ -68,7 +69,7 @@ serve(async (req) => {
           provider: data?.provider || "openrouter",
           key_hint: configured ? data?.key_hint : null,
           model: data?.model || "openrouter/free",
-          enabled: Boolean(data?.enabled) && configured,
+          enabled: copilotHabilitado(data),
           configured,
           last_tested_at: data?.last_tested_at || null,
           last_error: data?.last_error || null,
@@ -89,7 +90,7 @@ serve(async (req) => {
         .eq("organization_id", organizationId)
         .maybeSingle();
       if (existingError) throw existingError;
-      if (desired && (!existing || !existing.encrypted_api_key)) {
+      if (desired && !podeHabilitarCopilot(existing)) {
         return json({ error: "Configure e salve a chave da API antes de habilitar o Copiloto." }, 400);
       }
       if (!existing) return json({ ok: true, enabled: false });

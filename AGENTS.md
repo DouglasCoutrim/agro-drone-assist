@@ -101,6 +101,9 @@ automaticamente ao salvar.
   consumida pelo hook `useCopilotEnabled` (TanStack Query, invalidado pela
   configuração). `livreos-agent`, `ai-agent-confirm` e `ai-agent-action` negam
   (403) quando o Copiloto não está habilitado, inclusive em continuações.
+  Fonte única da regra nas Edge Functions: `_shared/copilot-gate.ts`
+  (`copilotHabilitado` = chave salva + `enabled`; `podeHabilitarCopilot` = só
+  exige a chave), coberta por `e2e-tests/copiloto-habilitacao.spec.ts`.
 
 ### Observações técnicas
 

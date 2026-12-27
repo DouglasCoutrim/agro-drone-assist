@@ -17,6 +17,10 @@ empresa, e só deve poder ser habilitado depois que a **chave da API** estiver c
 
 ## Backend
 
+- `supabase/functions/_shared/copilot-gate.ts` (novo): regra única em funções puras —
+  `copilotHabilitado(row)` (chave salva **e** `enabled = true`) e `podeHabilitarCopilot(row)`
+  (só exige a chave salva). Usado por `ai-agent-config`, `livreos-agent`, `ai-agent-confirm` e
+  `ai-agent-action`; a RPC `copiloto_habilitado` espelha a mesma regra no banco.
 - `supabase/functions/ai-agent-config/index.ts`:
   - `get` passa a devolver `configured` (se há chave gravada) e `enabled` só é `true` quando há
     chave; `key_hint` só aparece quando configurada.
@@ -60,6 +64,15 @@ empresa, e só deve poder ser habilitado depois que a **chave da API** estiver c
 - `src/lib/permissionTree.test.ts`: novo caso “Copiloto só aparece no menu quando habilitado na
   empresa” (Vitest não foi executado neste ambiente).
 - `run_build` executado para validar o bundle.
+- `e2e-tests/copiloto-habilitacao.spec.ts` (novo, funções puras no worker do Playwright): sem
+  chave não pode habilitar nem fica ativo; com chave a habilitação é permitida mas só vale com
+  `enabled` explícito; o item “Copiloto” do menu só aparece com `{ copilot: true }`.
+  Rodada em 2026-12-27: **3 passed** (junto com `os-valor` 10, `comissoes` 1 e `nfse-nacional`
+  16 — nenhuma falha), porém o runner não concluiu a limpeza dos processos e não concedeu
+  verificação formal à rodada.
+- Estado do banco conferido depois da validação: `ai_agent_settings.enabled = false` na empresa
+  `e31fe856` (o teste manual da rodada anterior tinha deixado `true`); `copiloto_habilitado`
+  segue `SECURITY DEFINER` com EXECUTE só para `authenticated`/`service_role`.
 - Não executado: fluxo real de salvar chave na OpenRouter e alternar o Switch no navegador.
   Roteiro: em Empresa e fiscal, salvar uma chave válida (Copiloto continua oculto e o Switch
   liberado), ativar o Switch (botão flutuante e menu aparecem em seguida), desativar (somente

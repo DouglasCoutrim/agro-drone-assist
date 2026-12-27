@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { corsHeaders } from "../_shared/cors.ts";
+import { copilotHabilitado } from "../_shared/copilot-gate.ts";
 import {
   getAction,
   validateArgs,
@@ -36,7 +37,7 @@ serve(async (req) => {
       .select("enabled,encrypted_api_key")
       .eq("organization_id", orgId)
       .maybeSingle();
-    if (!agentSettings?.enabled || !agentSettings.encrypted_api_key) {
+    if (!copilotHabilitado(agentSettings)) {
       return json({ error: "O LivreOS Copiloto não está habilitado nesta empresa." }, 403);
     }
 

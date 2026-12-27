@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { corsHeaders } from "../_shared/cors.ts";
+import { copilotHabilitado } from "../_shared/copilot-gate.ts";
 import {
   getAction,
   listActions,
@@ -354,7 +355,7 @@ serve(async (req) => {
     const hasContinuation = Boolean(action_name && action_args);
 
     // O Copiloto só funciona com chave configurada e habilitação explícita na empresa.
-    if (!settings?.enabled || !settings.encrypted_api_key) {
+    if (!copilotHabilitado(settings)) {
       return json({
         error: "O LivreOS Copiloto não está habilitado nesta empresa. Configure a chave da API e ative o Copiloto em Empresa e fiscal.",
         type: "nao_habilitado",

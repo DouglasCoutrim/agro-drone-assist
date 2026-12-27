@@ -1687,6 +1687,7 @@ empresa, e só pode ser habilitado depois da chave da API configurada.
 habilitar** (novo registro fica `enabled = false`; existente mantém o estado); nova ação
 `set_enabled` (habilitar exige chave salva); `remove` apaga a configuração. `livreos-agent` (inclui
 continuações), `ai-agent-confirm` e `ai-agent-action` respondem 403 quando não habilitado.
+Regra única em `_shared/copilot-gate.ts` (`copilotHabilitado`, `podeHabilitarCopilot`).
 
 **Frontend.** Hook `useCopilotEnabled` (RPC via TanStack Query) esconde o item do menu
 (`navConfig` com `feature: "copilot"` em `sectionsForRoles`), o `FloatingCopilotButton` e mostra
@@ -1695,6 +1696,8 @@ habilitação, Switch “Habilitar LivreOS Copiloto” desabilitado sem chave e 
 query ao salvar/remover/alternar.
 
 **Verificação.** Type check sem erros novos; RPC testada com JWT simulado (false desabilitado /
-true habilitado, revertido para false); caso novo em `src/lib/permissionTree.test.ts` (Vitest não
-executado aqui); `run_build`. Relatório em
+true habilitado); caso novo em `src/lib/permissionTree.test.ts` (Vitest não executado aqui);
+`run_build`; `e2e-tests/copiloto-habilitacao.spec.ts` com 3 passed (runner não concluiu a
+limpeza, então a rodada não recebeu verificação formal). `enabled` reconfirmado em `false` na
+empresa `e31fe856`. Relatório em
 `docs/commits/copiloto-habilitacao-configuracao.md`; `AGENTS.md` atualizado (seção do Copiloto).
