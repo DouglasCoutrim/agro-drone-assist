@@ -56,14 +56,49 @@ serve(async (req) => {
     const action = body?.action || "get";
 
     if (action === "get") {
-      const { data, error } = await admin.from("ai_agent_settings").select("provider,key_hint,model,enabled,last_tested_at,last_error,updated_at").eq("organization_id", organizationId).maybeSingle();
+      const { data, error } = await admin
+        .from("ai_agent_settings")
+        .select("provider,key_hint,model,enabled,last_tested_at,last_error,updated_at,encrypted_api_key")
+        .eq("organization_id", organizationId)
+        .maybeSingle();
       if (error) throw error;
-      return json({ settings: data || { provider: "openrouter", key_hint: null, model: "openrouter/free", enabled: false, last_tested_at: null, last_error: null } });
+      const configured = Boolean(data?.encrypted_api_key);
+      return json({
+        settings: {
+          provider: data?.provider || "openrouter",
+          key_hint: configured ? data?.key_hint : null,
+          model: data?.model || "openrouter/free",
+          enabled: Boolean(data?.enabled) && configured,
+          configured,
+          last_tested_at: data?.last_tested_at || null,
+          last_error: data?.last_error || null,
+          updated_at: data?.updated_at || null,
+        },
+      });
     }
     if (action === "remove") {
       const { error } = await admin.from("ai_agent_settings").delete().eq("organization_id", organizationId);
       if (error) throw error;
-      return json({ ok: true });
+      return json({ ok: true, enabled: false, configured: false });
+    }
+    if (action === "set_enabled") {
+      const desired = Boolean(body?.enabled);
+      const { data: existing, error: existingError } = await admin
+        .from("ai_agent_settings")
+        .select("id,encrypted_api_key")
+        .eq("organization_id", organizationId)
+        .maybeSingle();
+      if (existingError) throw existingError;
+      if (desired && (!existing || !existing.encrypted_api_key)) {
+        return json({ error: "Configure e salve a chave da API antes de habilitar o Copiloto." }, 400);
+      }
+      if (!existing) return json({ ok: true, enabled: false });
+      const { error } = await admin
+        .from("ai_agent_settings")
+        .update({ enabled: desired, updated_at: new Date().toISOString() })
+        .eq("organization_id", organizationId);
+      if (error) throw error;
+      return json({ ok: true, enabled: desired });
     }
     if (action === "save" || action === "test") {
       const apiKey = String(body?.api_key || "").trim();
@@ -72,13 +107,30 @@ serve(async (req) => {
       const result = await testKey(apiKey, model);
       const encrypted = await encrypt(apiKey);
       const hint = `${apiKey.slice(0, 10)}…${apiKey.slice(-4)}`;
-      const { error } = await admin.from("ai_agent_settings").upsert({ organization_id: organizationId, provider: "openrouter", encrypted_api_key: encrypted, key_hint: hint, model, enabled: true, last_tested_at: new Date().toISOString(), last_error: null }, { onConflict: "organization_id" });
+      // A chave é validada e salva, mas o Copiloto continua desabilitado até o
+      // administrador ativar explicitamente (só permitido com a chave configurada).
+      const { data: existing } = await admin
+        .from("ai_agent_settings")
+        .select("enabled")
+        .eq("organization_id", organizationId)
+        .maybeSingle();
+      const enabled = Boolean(existing?.enabled);
+      const { error } = await admin.from("ai_agent_settings").upsert({
+        organization_id: organizationId,
+        provider: "openrouter",
+        encrypted_api_key: encrypted,
+        key_hint: hint,
+        model,
+        enabled,
+        last_tested_at: new Date().toISOString(),
+        last_error: null,
+      }, { onConflict: "organization_id" });
       if (error) throw error;
-      return json({ ok: true, tested: true, model, response_id: result?.id || null });
+      return json({ ok: true, tested: true, model, enabled, configured: true, key_hint: hint, response_id: result?.id || null });
     }
     return json({ error: "Ação desconhecida" }, 400);
   } catch (error) {
-    console.error("ai-agent-config", error);
+    console.error("[ai-agent-config]", error);
     return json({ error: error instanceof Error ? error.message : "Não foi possível configurar o agente" }, 500);
   }
 });

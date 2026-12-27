@@ -46,4 +46,12 @@ describe("permissões em árvore", () => {
     expect(canAccessHref("/technician/financeiro", ["tecnico"], ["/technician/financeiro"])).toBe(false);
     expect(sectionsForRoles(["tecnico"]).flatMap((s) => s.items.map((i) => i.href))).not.toContain("/technician/financeiro");
   });
+  it("Copiloto só aparece no menu quando habilitado na empresa", () => {
+    const semFlag = sectionsForRoles(["admin"]).flatMap((s) => s.items.map((i) => i.href));
+    expect(semFlag).not.toContain("/copiloto");
+    const desabilitado = sectionsForRoles(["admin"], [], { copilot: false }).flatMap((s) => s.items.map((i) => i.href));
+    expect(desabilitado).not.toContain("/copiloto");
+    const habilitado = sectionsForRoles(["admin"], [], { copilot: true }).flatMap((s) => s.items.map((i) => i.href));
+    expect(habilitado).toContain("/copiloto");
+  });
 });

@@ -3822,6 +3822,7 @@ export type Database = {
         Args: { _user_id: string }
         Returns: Database["public"]["Enums"]["app_role"]
       }
+      copiloto_habilitado: { Args: never; Returns: boolean }
       get_workshop_board: { Args: never; Returns: Json }
       has_role: {
         Args: {

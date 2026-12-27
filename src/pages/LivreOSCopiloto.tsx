@@ -13,6 +13,7 @@ import { AgentMissingFields } from "@/components/ai/AgentMissingFields";
 import { AgentActionResult } from "@/components/ai/AgentActionResult";
 import { AgentActionError } from "@/components/ai/AgentActionError";
 import { getAction, type ActionDefinition } from "@/lib/ai-agent-actions";
+import { useCopilotEnabled } from "@/hooks/useCopilotEnabled";
 
 type Message = { role: "user" | "assistant"; content: string };
 
@@ -40,6 +41,7 @@ interface CopilotState {
 }
 
 export default function LivreOSCopiloto() {
+  const copilotEnabled = useCopilotEnabled();
   const [state, setState] = useState<CopilotState>({
     view: "chat",
     messages: [
@@ -335,6 +337,31 @@ export default function LivreOSCopiloto() {
       preview: null,
     }));
   }, []);
+
+  if (!copilotEnabled) {
+    return (
+      <MainLayout>
+        <div className="space-y-6">
+          <PageHeader title="LivreOS Copiloto" subtitle="Assistente da empresa" />
+          <Card className="shadow-soft max-w-2xl">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Bot className="h-5 w-5 text-primary" />
+                Copiloto não habilitado
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2 text-sm text-muted-foreground">
+              <p>O LivreOS Copiloto está desabilitado para esta empresa.</p>
+              <p>
+                Um administrador precisa configurar a chave da API e ativar o Copiloto em{" "}
+                <strong>Empresa e fiscal → LivreOS Copiloto</strong>.
+              </p>
+            </CardContent>
+          </Card>
+        </div>
+      </MainLayout>
+    );
+  }
 
   return (
     <MainLayout>

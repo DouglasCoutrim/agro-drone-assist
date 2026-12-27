@@ -5,8 +5,9 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-export interface NavItem { title: string; icon: LucideIcon; href: string; roles: string[] }
+export interface NavItem { title: string; icon: LucideIcon; href: string; roles: string[]; feature?: "copilot" }
 export interface NavSection { title: string; items: NavItem[] }
+export interface NavFeatures { copilot?: boolean }
 
 const ALL = ["admin", "tecnico", "consulta"];
 const STAFF = ["admin", "tecnico"];
@@ -105,7 +106,7 @@ export const navSections: NavSection[] = [
   {
     title: "Ajuda",
     items: [
-      { title: "LivreOS Copiloto", icon: Bot, href: "/copiloto", roles: ALL },
+      { title: "LivreOS Copiloto", icon: Bot, href: "/copiloto", roles: ALL, feature: "copilot" },
       { title: "Central de Ajuda", icon: BookOpen, href: "/wiki", roles: ALL },
       { title: "Suporte", icon: LifeBuoy, href: "/suporte", roles: ALL },
       { title: "Notificações", icon: Bell, href: "/notificacoes", roles: ALL },
@@ -148,8 +149,15 @@ export function matchNavHref(pathname: string, search = ""): string | null {
   return all.find((h) => h === full) ?? all.find((h) => h === pathname) ?? null;
 }
 
-export function sectionsForRoles(roles: string[], blocked: string[] = []): NavSection[] {
+export function sectionsForRoles(roles: string[], blocked: string[] = [], features: NavFeatures = {}): NavSection[] {
   return navSections
-    .map((s) => ({ ...s, items: s.items.filter((i) => roles.some((r) => i.roles.includes(r)) && canAccessHref(i.href, roles, blocked)) }))
+    .map((s) => ({
+      ...s,
+      items: s.items.filter((i) =>
+        roles.some((r) => i.roles.includes(r))
+        && canAccessHref(i.href, roles, blocked)
+        && (i.feature !== "copilot" || features.copilot === true),
+      ),
+    }))
     .filter((s) => s.items.length > 0);
 }

@@ -90,6 +90,17 @@ automaticamente ao salvar.
 - **Componentes UI**: `src/components/ai/Agent*.tsx` (`ActionPreview`,
   `ConfirmationDialog`, `RiskBadge`, `ActionResult`, `ActionError`,
   `MissingFields`). Página: `src/pages/LivreOSCopiloto.tsx`.
+- **Habilitação por empresa**: `ai_agent_settings.enabled` é a chave do recurso.
+  Salvar a chave OpenRouter (`ai-agent-config` ação `save`) apenas valida e grava
+  a chave — **não habilita** o Copiloto. A ativação é explícita pela ação
+  `set_enabled` (ou pelo Switch em `AiAgentConfigCard`, tela Empresa e fiscal) e
+  só é aceita com `encrypted_api_key` preenchida; ao remover a chave o registro é
+  apagado (desabilita). O Copiloto só aparece no menu (`navConfig` feature
+  `copilot`), no botão flutuante e na página quando a RPC
+  `public.copiloto_habilitado()` (SECURITY DEFINER, sem segredos) retorna true —
+  consumida pelo hook `useCopilotEnabled` (TanStack Query, invalidado pela
+  configuração). `livreos-agent`, `ai-agent-confirm` e `ai-agent-action` negam
+  (403) quando o Copiloto não está habilitado, inclusive em continuações.
 
 ### Observações técnicas
 

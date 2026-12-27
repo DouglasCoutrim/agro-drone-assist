@@ -1,10 +1,13 @@
 import { Bot, Sparkles } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { cn } from "@/lib/utils";
+import { useCopilotEnabled } from "@/hooks/useCopilotEnabled";
 
 export function FloatingCopilotButton() {
   const location = useLocation();
-  if (location.pathname === "/copiloto") return null;
+  const enabled = useCopilotEnabled();
+  // O botão só aparece depois que o administrador habilita o Copiloto na empresa.
+  if (!enabled || location.pathname === "/copiloto") return null;
 
   return (
     <Link

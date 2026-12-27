@@ -1672,3 +1672,29 @@ cru para `result.dados`.
 **Valores conferidos (dez/2026, org e31fe856).** Douglas Coutrim: R$ 1.983,00 concluídos no
 período (9 OS) e R$ 1.260,00 em aberto; perfil “Técnico” sem nome: R$ 1.700,00 em aberto.
 Relatório em `docs/commits/correcao-copiloto-comissoes.md`.
+
+## 2026-12-27 (9) — Copiloto só aparece após habilitação explícita (exige chave configurada)
+
+**Pedido.** O LivreOS Copiloto deve aparecer somente depois de habilitado na configuração da
+empresa, e só pode ser habilitado depois da chave da API configurada.
+
+**Banco.** RPC `public.copiloto_habilitado()` (SECURITY DEFINER, STABLE, só `authenticated` e
+`service_role`): `true` apenas se houver `ai_agent_settings` da empresa com `enabled = true` e
+`encrypted_api_key` preenchida. `enabled` das configurações existentes foi colocado em `false`
+(a linha vinha com `true` automático do salvamento antigo).
+
+**Backend.** `ai-agent-config`: `get` devolve `configured`; `save` valida/grava a chave **sem
+habilitar** (novo registro fica `enabled = false`; existente mantém o estado); nova ação
+`set_enabled` (habilitar exige chave salva); `remove` apaga a configuração. `livreos-agent` (inclui
+continuações), `ai-agent-confirm` e `ai-agent-action` respondem 403 quando não habilitado.
+
+**Frontend.** Hook `useCopilotEnabled` (RPC via TanStack Query) esconde o item do menu
+(`navConfig` com `feature: "copilot"` em `sectionsForRoles`), o `FloatingCopilotButton` e mostra
+“Copiloto não habilitado” na página `/copiloto`. `AiAgentConfigCard` ganhou badges de chave/
+habilitação, Switch “Habilitar LivreOS Copiloto” desabilitado sem chave e invalidação imediata da
+query ao salvar/remover/alternar.
+
+**Verificação.** Type check sem erros novos; RPC testada com JWT simulado (false desabilitado /
+true habilitado, revertido para false); caso novo em `src/lib/permissionTree.test.ts` (Vitest não
+executado aqui); `run_build`. Relatório em
+`docs/commits/copiloto-habilitacao-configuracao.md`; `AGENTS.md` atualizado (seção do Copiloto).

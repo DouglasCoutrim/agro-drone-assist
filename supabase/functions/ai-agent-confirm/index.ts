@@ -24,6 +24,15 @@ serve(async (req) => {
     const admin = createClient(url, service);
     const orgId = await getUserOrg(admin, user.id);
 
+    const { data: agentSettings } = await admin
+      .from("ai_agent_settings")
+      .select("enabled,encrypted_api_key")
+      .eq("organization_id", orgId)
+      .maybeSingle();
+    if (!agentSettings?.enabled || !agentSettings.encrypted_api_key) {
+      return json({ error: "O LivreOS Copiloto não está habilitado nesta empresa." }, 403);
+    }
+
     const body = await req.json();
     const { action_id, typed_confirmation } = body;
 

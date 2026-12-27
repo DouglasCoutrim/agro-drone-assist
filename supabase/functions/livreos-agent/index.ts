@@ -353,8 +353,12 @@ serve(async (req) => {
 
     const hasContinuation = Boolean(action_name && action_args);
 
-    if (!hasContinuation && (!settings?.enabled || !settings.encrypted_api_key)) {
-      return json({ error: "O administrador ainda não configurou a chave do agente desta empresa." }, 400);
+    // O Copiloto só funciona com chave configurada e habilitação explícita na empresa.
+    if (!settings?.enabled || !settings.encrypted_api_key) {
+      return json({
+        error: "O LivreOS Copiloto não está habilitado nesta empresa. Configure a chave da API e ative o Copiloto em Empresa e fiscal.",
+        type: "nao_habilitado",
+      }, 403);
     }
 
     if (!hasContinuation && (!message || typeof message !== "string" || message.length > 4000)) {
