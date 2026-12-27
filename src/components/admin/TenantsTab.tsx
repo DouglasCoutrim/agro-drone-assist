@@ -16,7 +16,7 @@ import {
   Package, Receipt, RefreshCw, Search, Users, XCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { formatCurrency, formatDate, getErrorMessage, todayDateInput } from '@/lib/formatters';
+import { formatCpfCnpj, formatCurrency, formatDate, formatPhone, getErrorMessage, todayDateInput } from '@/lib/formatters';
 import { planDisplayName } from '@/lib/plan-catalog';
 import { mensagemDoErroFuncao } from '@/lib/functionsError';
 import { useAuth } from '@/hooks/useAuth';
@@ -30,6 +30,9 @@ interface Org {
   max_users: number; max_os_per_month: number; cortesia_ate: string | null;
   cortesia_concedida_em: string | null; blocked_at: string | null; blocked_reason: string | null;
   asaas_customer_id: string | null; asaas_customer_synced_at: string | null; asaas_customer_error: string | null;
+  email_contato: string | null; celular: string | null; telefone: string | null; documento: string | null;
+  cep: string | null; endereco: string | null; numero: string | null; complemento: string | null;
+  bairro: string | null; cidade: string | null; marketing_opt_in: boolean; marketing_opt_in_at: string | null;
 }
 interface Plan {
   id: string; name: string; slug: string; monthly_price: number; yearly_price: number;
@@ -765,6 +768,57 @@ export default function TenantsTab() {
                 <div className="rounded-lg border bg-muted/40 p-3">
                   <p className="text-xs text-muted-foreground">Equipe</p>
                   <p className="font-medium">{detailUsers.length || usersByOrg.get(selectedOrg.id) || 0} usuário(s)</p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+                <div className="rounded-lg border bg-muted/40 p-3">
+                  <p className="text-xs text-muted-foreground">Contato do cadastro</p>
+                  <p className="break-words">{selectedOrg.email_contato || '—'}</p>
+                  <p className="text-muted-foreground">
+                    Celular/WhatsApp:{' '}
+                    <span className="text-foreground">
+                      {selectedOrg.celular ? formatPhone(selectedOrg.celular) : '—'}
+                    </span>
+                  </p>
+                  <p className="text-muted-foreground">
+                    Telefone:{' '}
+                    <span className="text-foreground">{selectedOrg.telefone || '—'}</span>
+                  </p>
+                  <p className="text-muted-foreground">
+                    CPF/CNPJ:{' '}
+                    <span className="text-foreground">
+                      {selectedOrg.documento ? formatCpfCnpj(selectedOrg.documento) : '—'}
+                    </span>
+                  </p>
+                  <p className="mt-1 text-xs">
+                    {selectedOrg.marketing_opt_in ? (
+                      <span className="text-emerald-600 dark:text-emerald-400">
+                        Marketing autorizado
+                        {selectedOrg.marketing_opt_in_at
+                          ? ` em ${new Date(selectedOrg.marketing_opt_in_at).toLocaleDateString('pt-BR')}`
+                          : ''}
+                      </span>
+                    ) : (
+                      <span className="text-muted-foreground">Sem consentimento de marketing</span>
+                    )}
+                  </p>
+                </div>
+                <div className="rounded-lg border bg-muted/40 p-3">
+                  <p className="text-xs text-muted-foreground">Endereço do cadastro</p>
+                  {selectedOrg.endereco || selectedOrg.cidade || selectedOrg.cep ? (
+                    <p className="text-muted-foreground">
+                      <span className="text-foreground">
+                        {[selectedOrg.endereco, selectedOrg.numero].filter(Boolean).join(', ') || '—'}
+                      </span>
+                      {selectedOrg.complemento ? ` · ${selectedOrg.complemento}` : ''}
+                      <br />
+                      {[selectedOrg.bairro, selectedOrg.cidade].filter(Boolean).join(' · ') || '—'}
+                      {selectedOrg.cep ? ` · CEP ${selectedOrg.cep}` : ''}
+                    </p>
+                  ) : (
+                    <p className="text-muted-foreground">Não informado no cadastro.</p>
+                  )}
                 </div>
               </div>
 

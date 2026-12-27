@@ -9,9 +9,11 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { toast } from 'sonner';
-import { Loader2, Rocket } from 'lucide-react';
+import { Loader2, Rocket, User, MapPin } from 'lucide-react';
 import { track } from '@/lib/analytics';
 import { usePublicPlans } from '@/hooks/usePublicPlans';
+import { useViaCep } from '@/hooks/useViaCep';
+import { formatCep, formatCpfCnpj, formatPhone, validateCpfCnpj } from '@/lib/formatters';
 import {
   BILLING_CYCLES,
   NOTAS_FISCAIS_MODULE,
@@ -29,6 +31,8 @@ import {
   type PublicPlanSlug,
 } from '@/lib/plan-catalog';
 
+const onlyDigits = (value: string) => value.replace(/\D/g, '');
+
 export default function CadastroEmpresa() {
   const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
   const loginHref = loginUrlFor(hostname);
@@ -36,6 +40,7 @@ export default function CadastroEmpresa() {
   const [searchParams] = useSearchParams();
   const [loading, setLoading] = useState(false);
   const { plans } = usePublicPlans();
+  const { fetchCep } = useViaCep();
   const planFromUrl = searchParams.get('plan');
   const cicloFromUrl = searchParams.get('ciclo');
   const notasFromUrl = searchParams.get('notas_fiscais');
@@ -44,7 +49,15 @@ export default function CadastroEmpresa() {
     cnpj: '',
     nome: '',
     email: '',
+    celular: '',
     telefone: '',
+    cep: '',
+    endereco: '',
+    numero: '',
+    complemento: '',
+    bairro: '',
+    cidade: '',
+    marketing_opt_in: false,
     password: '',
     plan_slug: (isPublicPlanSlug(planFromUrl) ? planFromUrl : 'bronze') as PublicPlanSlug,
     cycle: (isBillingCycle(cicloFromUrl) ? cicloFromUrl : 'mensal') as BillingCycle,
@@ -58,20 +71,54 @@ export default function CadastroEmpresa() {
     ? computePlanPrice(selectedPlan.monthly_price, form.cycle, form.notas_fiscais)
     : null;
 
+  const handleCepChange = async (value: string) => {
+    const formatted = formatCep(value);
+    setForm((prev) => ({ ...prev, cep: formatted }));
+    if (onlyDigits(formatted).length !== 8) return;
+    const result = await fetchCep(formatted);
+    if (!result) return;
+    setForm((prev) => ({
+      ...prev,
+      endereco: result.logradouro || prev.endereco,
+      bairro: result.bairro || prev.bairro,
+      cidade: result.localidade || prev.cidade,
+    }));
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (form.password.length < 8) {
       toast.error('Senha deve ter ao menos 8 caracteres.');
       return;
     }
+    if (!validateCpfCnpj(form.cnpj)) {
+      toast.error('Informe um CPF ou CNPJ válido.');
+      return;
+    }
+    if (onlyDigits(form.celular).length < 10) {
+      toast.error('Informe um celular válido com DDD.');
+      return;
+    }
+    if (onlyDigits(form.cep).length !== 8) {
+      toast.error('Informe um CEP válido (8 dígitos).');
+      return;
+    }
     setLoading(true);
     try {
       const payload = {
-        empresa: form.empresa,
-        cnpj: form.cnpj,
-        nome: form.nome,
-        email: form.email,
-        telefone: form.telefone,
+        empresa: form.empresa.trim(),
+        cnpj: onlyDigits(form.cnpj),
+        nome: form.nome.trim(),
+        email: form.email.trim(),
+        celular: onlyDigits(form.celular),
+        telefone: onlyDigits(form.telefone),
+        cep: onlyDigits(form.cep),
+        endereco: form.endereco.trim(),
+        numero: form.numero.trim(),
+        complemento: form.complemento.trim(),
+        bairro: form.bairro.trim(),
+        cidade: form.cidade.trim(),
+        marketing_opt_in: form.marketing_opt_in,
         password: form.password,
         plan_slug: form.plan_slug,
         cycle: form.cycle,
@@ -95,7 +142,7 @@ export default function CadastroEmpresa() {
 
   return (
     <div className="min-h-screen bg-background flex items-center justify-center p-4">
-      <div className="w-full max-w-4xl grid lg:grid-cols-[1fr_1.2fr] gap-6">
+      <div className="w-full max-w-5xl grid lg:grid-cols-[1fr_1.4fr] gap-6">
         <div className="hidden lg:flex flex-col justify-center space-y-4 p-6">
           <Rocket className="h-12 w-12 text-primary" />
           <h1 className="text-4xl font-bold">Comece em 1 minuto</h1>
@@ -117,31 +164,179 @@ export default function CadastroEmpresa() {
             <CardDescription>Preencha os dados abaixo para começar</CardDescription>
           </CardHeader>
           <CardContent>
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form onSubmit={handleSubmit} className="space-y-5">
+              <section className="space-y-3">
+                <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                  <User className="h-4 w-4 text-primary" />
+                  Dados da empresa e do responsável
+                </div>
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <div className="sm:col-span-2 space-y-1.5">
+                    <Label htmlFor="signup-empresa">Nome da empresa *</Label>
+                    <Input
+                      id="signup-empresa"
+                      data-testid="signup-empresa"
+                      required
+                      value={form.empresa}
+                      onChange={(e) => setForm({ ...form, empresa: e.target.value })}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="signup-cnpj">CPF ou CNPJ *</Label>
+                    <Input
+                      id="signup-cnpj"
+                      data-testid="signup-cnpj"
+                      required
+                      inputMode="numeric"
+                      placeholder="000.000.000-00 ou 00.000.000/0000-00"
+                      value={form.cnpj}
+                      onChange={(e) => setForm({ ...form, cnpj: formatCpfCnpj(e.target.value) })}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="signup-nome">Seu nome *</Label>
+                    <Input
+                      id="signup-nome"
+                      data-testid="signup-nome"
+                      required
+                      value={form.nome}
+                      onChange={(e) => setForm({ ...form, nome: e.target.value })}
+                    />
+                  </div>
+                  <div className="sm:col-span-2 space-y-1.5">
+                    <Label htmlFor="signup-email">E-mail *</Label>
+                    <Input
+                      id="signup-email"
+                      data-testid="signup-email"
+                      type="email"
+                      required
+                      value={form.email}
+                      onChange={(e) => setForm({ ...form, email: e.target.value })}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="signup-celular">Celular / WhatsApp *</Label>
+                    <Input
+                      id="signup-celular"
+                      data-testid="signup-celular"
+                      required
+                      inputMode="tel"
+                      placeholder="(00) 00000-0000"
+                      value={form.celular}
+                      onChange={(e) => setForm({ ...form, celular: formatPhone(e.target.value) })}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="signup-telefone">Telefone fixo</Label>
+                    <Input
+                      id="signup-telefone"
+                      data-testid="signup-telefone"
+                      inputMode="tel"
+                      placeholder="(00) 0000-0000"
+                      value={form.telefone}
+                      onChange={(e) => setForm({ ...form, telefone: formatPhone(e.target.value) })}
+                    />
+                  </div>
+                </div>
+              </section>
+
+              <section className="space-y-3">
+                <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                  <MapPin className="h-4 w-4 text-primary" />
+                  Endereço
+                </div>
+                <div className="grid sm:grid-cols-3 gap-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="signup-cep">CEP *</Label>
+                    <Input
+                      id="signup-cep"
+                      data-testid="signup-cep"
+                      required
+                      inputMode="numeric"
+                      placeholder="00000-000"
+                      value={form.cep}
+                      onChange={(e) => handleCepChange(e.target.value)}
+                    />
+                  </div>
+                  <div className="sm:col-span-2 space-y-1.5">
+                    <Label htmlFor="signup-endereco">Rua *</Label>
+                    <Input
+                      id="signup-endereco"
+                      data-testid="signup-endereco"
+                      required
+                      value={form.endereco}
+                      onChange={(e) => setForm({ ...form, endereco: e.target.value })}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="signup-numero">Número *</Label>
+                    <Input
+                      id="signup-numero"
+                      data-testid="signup-numero"
+                      required
+                      value={form.numero}
+                      onChange={(e) => setForm({ ...form, numero: e.target.value })}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="signup-complemento">Complemento</Label>
+                    <Input
+                      id="signup-complemento"
+                      data-testid="signup-complemento"
+                      value={form.complemento}
+                      onChange={(e) => setForm({ ...form, complemento: e.target.value })}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="signup-bairro">Bairro *</Label>
+                    <Input
+                      id="signup-bairro"
+                      data-testid="signup-bairro"
+                      required
+                      value={form.bairro}
+                      onChange={(e) => setForm({ ...form, bairro: e.target.value })}
+                    />
+                  </div>
+                  <div className="sm:col-span-3 space-y-1.5">
+                    <Label htmlFor="signup-cidade">Cidade *</Label>
+                    <Input
+                      id="signup-cidade"
+                      data-testid="signup-cidade"
+                      required
+                      value={form.cidade}
+                      onChange={(e) => setForm({ ...form, cidade: e.target.value })}
+                    />
+                  </div>
+                </div>
+              </section>
+
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border p-3">
+                <input
+                  type="checkbox"
+                  checked={form.marketing_opt_in}
+                  onChange={(e) => setForm({ ...form, marketing_opt_in: e.target.checked })}
+                  data-testid="signup-marketing-opt-in"
+                  className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-primary"
+                />
+                <span className="text-sm leading-5">
+                  <span className="block font-semibold">Quero receber novidades por e-mail, SMS e WhatsApp</span>
+                  <span className="block text-xs text-muted-foreground">
+                    Dicas, atualizações e ofertas do LivreOS. Você pode cancelar quando quiser.
+                  </span>
+                </span>
+              </label>
+
               <div className="grid sm:grid-cols-2 gap-3">
-                <div className="sm:col-span-2">
-                  <Label>Nome da empresa *</Label>
-                  <Input required value={form.empresa} onChange={(e) => setForm({ ...form, empresa: e.target.value })} />
-                </div>
-                <div>
-                  <Label>CPF/CNPJ</Label>
-                  <Input value={form.cnpj} onChange={(e) => setForm({ ...form, cnpj: e.target.value })} />
-                </div>
-                <div>
-                  <Label>Telefone</Label>
-                  <Input value={form.telefone} onChange={(e) => setForm({ ...form, telefone: e.target.value })} />
-                </div>
-                <div>
-                  <Label>Seu nome *</Label>
-                  <Input required value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} />
-                </div>
-                <div>
-                  <Label>E-mail *</Label>
-                  <Input type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-                </div>
-                <div className="sm:col-span-2">
-                  <Label>Senha *</Label>
-                  <Input type="password" required minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+                <div className="sm:col-span-2 space-y-1.5">
+                  <Label htmlFor="signup-password">Senha *</Label>
+                  <Input
+                    id="signup-password"
+                    type="password"
+                    required
+                    minLength={8}
+                    value={form.password}
+                    onChange={(e) => setForm({ ...form, password: e.target.value })}
+                  />
                 </div>
               </div>
 

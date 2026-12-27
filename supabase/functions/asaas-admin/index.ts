@@ -93,13 +93,19 @@ interface OrgCustomerSource {
   email: string | null;
   cpfCnpj: string | null;
   phone: string | null;
+  mobilePhone: string | null;
+  address: string | null;
+  addressNumber: string | null;
+  complement: string | null;
+  province: string | null;
+  postalCode: string | null;
   asaasCustomerId: string | null;
 }
 
 async function loadOrgForCustomer(admin: any, orgId: string): Promise<OrgCustomerSource | null> {
   const { data: org } = await admin
     .from('organizations')
-    .select('id, name, telefone, owner_id, asaas_customer_id')
+    .select('id, name, telefone, celular, email_contato, documento, cep, endereco, numero, complemento, bairro, cidade, owner_id, asaas_customer_id')
     .eq('id', orgId)
     .maybeSingle();
   if (!org) return null;
@@ -109,12 +115,21 @@ async function loadOrgForCustomer(admin: any, orgId: string): Promise<OrgCustome
     admin.from('empresa_config').select('cnpj, telefone').eq('organization_id', org.id).maybeSingle(),
   ]);
 
+  const cepDigits = onlyDigits(org.cep);
+  const texto = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : null);
+
   return {
     id: org.id,
     name: String(org.name || profile?.nome || '').trim(),
-    email: validEmail(profile?.email),
-    cpfCnpj: validCpfCnpj(cfg?.cnpj),
-    phone: onlyDigits(cfg?.telefone || org.telefone || profile?.telefone) || null,
+    email: validEmail(org.email_contato) ?? validEmail(profile?.email),
+    cpfCnpj: validCpfCnpj(org.documento) ?? validCpfCnpj(cfg?.cnpj),
+    phone: onlyDigits(org.telefone || cfg?.telefone) || null,
+    mobilePhone: onlyDigits(org.celular) || onlyDigits(profile?.telefone) || null,
+    address: texto(org.endereco),
+    addressNumber: texto(org.numero),
+    complement: texto(org.complemento),
+    province: texto(org.bairro),
+    postalCode: cepDigits.length === 8 ? cepDigits : null,
     asaasCustomerId: org.asaas_customer_id ? String(org.asaas_customer_id) : null,
   };
 }
@@ -126,7 +141,13 @@ function customerPayload(src: OrgCustomerSource) {
   };
   if (src.email) payload.email = src.email;
   if (src.cpfCnpj) payload.cpfCnpj = src.cpfCnpj;
-  if (src.phone) payload.mobilePhone = src.phone;
+  if (src.mobilePhone) payload.mobilePhone = src.mobilePhone;
+  if (src.phone) payload.phone = src.phone;
+  if (src.address) payload.address = src.address;
+  if (src.addressNumber) payload.addressNumber = src.addressNumber;
+  if (src.complement) payload.complement = src.complement;
+  if (src.province) payload.province = src.province;
+  if (src.postalCode) payload.postalCode = src.postalCode;
   return payload;
 }
 

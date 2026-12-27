@@ -10,6 +10,57 @@ const corsHeadersRestricted = {
 const VALID_PLAN_SLUGS = ['bronze', 'prata', 'ouro'];
 const VALID_BILLING_CYCLES = ['mensal', 'semestral', 'anual'];
 
+const json = (body: Record<string, unknown>, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeadersRestricted, 'Content-Type': 'application/json' },
+  });
+
+const clean = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+const onlyDigits = (value: unknown) => clean(value).replace(/\D/g, '');
+const text = (value: unknown, max = 120) => clean(value).slice(0, max);
+
+function isValidCpf(digits: string): boolean {
+  if (digits.length !== 11 || /^(\d)\1+$/.test(digits)) return false;
+  let sum = 0;
+  for (let i = 0; i < 9; i++) sum += parseInt(digits[i]) * (10 - i);
+  let check = 11 - (sum % 11);
+  if (check >= 10) check = 0;
+  if (parseInt(digits[9]) !== check) return false;
+  sum = 0;
+  for (let i = 0; i < 10; i++) sum += parseInt(digits[i]) * (11 - i);
+  check = 11 - (sum % 11);
+  if (check >= 10) check = 0;
+  return parseInt(digits[10]) === check;
+}
+
+function isValidCnpj(digits: string): boolean {
+  if (digits.length !== 14 || /^(\d)\1+$/.test(digits)) return false;
+  const weights1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+  const weights2 = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+  let sum = 0;
+  for (let i = 0; i < 12; i++) sum += parseInt(digits[i]) * weights1[i];
+  let check = sum % 11 < 2 ? 0 : 11 - (sum % 11);
+  if (parseInt(digits[12]) !== check) return false;
+  sum = 0;
+  for (let i = 0; i < 13; i++) sum += parseInt(digits[i]) * weights2[i];
+  check = sum % 11 < 2 ? 0 : 11 - (sum % 11);
+  return parseInt(digits[13]) === check;
+}
+
+function formatDocumento(digits: string): string {
+  if (digits.length === 11) {
+    return digits.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
+  }
+  return digits.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5');
+}
+
+function formatPhoneDigits(digits: string): string {
+  if (digits.length === 11) return digits.replace(/(\d{2})(\d{5})(\d{4})/, '($1) $2-$3');
+  if (digits.length === 10) return digits.replace(/(\d{2})(\d{4})(\d{4})/, '($1) $2-$3');
+  return digits;
+}
+
 // Rate limit store (in-memory, use Redis/Upstash in production)
 const rateLimitStore = new Map<string, { count: number; firstRequest: number }>();
 const RATE_LIMIT_WINDOW = 60000; // 1 minuto
@@ -45,43 +96,73 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeadersRestricted });
 
   try {
-    const { email, password, nome, empresa, telefone, cnpj, plan_slug, cycle, add_notas_fiscais, captchaToken } = await req.json();
+    const body = await req.json();
+    const email = text(body.email, 180).toLowerCase();
+    const password = typeof body.password === 'string' ? body.password : '';
+    const nome = text(body.nome);
+    const empresa = text(body.empresa, 160);
+    const documento = onlyDigits(body.cnpj ?? body.documento);
+    const celular = onlyDigits(body.celular);
+    const telefone = onlyDigits(body.telefone);
+    const cep = onlyDigits(body.cep);
+    const endereco = text(body.endereco, 160);
+    const numero = text(body.numero, 20);
+    const complemento = text(body.complemento, 80);
+    const bairro = text(body.bairro, 80);
+    const cidade = text(body.cidade, 80);
+    const marketingOptIn = body.marketing_opt_in === true || body.marketing_opt_in === 'true' || body.marketing_opt_in === 1;
+    const plan_slug = body.plan_slug;
+    const cycle = body.cycle;
+    const add_notas_fiscais = body.add_notas_fiscais;
+    const captchaToken = body.captchaToken;
+
     const billingCycle = VALID_BILLING_CYCLES.includes(String(cycle)) ? String(cycle) : 'mensal';
     const addNotasFiscais = add_notas_fiscais === true || add_notas_fiscais === 'true' || add_notas_fiscais === 1;
 
     if (!email || !password || !nome || !empresa) {
-      return new Response(JSON.stringify({ ok: false, error: 'Dados obrigatórios ausentes.' }), {
-        headers: { ...corsHeadersRestricted, 'Content-Type': 'application/json' },
-      });
+      return json({ ok: false, error: 'Dados obrigatórios ausentes.' });
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return json({ ok: false, error: 'E-mail inválido.' });
+    }
+    if (password.length < 8) {
+      return json({ ok: false, error: 'A senha deve ter ao menos 8 caracteres.' });
+    }
+    if (!(documento.length === 11 ? isValidCpf(documento) : documento.length === 14 && isValidCnpj(documento))) {
+      return json({ ok: false, error: 'Informe um CPF ou CNPJ válido.' });
+    }
+    if (celular.length < 10 || celular.length > 11) {
+      return json({ ok: false, error: 'Informe um celular válido com DDD.' });
+    }
+    if (telefone && (telefone.length < 10 || telefone.length > 11)) {
+      return json({ ok: false, error: 'Informe um telefone fixo válido com DDD.' });
+    }
+    if (cep.length !== 8) {
+      return json({ ok: false, error: 'Informe um CEP válido (8 dígitos).' });
+    }
+    if (!endereco || !numero || !bairro || !cidade) {
+      return json({ ok: false, error: 'Preencha o endereço completo (rua, número, bairro e cidade).' });
     }
 
     const requestedSlug = (plan_slug || 'bronze').toLowerCase();
     if (!VALID_PLAN_SLUGS.includes(requestedSlug)) {
-      return new Response(JSON.stringify({ ok: false, error: 'Plano inválido. Escolha Essencial, Profissional ou Escala.' }), {
-        status: 400, headers: { ...corsHeadersRestricted, 'Content-Type': 'application/json' },
-      });
+      return json({ ok: false, error: 'Plano inválido. Escolha Essencial, Profissional ou Escala.' }, 400);
     }
 
     // Rate limiting por IP e email
     const ip = req.headers.get('x-forwarded-for') || req.headers.get('x-real-ip') || 'unknown';
     if (!checkRateLimit(`signup_ip_${ip}`)) {
-      return new Response(JSON.stringify({ ok: false, error: 'Muitas tentativas. Tente novamente em 1 minuto.' }), {
-        status: 429, headers: { ...corsHeadersRestricted, 'Content-Type': 'application/json' },
-      });
+      return json({ ok: false, error: 'Muitas tentativas. Tente novamente em 1 minuto.' }, 429);
     }
     if (!checkRateLimit(`signup_email_${email}`)) {
-      return new Response(JSON.stringify({ ok: false, error: 'Muitas tentativas para este email. Tente novamente em 1 minuto.' }), {
-        status: 429, headers: { ...corsHeadersRestricted, 'Content-Type': 'application/json' },
-      });
+      return json({ ok: false, error: 'Muitas tentativas para este email. Tente novamente em 1 minuto.' }, 429);
     }
 
     // CAPTCHA validation (Cloudflare Turnstile or hCaptcha)
     const captchaSecret = Deno.env.get('CAPTCHA_SECRET');
     if (captchaSecret) {
       if (typeof captchaToken !== 'string' || !captchaToken.trim()) {
-        return new Response(JSON.stringify({ ok: false, error: 'Confirme o CAPTCHA para continuar.' }), {
-          status: 400, headers: { ...corsHeadersRestricted, 'Content-Type': 'application/json' },
-        });
+        return json({ ok: false, error: 'Confirme o CAPTCHA para continuar.' }, 400);
       }
       try {
         const verifyUrl = `https://challenges.cloudflare.com/turnstile/v0/siteverify`;
@@ -92,15 +173,11 @@ Deno.serve(async (req) => {
         });
         const verifyData = await verifyRes.json();
         if (!verifyData.success) {
-          return new Response(JSON.stringify({ ok: false, error: 'CAPTCHA inválido. Tente novamente.' }), {
-            status: 400, headers: { ...corsHeadersRestricted, 'Content-Type': 'application/json' },
-          });
+          return json({ ok: false, error: 'CAPTCHA inválido. Tente novamente.' }, 400);
         }
       } catch (e) {
         console.error('[signup-tenant] falha ao validar CAPTCHA', e);
-        return new Response(JSON.stringify({ ok: false, error: 'Não foi possível validar o CAPTCHA agora. Tente novamente.' }), {
-          status: 503, headers: { ...corsHeadersRestricted, 'Content-Type': 'application/json' },
-        });
+        return json({ ok: false, error: 'Não foi possível validar o CAPTCHA agora. Tente novamente.' }, 503);
       }
     }
 
@@ -110,12 +187,14 @@ Deno.serve(async (req) => {
       { auth: { autoRefreshToken: false, persistSession: false } }
     );
 
+    const telefonePrincipal = celular || telefone;
+
     // 1. Create user (email_confirm: false para enviar email de confirmação)
     const { data: created, error: userErr } = await admin.auth.admin.createUser({
       email,
       password,
       email_confirm: false,
-      user_metadata: { nome },
+      user_metadata: { nome, celular: telefonePrincipal, empresa },
     });
     if (userErr || !created.user) throw userErr || new Error('Falha ao criar usuário');
     const userId = created.user.id;
@@ -132,12 +211,17 @@ Deno.serve(async (req) => {
     const orgPlan = isTrial ? 'trial' : requestedSlug;
     const monthlyFee = isTrial ? 0 : (plan.monthly_price ?? 0);
 
-    // 3. Create organization
+    // 3. Create organization (com dados completos de contato/endereço para marketing e cobrança)
     const orgSlug = empresa.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40) + '-' + Math.random().toString(36).slice(2, 6);
     const { data: org, error: orgErr } = await admin
       .from('organizations').insert({
         owner_id: userId, name: empresa, slug: orgSlug,
-        telefone: telefone || null, plan: orgPlan,
+        telefone: telefone || null, celular: celular || null,
+        email_contato: email, documento,
+        cep, endereco, numero, complemento: complemento || null, bairro, cidade,
+        marketing_opt_in: marketingOptIn,
+        marketing_opt_in_at: marketingOptIn ? new Date().toISOString() : null,
+        plan: orgPlan,
         plan_id: isTrial ? null : plan.id ?? null,
         status: 'trial', subscription_status: 'trial',
         trial_ends_at: new Date(Date.now() + 7 * 86400000).toISOString(),
@@ -161,7 +245,7 @@ Deno.serve(async (req) => {
 
     // 4. Profile
     const { error: profileErr } = await admin.from('profiles').upsert(
-      { id: userId, email, nome, telefone: telefone || null, organization_id: org.id },
+      { id: userId, email, nome, telefone: telefonePrincipal || null, organization_id: org.id },
       { onConflict: 'id' }
     );
     if (profileErr) throw profileErr;
@@ -186,19 +270,26 @@ Deno.serve(async (req) => {
     if (permErr) throw permErr;
 
     // 7. empresa_config
+    const enderecoCompleto = [
+      `${endereco}, ${numero}`,
+      complemento ? complemento : null,
+      bairro,
+      `${cidade} - CEP ${cep.replace(/(\d{5})(\d{3})/, '$1-$2')}`,
+    ].filter(Boolean).join(', ');
     const { error: cfgErr } = await admin.from('empresa_config').insert({
       owner_id: userId, organization_id: org.id, nome_empresa: empresa,
-      cnpj: cnpj || '', telefone: telefone || '', responsavel: nome,
+      cnpj: formatDocumento(documento), telefone: formatPhoneDigits(telefonePrincipal),
+      endereco: enderecoCompleto, responsavel: nome,
     });
     if (cfgErr) throw cfgErr;
 
-    return new Response(JSON.stringify({ ok: true, organization_id: org.id, plan: orgPlan, cycle: billingCycle, add_notas_fiscais: addNotasFiscais, emailConfirmed: false, checkout_token: checkoutToken.token }), {
-      headers: { ...corsHeadersRestricted, 'Content-Type': 'application/json' },
+    return json({
+      ok: true, organization_id: org.id, plan: orgPlan, cycle: billingCycle,
+      add_notas_fiscais: addNotasFiscais, emailConfirmed: false,
+      checkout_token: checkoutToken.token,
     });
   } catch (e: any) {
-    console.error('signup-tenant error', e);
-    return new Response(JSON.stringify({ ok: false, error: e?.message || 'Erro inesperado' }), {
-      headers: { ...corsHeadersRestricted, 'Content-Type': 'application/json' },
-    });
+    console.error('[signup-tenant] erro', e);
+    return json({ ok: false, error: e?.message || 'Erro inesperado' });
   }
 });

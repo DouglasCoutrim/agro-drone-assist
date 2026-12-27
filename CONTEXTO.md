@@ -1341,3 +1341,38 @@ A URL do webhook continua no mesmo cartão para cadastro no Asaas.
 no campo de autenticação do webhook no Asaas, confirmar que um POST sem token retorna 401 e
 que um pagamento de teste chega em `payment_webhook_events`.
 Registro em `docs/commits/asaas-webhook-token-painel.md`.
+
+## 2026-12-27 — Cadastro de tenant completo (contato, endereço e marketing)
+
+**Pedido.** O cadastro da empresa (tenant) precisa pedir as informações da tela de cliente do
+Asaas (nome, CPF/CNPJ, e-mail, empresa, celular, fone, endereço completo) porque a plataforma
+vai usar e-mail marketing, SMS e WhatsApp.
+
+**Banco (aplicado).** `organizations` ganhou `email_contato`, `celular`, `documento` (CPF/CNPJ
+só dígitos), `cep`, `endereco`, `numero`, `complemento`, `bairro`, `cidade`,
+`marketing_opt_in` (default `false`) e `marketing_opt_in_at`; `telefone` segue como fixo. Sem
+mudança de grants/policies — o tenant pode atualizar os próprios contatos (não estão em
+`protect_org_billing_fields`) e o platform admin enxerga tudo pela policy ALL.
+
+**Frontend.** `src/lib/formatters.ts` ganhou `formatCep`. `CadastroEmpresa.tsx` passou a ter
+as seções “Dados da empresa e do responsável” (empresa, CPF/CNPJ, responsável, e-mail,
+celular/WhatsApp, telefone fixo), “Endereço” (CEP com busca no ViaCEP via `useViaCep`, rua,
+número, complemento, bairro, cidade) e a caixa de consentimento de marketing (desmarcada por
+padrão). Valida senha (8+), CPF/CNPJ (`validateCpfCnpj`), celular com DDD e CEP (8 dígitos).
+
+**Edge Functions.** `signup-tenant` revalida tudo no servidor (incluindo dígitos verificadores
+de CPF/CNPJ), limita tamanho dos campos, grava os novos campos em `organizations`, compõe
+`empresa_config.cnpj`/`telefone`/`endereco` e usa celular/telefone em `profiles.telefone`.
+`asaas-admin` (`loadOrgForCustomer`/`customerPayload`) passou a enviar ao Asaas também `phone`,
+`address`, `addressNumber`, `complement`, `province` e `postalCode`, além de `mobilePhone`,
+`email` e `cpfCnpj` (com fallback por `empresa_config`/`profiles`).
+
+**Painel.** `TenantsTab` mostra no diálogo da empresa os blocos “Contato do cadastro” (com
+selo de consentimento de marketing e data) e “Endereço do cadastro”.
+
+**Testes.** `src/lib/formatters.test.ts` com Vitest para `formatCep`, `formatCpfCnpj`,
+`validateCpfCnpj` e `formatPhone`.
+
+**Pendente.** Sem runner: lint, tsc, build, testes e e2e. Teste manual: cadastro completo
+ponta a ponta, conferência em `organizations`/`empresa_config`/`profiles`, bloco novo no
+painel e payload do cliente no Asaas. Registro em `docs/commits/cadastro-tenant-completo.md`.

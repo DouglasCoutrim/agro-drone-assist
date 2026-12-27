@@ -29,6 +29,11 @@ export function formatPhone(value: string): string {
     .replace(/(\d{5})(\d{1,4})$/, '$1-$2');
 }
 
+export function formatCep(value: string): string {
+  const digits = value.replace(/\D/g, '').slice(0, 8);
+  return digits.replace(/(\d{5})(\d{1,3})$/, '$1-$2');
+}
+
 export function validateCpf(cpf: string): boolean {
   const digits = cpf.replace(/\D/g, '');
   if (digits.length !== 11 || /^(\d)\1+$/.test(digits)) return false;

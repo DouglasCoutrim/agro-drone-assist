@@ -549,6 +549,26 @@ painel do Admin Master) ficam fora deste padrão.
 - **Limite de pessoas do Escala:** 50 pessoas (`subscription_plans.max_users` = 50; fallback em
   `useUsageLimits`, `create-user` e `FALLBACK_PLAN_NUMBERS` também 50).
 
+## Cadastro de tenant (self-signup)
+
+- **Formulário completo:** `src/pages/CadastroEmpresa.tsx` coleta nome da empresa, CPF/CNPJ,
+  responsável, e-mail, celular/WhatsApp, telefone fixo, CEP (autopreenchido pelo ViaCEP), rua,
+  número, complemento, bairro e cidade, mais o consentimento de marketing
+  (`marketing_opt_in`, desmarcado por padrão). Máscaras/validações vêm de
+  `src/lib/formatters.ts` (`formatCpfCnpj`, `formatPhone`, `formatCep`, `validateCpfCnpj`).
+- **Persistência:** `signup-tenant` revalida no servidor (CPF/CNPJ com dígitos verificadores,
+  celular, CEP e endereço) e grava em `organizations` (`documento`, `email_contato`, `celular`,
+  `telefone`, `cep`, `endereco`, `numero`, `complemento`, `bairro`, `cidade`,
+  `marketing_opt_in`, `marketing_opt_in_at`), além de `empresa_config`
+  (`cnpj`, `telefone`, `endereco` compostos) e `profiles.telefone`. Esses dados são a base para
+  e-mail marketing, SMS e WhatsApp.
+- **Asaas:** `asaas-admin` (`loadOrgForCustomer`/`customerPayload`) envia ao cliente da
+  plataforma `email`, `cpfCnpj`, `mobilePhone`, `phone`, `address`, `addressNumber`,
+  `complement`, `province` e `postalCode`; o `externalReference` continua `org:<id>` (o
+  "Identificador externo" não é pedido ao usuário).
+- **Painel:** `TenantsTab` exibe contato, endereço e o consentimento de marketing no diálogo da
+  empresa.
+
 ## Painel administrativo (platform admin)
 
 - **Acesso:** `/admin/dashboard` com `ProtectedRoute requiredPlatformAdmin`; abas por query
