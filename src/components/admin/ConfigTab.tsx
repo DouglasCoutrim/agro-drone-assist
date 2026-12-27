@@ -30,10 +30,13 @@ const ACTION_LABELS: Record<string, string> = {
   courtesy_granted: 'Cortesia concedida',
   courtesy_revoked: 'Cortesia revogada',
   tenant_blocked: 'Cliente bloqueado (automático)',
+  trial_expired_blocked: 'Teste expirado bloqueado',
   tenant_blocked_manual: 'Cliente bloqueado (manual)',
   tenant_unblocked_manual: 'Cliente desbloqueado',
   plan_changed: 'Plano alterado',
   tenant_vip_toggled: 'VIP alterado',
+  tenant_password_reset_manual: 'Senha redefinida manualmente',
+  subscription_canceled: 'Assinatura cancelada',
 };
 
 const actionLabel = (action: string) =>

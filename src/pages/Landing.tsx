@@ -5,6 +5,8 @@ import { HostLink } from '@/components/routing/HostLink';
 import { appUrlFor, loginUrlFor } from '@/lib/host-routing';
 import { useAuth } from '@/hooks/useAuth';
 import { usePublicPlans } from '@/hooks/usePublicPlans';
+import { useSiteConfig } from '@/hooks/useSiteConfig';
+import { instagramUrl, whatsappUrl } from '@/lib/site-config';
 import { PlanComparison } from '@/components/plans/PlanComparison';
 import {
   BILLING_CYCLES,
@@ -12,7 +14,6 @@ import {
   NOTAS_FISCAIS_INFO,
   NOTAS_FISCAIS_MODULE,
   PUBLIC_FAQ,
-  PUBLIC_PITCH,
   SYSTEM_EXPLANATION,
   computePlanPrice,
   cycleDiscountText,
@@ -24,7 +25,6 @@ import {
 } from '@/lib/plan-catalog';
 import { cn } from '@/lib/utils';
 import { track } from '@/lib/analytics';
-import { supabase } from '@/integrations/supabase/client';
 import { LivreOSLogo } from '@/components/brand/LivreOSLogo';
 import {
   ArrowRight,
@@ -35,8 +35,12 @@ import {
   ChevronDown,
   ClipboardList,
   FileText,
+  Instagram,
   LayoutDashboard,
   Lock,
+  Mail,
+  MapPin,
+  MessageCircle,
   Package,
   Receipt,
   Search,
@@ -437,9 +441,12 @@ function DashboardMockup() {
 export default function Landing() {
   const { user } = useAuth();
   const { plans } = usePublicPlans();
+  const { hero, contact } = useSiteConfig();
   const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
   const loginHref = loginUrlFor(hostname);
   const appEntryHref = appUrlFor(hostname, '/');
+  const whatsappHref = whatsappUrl(contact.whatsapp);
+  const instagramHref = instagramUrl(contact.instagram);
   const pricingRef = useRef<HTMLElement>(null);
   const [cycle, setCycle] = useState<BillingCycle>('mensal');
   const [addons, setAddons] = useState<Record<PublicPlanSlug, boolean>>({ bronze: false, prata: false, ouro: false });
@@ -554,24 +561,27 @@ export default function Landing() {
 
         <div className="relative mx-auto grid max-w-7xl items-center gap-16 px-5 pb-20 pt-14 sm:px-8 lg:grid-cols-[1.02fr_0.98fr] lg:gap-12 lg:pb-28 lg:pt-20">
           <div className="max-w-xl">
-            <span className="inline-flex items-center gap-2 rounded-full border border-emerald-300/20 bg-emerald-400/10 px-3.5 py-1.5 text-xs font-medium text-emerald-200">
-              <span className="relative flex h-1.5 w-1.5">
-                <span className="lp-glow absolute inline-flex h-full w-full rounded-full bg-emerald-300" />
-                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-300" />
+            {hero.badge.trim() ? (
+              <span className="inline-flex items-center gap-2 rounded-full border border-emerald-300/20 bg-emerald-400/10 px-3.5 py-1.5 text-xs font-medium text-emerald-200">
+                <span className="relative flex h-1.5 w-1.5">
+                  <span className="lp-glow absolute inline-flex h-full w-full rounded-full bg-emerald-300" />
+                  <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-300" />
+                </span>
+                {hero.badge}
               </span>
-              Sistema de gestão para empresas que vivem de operação
-            </span>
+            ) : null}
 
             <h1 className="mt-6 text-[2.6rem] font-bold leading-[1.02] tracking-tight text-white sm:text-6xl lg:text-[4.25rem]">
-              Menos planilhas.
-              <span className="block bg-gradient-to-r from-emerald-300 via-emerald-200 to-lime-300 bg-clip-text text-transparent">
-                Mais negócio.
-              </span>
+              {hero.title}
+              {hero.highlight.trim() ? (
+                <span className="block bg-gradient-to-r from-emerald-300 via-emerald-200 to-lime-300 bg-clip-text text-transparent">
+                  {hero.highlight}
+                </span>
+              ) : null}
             </h1>
 
             <p className="mt-6 max-w-lg text-base leading-7 text-emerald-100/65 sm:text-lg sm:leading-8">
-              {PUBLIC_PITCH} O LivreOS organiza a rotina da sua empresa para você decidir com clareza, sem depender
-              de planilhas espalhadas.
+              {hero.description}
             </p>
 
             <div className="mt-9 flex flex-col gap-3 sm:flex-row">
@@ -582,7 +592,7 @@ export default function Landing() {
                 onClick={() => track({ name: 'signup_start', params: { plan: 'bronze' } })}
               >
                 <HostLink to="/cadastro-empresa" data-testid="landing-hero-signup">
-                  Começar 7 dias grátis <ArrowRight className="h-4 w-4" />
+                  {hero.ctaPrimary} <ArrowRight className="h-4 w-4" />
                 </HostLink>
               </Button>
               <Button
@@ -1159,6 +1169,56 @@ export default function Landing() {
                 Sistema de gestão para empresas que vivem de operação: vendas, estoque, financeiro, clientes e ordens
                 de serviço em um só lugar.
               </p>
+              {(whatsappHref || contact.email || instagramHref || contact.address) && (
+                <ul className="mt-6 space-y-2.5 text-sm text-emerald-100/60">
+                  {whatsappHref && (
+                    <li>
+                      <a
+                        href={whatsappHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-2 transition-colors hover:text-white"
+                        data-testid="landing-contact-whatsapp"
+                      >
+                        <MessageCircle className="h-4 w-4 text-emerald-300" />
+                        {contact.whatsapp}
+                      </a>
+                    </li>
+                  )}
+                  {contact.email && (
+                    <li>
+                      <a
+                        href={`mailto:${contact.email}`}
+                        className="inline-flex items-center gap-2 transition-colors hover:text-white"
+                        data-testid="landing-contact-email"
+                      >
+                        <Mail className="h-4 w-4 text-emerald-300" />
+                        {contact.email}
+                      </a>
+                    </li>
+                  )}
+                  {instagramHref && (
+                    <li>
+                      <a
+                        href={instagramHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-2 transition-colors hover:text-white"
+                        data-testid="landing-contact-instagram"
+                      >
+                        <Instagram className="h-4 w-4 text-emerald-300" />
+                        {contact.instagram}
+                      </a>
+                    </li>
+                  )}
+                  {contact.address && (
+                    <li className="inline-flex items-center gap-2">
+                      <MapPin className="h-4 w-4 text-emerald-300" />
+                      {contact.address}
+                    </li>
+                  )}
+                </ul>
+              )}
             </div>
             <div className="grid grid-cols-2 gap-10 sm:gap-16">
               <div>

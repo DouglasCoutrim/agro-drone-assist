@@ -943,3 +943,32 @@ policies e grants conferidos em `pg_policies`/`information_schema`.
 aqui); conferência visual do painel autenticado (desktop/celular); teste manual com platform
 admin (cortesia, plano, bloqueio, gerar faturas, auditoria); regenerar `types.ts` em etapa
 própria. Registro em `docs/commits/painel-administrativo-gestao-plataforma.md`.
+
+## 2026-12-27 — Gestão do site: Landing passa a ler `site_config`
+
+**Problema.** A aba **Gestão do Site** salvava `landing_hero` e `site_contact` em
+`site_config`, mas a Landing tinha hero e contatos fixos no código — o formulário não
+mudava nada no site. O `landing_hero` do banco ainda tinha texto antigo ("A gestão
+completa da sua assistência técnica").
+
+**Entregue.**
+- `src/lib/site-config.ts` + `src/hooks/useSiteConfig.ts`: padrões do hero (mesmo texto
+  exibido hoje), parsers tolerantes a JSON parcial/ausente e `whatsappUrl`/`instagramUrl`.
+- `Landing.tsx`: hero (selo, título, destaque em gradiente, descrição e texto do botão
+  principal) e rodapé (WhatsApp, e-mail, Instagram, endereço) lidos de `site_config`;
+  campos em branco não aparecem. Removidos `supabase` e `PUBLIC_PITCH` sem uso.
+- `SiteTab.tsx`: alinhado ao que o site consome (sem CTA secundário, que é o botão fixo de
+  login), validação, erro por `getErrorMessage` e estado de salvamento por seção.
+- `ConfigTab.tsx`: rótulos para `trial_expired_blocked`, `tenant_password_reset_manual` e
+  `subscription_canceled` na auditoria.
+- `AdminMaster.tsx`: sidebar fixa no desktop.
+- Banco: `site_config.landing_hero` regravado com o conteúdo atual da Landing (sem mudar
+  policies/grants). Testes em `src/lib/site-config.test.ts`.
+
+**Verificado.** Assinaturas dos RPCs de cortesia/broadcast (`_org`, `_plan_slug`, `_ate`),
+payload de `admin-reset-tenant-password` e colunas de `profiles` conferem com o painel;
+`site_config` tem leitura pública (anon) e escrita só para platform admin.
+
+**Pendente.** `npm run lint`, `npx tsc --noEmit`, `npm run build`, `npm test`, e2e e
+conferência visual da Landing + aba Gestão do Site. Registro em
+`docs/commits/gestao-site-landing-config.md`.

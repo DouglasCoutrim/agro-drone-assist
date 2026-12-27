@@ -71,7 +71,7 @@ export default function AdminMaster() {
         <div className="lp-glow absolute -right-32 -top-24 h-[420px] w-[420px] rounded-full bg-emerald-400/10 blur-[130px]" />
       </div>
 
-      <div className="hidden md:block border-r border-border">
+      <div className="hidden md:block md:sticky md:top-0 md:h-screen border-r border-border">
         <PlatformSidebar />
       </div>
 

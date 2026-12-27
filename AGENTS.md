@@ -483,3 +483,9 @@ painel do Admin Master) ficam fora deste padrão.
   `checkout_sessions`, `payment_webhook_events`, colunas de cortesia/planos e os RPCs de
   cortesia). Nessas consultas o padrão é cast `as any` no builder; ao regenerar os tipos,
   remover os casts.
+- **Gestão do Site:** `site_config` é o conteúdo real da Landing — `landing_hero` alimenta
+  o hero (selo, título, destaque, descrição, texto do botão principal) e `site_contact` o
+  rodapé (WhatsApp, e-mail, Instagram, endereço). Padrões e parsers ficam em
+  `src/lib/site-config.ts` e são compartilhados pela Landing (`useSiteConfig`) e pelo
+  `SiteTab`. O CTA secundário do hero é fixo (login). `landing_features` não é lido pela
+  Landing atual.
