@@ -1226,3 +1226,56 @@ cadastro; widget CAPTCHA; rate limit distribuído; avaliar remoção das colunas
 após aprovação; corrigir em commit próprio a inversão de ambiente em `asaas/index.ts`, o
 `consume_push_dispatch` ausente e o `verify_jwt` de `mercadopago-webhook`/`focus-webhook`.
 Registro em `docs/commits/auditoria-isolamento-terceira-rodada.md`.
+
+## 2026-12-27 — Auditoria de isolamento (quarta rodada)
+
+**Pedido.** "Keep going" após a terceira rodada.
+
+**Achados reais corrigidos (banco via SQL e Edge Functions):**
+1. **`audit_valor`**: regex não mascarava `credential` (inglês), só `credencial`; campo
+   `gateway_clientes_credentials` podia ir em texto claro para `audit_trail`. Regex ampliado
+   (`credential`); varredura histórica de `empresa_config` confirmou zero `api_key`/`token` em
+   `antes`/`depois`.
+2. **`confirmar_recebimento_os`**: guarda de organização adicionada ao `UPDATE`
+   (`organization_id = get_user_org_id(auth.uid())`).
+3. **Copiloto (`_shared/actions.ts`)**: `criar_ordem_servico` valida `tecnico_id`,
+   `criar_conta_receber` valida `ordem_servico_id` e `cliente_id`, `criar_conta_pagar` valida
+   `fornecedor_id` contra a org do chamador (service role). `ai-agent-action` filtra
+   `organization_id` na checagem de idempotência. `criar_venda` valida `cliente_id` da org.
+4. **Storage `os-anexos`**: removido o ramo `EXISTS (... os_anexos a ... a.url ...)` das
+   policies de SELECT/DELETE — permitia forjar `os_anexos.url` com caminho de outro tenant e
+   assinar/baixar (ou apagar) o objeto. Agora as policies só usam pasta da própria org ou id de
+   OS da org. Trigger `protect_os_anexos_url` deriva `organization_id` da OS e exige caminho
+   `{organization_id}/...` (http(s) legado permitido), sem `..`/barra invertida. Os 3 anexos
+   existentes conferem com o padrão.
+5. **Webhooks de tenant**: `asaas-tenant-webhook` e `mercadopago-webhook` não exigem mais
+   `Authorization: Bearer` (não enviado pelos provedores); autenticam por `WEBHOOK_SECRET` /
+   `MP_WEBHOOK_SECRET` e falham fechado. Assinatura do MP lida como pares separados por vírgula
+   (`ts`, `v1`) com `data.id` de query/body. `focus-webhook`/`cancelar-nota-fiscal` reforçam
+   `organization_id` nos updates de venda/OS e corrigem prefixo de log.
+6. **Push**: criada `push_dispatch_tokens` (RLS ligada, sem policies, ACL só postgres/service
+   role) e RPC `consume_push_dispatch` (EXECUTE só service role); trigger `trg_send_web_push`
+   passou a enviar `{notification_id, dispatch_token}` para `send-web-push`, sem depender do
+   segredo `service_role_key` no Vault (que não existe na base conectada).
+7. **`asaas/index.ts`**: ambiente da chave global corrigido para `$aact_hmlg` = sandbox.
+8. **Filhos de OS/estoque**: novo gatilho `protect_os_child_org` em `itens_os`,
+   `os_checklist_itens`, `os_historico` e `movimentacoes_estoque` deriva a org da OS/item pai,
+   recusa divergência (`42501`), preenche org nula e valida produto/serviço/item de
+   estoque/checklist/OS/nota. Removida a policy redundante de INSERT em `os_historico`.
+   Conferido: zero divergências cross-org em `itens_os`, `os_checklist_itens` e
+   `movimentacoes_estoque`; em `os_historico` 337 linhas legadas com org nula (visíveis pela
+   policy da OS), 0 com org diferente.
+
+**Verificado.** `audit_valor` mascara `gateway_clientes_credentials` e `gateway_credentials`;
+políticas de `os-anexos` sem `os_anexos`; `protect_os_anexos_url` anexado; `criar_venda` com
+guarda de cliente; `push_dispatch_tokens` com RLS e sem acesso de API; `consume_push_dispatch`
+só service role; trigger `send_web_push` ativo; todas as tabelas de `public` com RLS ligada.
+
+**Pendente.** Sem runner: `npm run lint`, `npx tsc --noEmit`, `npm run build`, `npm test`, e2e.
+Testes manuais: anexar/abrir/excluir foto na OS; ações do Copiloto com ids de outra org (devem
+recusar); webhooks Asaas/MP (depende de `verify_jwt = false` no deploy); push com VAPID
+configurado; cancelar nota. `supabase/config.toml` ainda tem `verify_jwt = true` para
+`asaas-tenant-webhook`/`mercadopago-webhook` (arquivo não editado por regra do projeto; ajuste
+depende de autorização). Seguem pendentes CAPTCHA/widget, rate limit distribuído e remoção das
+colunas/tabelas legadas; avaliar backfill de `os_historico.organization_id` (337 linhas legadas
+nulas). Registro em `docs/commits/auditoria-isolamento-quarta-rodada.md`.

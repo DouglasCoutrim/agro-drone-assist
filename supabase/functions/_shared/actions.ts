@@ -231,6 +231,26 @@ async function findOs(admin: any, orgId: string, osId: string) {
   return data;
 }
 
+async function findTecnico(admin: any, orgId: string, tecnicoId: string) {
+  const { data } = await admin
+    .from("profiles")
+    .select("id")
+    .eq("organization_id", orgId)
+    .eq("id", tecnicoId)
+    .maybeSingle();
+  return data;
+}
+
+async function findFornecedor(admin: any, orgId: string, fornecedorId: string) {
+  const { data } = await admin
+    .from("fornecedores")
+    .select("id")
+    .eq("organization_id", orgId)
+    .eq("id", fornecedorId)
+    .maybeSingle();
+  return data;
+}
+
 async function findContaReceber(admin: any, orgId: string, contaId: string) {
   const { data } = await admin
     .from("contas_receber")
@@ -546,6 +566,9 @@ async function execCriarServico(args: any, ctx: ExecCtx) {
 async function execCriarOrdemServico(args: any, ctx: ExecCtx) {
   const cliente = await findCliente(ctx.admin, ctx.orgId, args.cliente_id);
   if (!cliente) throw new Error("Cliente não encontrado nesta organização");
+  if (args.tecnico_id && !(await findTecnico(ctx.admin, ctx.orgId, args.tecnico_id))) {
+    throw new Error("Técnico não encontrado nesta organização");
+  }
 
   const TIPOS_EQUIPAMENTO = ["drone_agricola", "drone_convencional", "controle", "bateria", "outro"];
   const TIPOS_OS = ["normal", "revisao"];
@@ -651,6 +674,13 @@ async function execCriarPedidoCompra(args: any, ctx: ExecCtx) {
 }
 
 async function execCriarContaReceber(args: any, ctx: ExecCtx) {
+  if (args.ordem_servico_id && !(await findOs(ctx.admin, ctx.orgId, args.ordem_servico_id))) {
+    throw new Error("OS não encontrada nesta organização");
+  }
+  if (args.cliente_id && !(await findCliente(ctx.admin, ctx.orgId, args.cliente_id))) {
+    throw new Error("Cliente não encontrado nesta organização");
+  }
+
   const { data, error } = await ctx.admin
     .from("contas_receber")
     .insert({
@@ -674,6 +704,10 @@ async function execCriarContaReceber(args: any, ctx: ExecCtx) {
 }
 
 async function execCriarContaPagar(args: any, ctx: ExecCtx) {
+  if (args.fornecedor_id && !(await findFornecedor(ctx.admin, ctx.orgId, args.fornecedor_id))) {
+    throw new Error("Fornecedor não encontrado nesta organização");
+  }
+
   const { data, error } = await ctx.admin
     .from("contas_pagar")
     .insert({

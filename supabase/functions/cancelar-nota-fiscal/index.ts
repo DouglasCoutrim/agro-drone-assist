@@ -57,14 +57,16 @@ Deno.serve(async (req) => {
     }).eq('id', nf_id);
     await admin.from('nota_fiscal_eventos').insert({ nf_id, tipo_evento: 'cancelamento', descricao: motivo, dados_evento: r.data });
     if (nf.venda_id) {
-      await admin.from('vendas').update({ nf_numero: null, nf_chave: null, nf_emitida_em: null, nf_provider: null }).eq('id', nf.venda_id);
+      await admin.from('vendas').update({ nf_numero: null, nf_chave: null, nf_emitida_em: null, nf_provider: null })
+        .eq('id', nf.venda_id).eq('organization_id', profile.organization_id);
     }
     if (nf.tipo === 'nfse' && nf.os_id) {
-      await admin.from('ordens_servico').update({ nfe_emitida: false, nfse_numero: null }).eq('id', nf.os_id);
+      await admin.from('ordens_servico').update({ nfe_emitida: false, nfse_numero: null })
+        .eq('id', nf.os_id).eq('organization_id', profile.organization_id);
     }
     return json({ success: true });
   } catch (e: any) {
-    console.error('cancelar-nota-fiscal', e);
+    console.error('[cancelar-nota-fiscal] erro ao cancelar nota', e);
     return json({ error: e?.message || 'Erro interno' }, 500);
   }
 });

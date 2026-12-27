@@ -73,6 +73,7 @@ serve(async (req) => {
     const { data: existingExecuted } = await admin
       .from("ai_agent_pending_actions")
       .select("id")
+      .eq("organization_id", orgId)
       .eq("idempotency_key", pending.idempotency_key)
       .eq("status", "executed")
       .maybeSingle();

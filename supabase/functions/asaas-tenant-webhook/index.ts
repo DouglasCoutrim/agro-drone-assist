@@ -1,6 +1,7 @@
 // Webhook do Asaas para cobranças emitidas pelas oficinas (tenants).
 // Escuta PAYMENT_RECEIVED / PAYMENT_CONFIRMED e marca a fatura local como paga.
-// verify_jwt=true no config.toml - requer autenticação JWT.
+// A função é publicada com verify_jwt=false; a autenticidade vem do segredo
+// compartilhado configurado no Asaas (asaas-access-token ou x-webhook-secret).
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': 'https://iynljexyjhbkfxsurddn.supabase.co',
@@ -13,12 +14,6 @@ import { applyPaidReference } from '../_shared/payment-order-scope.ts';
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
-
-  // Verificar JWT (verify_jwt=true) e webhook secret
-  const authHeader = req.headers.get('authorization');
-  if (!authHeader?.startsWith('Bearer ')) {
-    return json({ error: 'Unauthorized' }, 401);
-  }
 
   const secret = Deno.env.get('WEBHOOK_SECRET');
   const provided = req.headers.get('x-webhook-secret') || req.headers.get('asaas-access-token') || '';
@@ -80,7 +75,7 @@ Deno.serve(async (req) => {
 
     return json({ received: true });
   } catch (e: any) {
-    console.error('asaas-tenant-webhook error', e);
+    console.error('[asaas-tenant-webhook] erro ao processar evento', e);
     return json({ error: e?.message ?? 'erro' }, 500);
   }
 });

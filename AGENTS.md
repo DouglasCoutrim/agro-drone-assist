@@ -181,6 +181,32 @@ automaticamente ao salvar.
   - `vw_comissoes_tecnico` não tem `GRANT SELECT` para `authenticated`/`anon` (só funções
     `SECURITY DEFINER` filtradas por org leem). Views expostas ao app devem usar
     `security_invoker=true` ou filtro explícito.
+- **Quarta rodada (resíduos de isolamento, 2026-12-27):**
+  - `audit_valor` mascara também `credential` (inglês), além de `senha`/`password`/`token`/
+    `secret`/`api_key`/`chave`/`credencial`/`certificate`/`authorization`/`asaas`/`xml`/`payload`.
+  - `confirmar_recebimento_os` exige `tecnico_id = auth.uid()` **e**
+    `organization_id = get_user_org_id(auth.uid())`.
+  - Ações do Copiloto (`_shared/actions.ts`) que gravam com service role validam contra
+    `ctx.orgId` todo id de referência recebido do payload (técnico, cliente, OS, fornecedor);
+    `criar_venda` valida `cliente_id` contra `_org` antes de inserir. Idempotência de
+    `ai-agent-action` filtra por organização.
+  - **`os-anexos`: policies de `storage.objects` não podem consultar `os_anexos.url`** (o campo
+    é gravável pelo usuário). As policies usam somente pasta da org ou id de OS da org; o
+    trigger `protect_os_anexos_url` deriva `organization_id` da OS e exige caminhos dentro de
+    `{organization_id}/...` (http(s) legado permitido).
+  - `asaas-tenant-webhook` e `mercadopago-webhook` são funções públicas (`verify_jwt = false`)
+    autenticadas por segredo/HMAC, sem exigir `Authorization: Bearer` (Asaas/MP não mandam JWT).
+    Mercado Pago: `x-signature` é `ts=...,v1=...` separado por vírgula; `data.id` vem da
+    query/body; sem `MP_WEBHOOK_SECRET`/`WEBHOOK_SECRET` a função responde 503 (fail-closed).
+  - Push: `push_dispatch_tokens` (RLS ligada, sem policies, sem grant de API),
+    `consume_push_dispatch` só `service_role`, e `trg_send_web_push` envia
+    `{notification_id, dispatch_token}` para `send-web-push` (sem depender de segredo no Vault).
+  - `asaas/index.ts`: chave global é sandbox quando começa com `$aact_hmlg`.
+  - Filhos de OS/estoque (`itens_os`, `os_checklist_itens`, `os_historico`,
+    `movimentacoes_estoque`): o gatilho `protect_os_child_org` deriva a org da OS/item pai,
+    recusa divergência (`42501`) e valida produto/serviço/item de estoque/checklist/nota. Não
+    gravar filho com `organization_id` próprio apontando para OS/item de outro tenant;
+    `os_historico` não tem mais a policy de INSERT redundante.
 - Edge Function nova importa `corsHeaders` de `_shared/cors.ts`, que devolve
   `Access-Control-Allow-Origin: '*'`. Motivo: o cabeçalho é estático e o mesmo app roda
   em produção (`https://livreos.net`), no preview do editor e em domínios próprios; com

@@ -67,18 +67,20 @@ Deno.serve(async (req) => {
       });
     }
     if (status === 'autorizado' && nf.venda_id) {
-      await admin.from('vendas').update({ nf_numero: patch.numero, nf_chave: patch.chave_acesso, nf_emitida_em: patch.emitida_em, nf_provider: 'focusnfe' }).eq('id', nf.venda_id);
+      await admin.from('vendas').update({ nf_numero: patch.numero, nf_chave: patch.chave_acesso, nf_emitida_em: patch.emitida_em, nf_provider: 'focusnfe' })
+        .eq('id', nf.venda_id).eq('organization_id', nf.organization_id);
     }
     if (status === 'autorizado' && tipo === 'nfe' && !nf.venda_id && !nf.os_id) {
       await baixarEstoqueDevolucao(admin, nf.id);
       await entradaEstoqueDevolucaoVenda(admin, nf.id);
     }
     if (status === 'autorizado' && nf.os_id) {
-      await admin.from('ordens_servico').update({ nfe_emitida: true, nfse_numero: patch.numero }).eq('id', nf.os_id);
+      await admin.from('ordens_servico').update({ nfe_emitida: true, nfse_numero: patch.numero })
+        .eq('id', nf.os_id).eq('organization_id', nf.organization_id);
     }
     return json({ ok: true, status });
   } catch (e: any) {
-    console.error('focus-webhook', e);
+    console.error('[focus-webhook] erro ao processar aviso', e);
     return json({ error: 'Erro interno' }, 500);
   }
 });

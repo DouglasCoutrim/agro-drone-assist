@@ -28,6 +28,7 @@ Deno.serve(async (req) => {
     const { data: ok, error: consumeErr } = await admin.rpc("consume_push_dispatch", {
       _notification_id: notification_id, _token: dispatch_token,
     });
+    if (consumeErr) console.error("[send-web-push] falha ao consumir dispatch", consumeErr);
     if (consumeErr || ok !== true) return new Response("unauthorized", { status: 401, headers: cors });
     const { data: n } = await admin.from("notifications")
       .select("id,user_id,title,body,link,created_at").eq("id", notification_id).maybeSingle();
@@ -45,12 +46,12 @@ Deno.serve(async (req) => {
         sent++;
       } catch (e: any) {
         if (e?.statusCode === 404 || e?.statusCode === 410) await admin.from("push_subscriptions").delete().eq("id", s.id);
-        else console.error("push error", e?.statusCode, e?.body);
+        else console.error("[send-web-push] falha ao enviar", e?.statusCode, e?.body);
       }
     }));
     return new Response(JSON.stringify({ sent }), { headers: { ...cors, "Content-Type": "application/json" } });
   } catch (e) {
-    console.error(e);
+    console.error("[send-web-push] erro inesperado", e);
     return new Response(JSON.stringify({ error: "internal error" }), { status: 500, headers: { ...cors, "Content-Type": "application/json" } });
   }
 });

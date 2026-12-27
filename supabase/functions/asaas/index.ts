@@ -83,7 +83,7 @@ serve(async (req) => {
     const globalKey = Deno.env.get('ASAAS_API_KEY');
     if (globalKey) {
       asaasKey = globalKey;
-      asaasEnv = globalKey.startsWith('$aact_') ? 'producao' : 'sandbox';
+      asaasEnv = globalKey.startsWith('$aact_hmlg') ? 'sandbox' : 'producao';
     }
   }
 
@@ -252,7 +252,7 @@ serve(async (req) => {
     });
 
   } catch (error) {
-    console.error('Asaas edge function error:', error);
+    console.error('[asaas] erro inesperado', error);
     return new Response(JSON.stringify({ error: 'Internal server error' }), {
       status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
