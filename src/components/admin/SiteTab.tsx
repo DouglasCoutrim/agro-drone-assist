@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { Loader2, Save, Globe, Phone, Mail, Instagram, MapPin, Sparkles, LayoutList } from 'lucide-react';
+import { Loader2, Save, Phone, Mail, Instagram, MapPin, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { EstadoErro } from '@/components/listagem/EstadoErro';
 
@@ -205,25 +205,6 @@ export default function SiteTab() {
           </CardContent>
         </Card>
 
-        {/* Gerenciamento de Imagens Placeholder */}
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <div className="flex items-center gap-2 text-primary">
-              <Globe className="h-5 w-5" />
-              <CardTitle>Gerenciamento de Campanhas e Imagens</CardTitle>
-            </div>
-            <CardDescription>
-              Configure banners de campanha e URLs de imagens globais do site.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-             <div className="p-8 border border-dashed border-border rounded-lg text-center">
-                <LayoutList className="h-8 w-8 text-muted-foreground mx-auto mb-2" />
-                <p className="text-muted-foreground text-sm font-medium">Módulo de Upload de Imagens em Desenvolvimento</p>
-                <p className="text-muted-foreground/60 text-xs mt-1">Integração com Supabase Storage em andamento para permitir troca dinâmica de fotos.</p>
-             </div>
-          </CardContent>
-        </Card>
       </div>
     </div>
   );

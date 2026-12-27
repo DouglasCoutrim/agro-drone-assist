@@ -17,12 +17,26 @@ import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 
+const TAB_TITLES: Record<string, string> = {
+  overview: "Visão Geral",
+  tenants: "Gerenciamento de Clientes",
+  plans: "Planos e Preços",
+  recebimentos: "Faturas e Recebimentos",
+  checkout: "Checkout e Pagamentos",
+  support: "Suporte Global",
+  broadcast: "Comunicados do Sistema",
+  wiki: "Wiki Administrativa",
+  site: "Gestão do Site",
+  config: "Configurações e Auditoria",
+};
+
 export default function AdminMaster() {
   const { loading: authLoading } = useAuth();
   const { isPlatformAdmin, loading } = useOrganization();
   const [searchParams] = useSearchParams();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const activeTab = searchParams.get("tab") || "overview";
+  const rawTab = searchParams.get("tab") || "overview";
+  const activeTab = rawTab in TAB_TITLES ? rawTab : "overview";
 
   if (loading || authLoading)
     return (
@@ -38,12 +52,13 @@ export default function AdminMaster() {
       case "overview": return <OverviewTab />;
       case "tenants": return <TenantsTab />;
       case "plans": return <PlansTab />;
+      case "recebimentos": return <RecebimentosTab initialTab="faturas" />;
+      case "checkout": return <RecebimentosTab initialTab="checkout" />;
       case "support": return <SupportTab />;
       case "broadcast": return <BroadcastTab />;
       case "wiki": return <WikiTab />;
-      case "config": return <ConfigTab />;
       case "site": return <SiteTab />;
-      case "recebimentos": return <RecebimentosTab />;
+      case "config": return <ConfigTab />;
       default: return <OverviewTab />;
     }
   };
@@ -59,7 +74,7 @@ export default function AdminMaster() {
       <div className="hidden md:block border-r border-border">
         <PlatformSidebar />
       </div>
-      
+
       <main className="flex-1 flex flex-col min-w-0">
         {/* Header contextual */}
         <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between border-b border-emerald-950/[0.06] bg-[#f4f9f6]/85 px-4 backdrop-blur-xl md:px-8">
@@ -68,6 +83,7 @@ export default function AdminMaster() {
               <SheetTrigger asChild className="md:hidden">
                 <Button variant="ghost" size="icon">
                   <Menu className="h-5 w-5" />
+                  <span className="sr-only">Abrir menu administrativo</span>
                 </Button>
               </SheetTrigger>
               <SheetContent side="left" className="p-0 w-[280px]">
@@ -75,14 +91,7 @@ export default function AdminMaster() {
               </SheetContent>
             </Sheet>
             <h1 className="text-[clamp(0.9rem,4vw,1.125rem)] font-semibold text-foreground truncate max-w-[200px] md:max-w-none">
-              {activeTab === "config" ? "Configurações da Plataforma" : 
-               activeTab === "tenants" ? "Gerenciamento de Clientes" : 
-               activeTab === "support" ? "Suporte Global" : 
-               activeTab === "broadcast" ? "Comunicados do Sistema" : 
-               activeTab === "plans" ? "Planos e Assinaturas" : 
-               activeTab === "site" ? "Administração do Site" :
-               activeTab === "recebimentos" ? "Recebimentos" :
-               activeTab === "wiki" ? "Wiki Administrativa" : "Visão Geral"}
+              {TAB_TITLES[activeTab]}
             </h1>
           </div>
           <div className="flex items-center gap-2 md:gap-4">

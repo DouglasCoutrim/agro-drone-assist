@@ -455,3 +455,31 @@ painel do Admin Master) ficam fora deste padrão.
   criar cobrança recorrente e ativação seguras.
 - **Limite de pessoas do Escala:** 50 pessoas (`subscription_plans.max_users` = 50; fallback em
   `useUsageLimits`, `create-user` e `FALLBACK_PLAN_NUMBERS` também 50).
+
+## Painel administrativo (platform admin)
+
+- **Acesso:** `/admin/dashboard` com `ProtectedRoute requiredPlatformAdmin`; abas por query
+  `?tab=overview|tenants|plans|recebimentos|checkout|support|broadcast|wiki|site|config`
+  (`AdminMaster` + `PlatformSidebar`). `recebimentos` e `checkout` renderizam o mesmo
+  `RecebimentosTab` com `initialTab` diferente (Faturas / Checkout).
+- **Papéis:** papéis de usuário ficam em `user_roles`; `profiles` **não** tem coluna `role`.
+- **Leitura de pagamento:** `checkout_sessions`, `payment_webhook_events` e `admin_audit_log`
+  têm policy de `SELECT` para `is_platform_admin(auth.uid())` (e `GRANT SELECT` para
+  `authenticated` nas duas tabelas de pagamento). Escrita continua restrita a RPC/Edge
+  Function/service role — o painel é somente leitura nelas.
+- **Planos:** o painel edita nome, preços, `max_users`, `max_os_per_month`, `active`,
+  `visivel_publicamente` e `cobravel`. `slug` não muda após criado (é contrato do checkout) e
+  `features` é permissão — aparece somente leitura.
+- **Cortesia:** sempre pelos RPCs `conceder_cortesia` / `revogar_cortesia` (plano com
+  `cobravel = false` + data final). **Plano comercial:** `organizations.plan_id/plan/monthly_fee/
+  max_users/max_os_per_month` + status ativo, limpando campos de cortesia.
+- **Assinatura do Asaas:** o token **não** fica no banco nem é exibido no painel; vive nos
+  segredos das Edge Functions. O painel mostra a URL do webhook
+  (`/functions/v1/asaas-platform-webhook`), o último evento, os ambientes usados nas faturas e
+  o log de auditoria (`admin_audit_log`). Não recriar a tela `platform_config` (tabela não existe).
+- **Faturamento:** "Gerar faturas do mês" chama `generate-monthly-invoices` (rotina mensal);
+  ciclos semestral/anual entram pelo checkout da assinatura.
+- **Tipos gerados:** `src/integrations/supabase/types.ts` está defasado (faltam
+  `checkout_sessions`, `payment_webhook_events`, colunas de cortesia/planos e os RPCs de
+  cortesia). Nessas consultas o padrão é cast `as any` no builder; ao regenerar os tipos,
+  remover os casts.

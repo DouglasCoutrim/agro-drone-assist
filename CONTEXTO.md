@@ -892,3 +892,54 @@ verde esmeralda como cor de ação.
 
 **Pendente.** `npm run lint`, `tsc`/`npm run build` e conferência visual (desktop e celular).
 Registro em `docs/commits/interno-visual-login.md`.
+
+## 2026-12-27 — Painel administrativo: gestão real de clientes, planos e checkout
+
+**Pedido do usuário.** O painel administrativo (`/admin/dashboard`) estava genérico, não
+gerenciava planos, checkout de pagamento e clientes, e continha erros.
+
+**Erros reais corrigidos**
+- `TenantsTab` consultava `profiles.role` (coluna inexistente; papéis ficam em `user_roles`) —
+  a lista de usuários sempre falhava. Agora busca `profiles` + `user_roles` e cruza por usuário.
+- `ConfigTab` usava a tabela `platform_config`, que não existe no banco; o token Asaas era
+  digitado no navegador e nunca salvava. A aba foi reescrita sem essa tabela; credenciais
+  seguem nos segredos das Edge Functions.
+- `TenantsTab` tratava cortesia por `plan.slug === 'cortesia'` (não existe). Planos
+  comerciais (`cobravel = true`) alteram plano/valor/limites; cortesia usa os RPCs
+  `conceder_cortesia(_org, _plan_slug, _ate)` e `revogar_cortesia(_org)`.
+- `OverviewTab` ignorava teste/cortesia/VIP/bloqueio e não olhava faturas, checkouts nem webhooks.
+- `PlatformSidebar` cortava o menu no celular (`max-h-[400px]`).
+- `SiteTab` tinha um cartão placeholder de upload "em desenvolvimento".
+
+**Banco aplicado (RLS/grants).** `checkout_sessions` e `payment_webhook_events` só tinham
+acesso de `service_role`: adicionado `GRANT SELECT ... TO authenticated` e policy de SELECT
+para `is_platform_admin(auth.uid())`. `admin_audit_log` também ganhou policy de SELECT para
+platform admin (as antigas exigiam `has_role('admin')` ou organização própria). Tudo somente
+leitura.
+
+**Painel entregue.** Nova aba `checkout` (Checkout e Pagamentos), com `RecebimentosTab`
+reaproveitada como hub de três abas: **Faturas**, **Checkout** e **Webhooks**; botão
+"Gerar faturas do mês" chama `generate-monthly-invoices` (rotina mensal — contratos
+semestral/anual entram pelo checkout da assinatura). `OverviewTab` com KPIs reais (MRR de
+contratos ativos, recebido no mês, a receber/em atraso, clientes, checkouts aguardando,
+tickets), gráficos de 6 meses, lista "Precisa de atenção" e carteira por plano. `TenantsTab`
+com filtros, contagem de equipe, badges (teste expirado, cortesia, bloqueado, VIP etc.),
+detalhe da empresa (usuários + papéis, faturas, checkouts), ações de plano/cortesia/bloqueio/VIP
+com auditoria em `admin_audit_log`. `PlansTab` com preço mensal + simulação semestral/anual,
+visibilidade pública, cobrável/cortesia, uso por plano, slug travado na edição e recursos
+(`features`) somente leitura. `ConfigTab` com status/URL do webhook Asaas, última cobrança,
+ambientes das faturas, administradores da plataforma e registro de auditoria filtrável.
+`SupportTab` com filtro por status e ciclo de vida (Assumir/Resolver/Fechar/Reabrir) e erro
+de mensagens visível.
+
+**Decisões.** Token Asaas não é exibido nem gravado pelo painel (segredos das Edge Functions);
+`features` não é editável; `src/integrations/supabase/types.ts` está defasado e as consultas
+novas usam cast `as any` nesses pontos (sem editar o arquivo gerado).
+
+**Verificado.** Colunas das novas consultas conferidas por SQL contra o banco real;
+policies e grants conferidos em `pg_policies`/`information_schema`.
+
+**Pendente.** `npm run lint`, `npx tsc --noEmit`, `npm run build`, `npm test` e e2e (sem runner
+aqui); conferência visual do painel autenticado (desktop/celular); teste manual com platform
+admin (cortesia, plano, bloqueio, gerar faturas, auditoria); regenerar `types.ts` em etapa
+própria. Registro em `docs/commits/painel-administrativo-gestao-plataforma.md`.

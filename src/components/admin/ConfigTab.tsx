@@ -1,85 +1,167 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Loader2, Save, ExternalLink, CreditCard, ShieldCheck, Eye, EyeOff } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { EstadoErro } from '@/components/listagem/EstadoErro';
+import {
+  Activity, Copy, CreditCard, ExternalLink, History, Loader2, RefreshCw, Search, ShieldCheck, Users,
+} from 'lucide-react';
 import { toast } from 'sonner';
+import { getErrorMessage } from '@/lib/formatters';
+import { useAuth } from '@/hooks/useAuth';
 
-interface PlatformConfig {
-  asaas_api_key?: string;
-  asaas_environment?: 'sandbox' | 'production';
+const PROJECT_REF = 'qanmmpjofbacoxlxcgfy';
+const WEBHOOK_URL = `https://${PROJECT_REF}.supabase.co/functions/v1/asaas-platform-webhook`;
+const SUPABASE_FUNCTIONS_URL = `https://supabase.com/dashboard/project/${PROJECT_REF}/settings/functions`;
+
+interface AuditRow {
+  id: string; action: string; organization_id: string | null; performed_by: string | null;
+  target_id: string | null; details: unknown; created_at: string;
 }
+interface PlatformAdminRow { user_id: string; created_at: string; }
+interface ProfileLite { id: string; email: string; nome: string; }
+interface WebhookLite { id: string; event_type: string; status: string; created_at: string; error_message: string | null; }
+interface InvoiceEnvRow { asaas_environment: string | null; status: string; last_webhook_event: string | null; updated_at: string; }
 
-const DEFAULT_CONFIG: PlatformConfig = { asaas_environment: 'production' };
-
-const normalizeConfig = (value: unknown): PlatformConfig => {
-  if (!value) return { ...DEFAULT_CONFIG };
-  if (typeof value === 'string') {
-    try {
-      return normalizeConfig(JSON.parse(value));
-    } catch {
-      return { ...DEFAULT_CONFIG };
-    }
-  }
-  if (typeof value !== 'object' || Array.isArray(value)) return { ...DEFAULT_CONFIG };
-  return { ...DEFAULT_CONFIG, ...(value as Record<string, string>) };
+const ACTION_LABELS: Record<string, string> = {
+  courtesy_granted: 'Cortesia concedida',
+  courtesy_revoked: 'Cortesia revogada',
+  tenant_blocked: 'Cliente bloqueado (automático)',
+  tenant_blocked_manual: 'Cliente bloqueado (manual)',
+  tenant_unblocked_manual: 'Cliente desbloqueado',
+  plan_changed: 'Plano alterado',
+  tenant_vip_toggled: 'VIP alterado',
 };
 
-export default function ConfigTab() {
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [showToken, setShowToken] = useState(false);
-  const [config, setConfig] = useState<PlatformConfig>(DEFAULT_CONFIG);
+const actionLabel = (action: string) =>
+  ACTION_LABELS[action] || action.replace(/_/g, ' ');
 
-  useEffect(() => {
-    async function fetchConfig() {
-      try {
-        const { data, error } = await supabase
-          .from('platform_config' as any)
-          .select('value')
-          .eq('key', 'asaas')
-          .maybeSingle();
-        if (error) throw error;
-        if (data) setConfig(normalizeConfig((data as any).value));
-      } catch (e: any) {
-        toast.error(e.message ?? 'Falha ao carregar configurações');
-      } finally {
-        setLoading(false);
-      }
+const describeDetails = (details: unknown): string => {
+  if (!details || typeof details !== 'object' || Array.isArray(details)) return '—';
+  const entries = Object.entries(details as Record<string, unknown>)
+    .filter(([, value]) => value !== null && value !== undefined && value !== '')
+    .map(([key, value]) => `${key.replace(/_/g, ' ')}: ${typeof value === 'object' ? JSON.stringify(value) : String(value)}`);
+  return entries.length > 0 ? entries.join(' · ') : '—';
+};
+
+const dateTime = (value: string | null | undefined) =>
+  value ? new Date(value).toLocaleString('pt-BR') : '—';
+
+export default function ConfigTab() {
+  const { user } = useAuth();
+  const [loading, setLoading] = useState(true);
+  const [erro, setErro] = useState<string | null>(null);
+  const [audit, setAudit] = useState<AuditRow[]>([]);
+  const [orgs, setOrgs] = useState<Record<string, string>>({});
+  const [profiles, setProfiles] = useState<Record<string, ProfileLite>>({});
+  const [admins, setAdmins] = useState<PlatformAdminRow[]>([]);
+  const [lastWebhooks, setLastWebhooks] = useState<WebhookLite[]>([]);
+  const [invoiceEnvs, setInvoiceEnvs] = useState<InvoiceEnvRow[]>([]);
+  const [auditSearch, setAuditSearch] = useState('');
+  const [auditAction, setAuditAction] = useState('all');
+
+  const fetchData = useCallback(async () => {
+    setLoading(true);
+    setErro(null);
+    try {
+      const [auditRes, orgRes, profileRes, adminsRes, webhookRes, envRes] = await Promise.all([
+        supabase.from('admin_audit_log')
+          .select('id,action,organization_id,performed_by,target_id,details,created_at')
+          .order('created_at', { ascending: false }).limit(150),
+        supabase.from('organizations').select('id,name'),
+        supabase.from('profiles').select('id,email,nome'),
+        supabase.from('platform_admins').select('user_id,created_at').order('created_at', { ascending: true }),
+        supabase.from('payment_webhook_events' as any)
+          .select('id,event_type,status,created_at,error_message')
+          .order('created_at', { ascending: false }).limit(5),
+        supabase.from('tenant_invoices' as any)
+          .select('asaas_environment,status,last_webhook_event,updated_at')
+          .not('asaas_environment', 'is', null)
+          .order('updated_at', { ascending: false }).limit(50),
+      ]);
+      const firstError = auditRes.error || orgRes.error || profileRes.error
+        || adminsRes.error || webhookRes.error || envRes.error;
+      if (firstError) throw firstError;
+
+      setAudit((auditRes.data as AuditRow[]) || []);
+      const orgMap: Record<string, string> = {};
+      ((orgRes.data as { id: string; name: string }[]) || []).forEach((o) => { orgMap[o.id] = o.name; });
+      setOrgs(orgMap);
+      const profileMap: Record<string, ProfileLite> = {};
+      ((profileRes.data as ProfileLite[]) || []).forEach((p) => { profileMap[p.id] = p; });
+      setProfiles(profileMap);
+      setAdmins((adminsRes.data as PlatformAdminRow[]) || []);
+      setLastWebhooks((webhookRes.data as WebhookLite[]) || []);
+      setInvoiceEnvs((envRes.data as InvoiceEnvRow[]) || []);
+    } catch (err) {
+      console.error('Erro ao carregar configurações da plataforma:', err);
+      toast.error(getErrorMessage(err));
+      setErro(getErrorMessage(err));
+    } finally {
+      setLoading(false);
     }
-    fetchConfig();
   }, []);
 
-  const handleSave = async () => {
-    setSaving(true);
-    try {
-      const { error } = await supabase
-        .from('platform_config' as any)
-        .upsert({
-          key: 'asaas',
-          value: {
-            asaas_api_key: config.asaas_api_key?.trim() || '',
-            asaas_environment: config.asaas_environment,
-          },
-          description: 'Credenciais Asaas da plataforma (mensalidades dos clientes)',
-          updated_at: new Date().toISOString(),
-        });
-      if (error) throw error;
-      toast.success('Configurações da plataforma atualizadas');
-    } catch (e: any) {
-      toast.error(e.message ?? 'Falha ao salvar');
-    } finally {
-      setSaving(false);
-    }
+  useEffect(() => { fetchData(); }, [fetchData]);
+
+  const actionOptions = useMemo(() => {
+    const unique = new Set(audit.map((row) => row.action));
+    return [...unique].sort();
+  }, [audit]);
+
+  const filteredAudit = useMemo(() => {
+    const term = auditSearch.trim().toLowerCase();
+    return audit.filter((row) => {
+      if (auditAction !== 'all' && row.action !== auditAction) return false;
+      if (!term) return true;
+      const haystack = [
+        row.action,
+        actionLabel(row.action),
+        row.organization_id ? orgs[row.organization_id] || '' : '',
+        describeDetails(row.details),
+        row.performed_by ? profiles[row.performed_by]?.email || '' : '',
+      ].join(' ').toLowerCase();
+      return haystack.includes(term);
+    });
+  }, [audit, auditAction, auditSearch, orgs, profiles]);
+
+  const environments = useMemo(() => {
+    const unique = new Set(
+      invoiceEnvs.map((row) => row.asaas_environment).filter((env): env is string => !!env),
+    );
+    return [...unique];
+  }, [invoiceEnvs]);
+
+  const lastWebhook = lastWebhooks[0] || null;
+
+  const personLabel = (userId: string | null) => {
+    if (!userId) return 'Sistema';
+    const profile = profiles[userId];
+    if (profile) return profile.nome || profile.email;
+    return `${userId.slice(0, 8)}…`;
   };
 
   if (loading) return <div className="flex justify-center py-20"><Loader2 className="animate-spin text-muted-foreground" /></div>;
+  if (erro) return <EstadoErro mensagem={`Não foi possível carregar as configurações. ${erro}`} aoTentarNovamente={fetchData} />;
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="text-lg font-semibold">Configurações e auditoria da plataforma</h2>
+          <p className="text-sm text-muted-foreground">
+            Integração de pagamentos, administradores e histórico de ações administrativas.
+          </p>
+        </div>
+        <Button variant="outline" size="sm" onClick={fetchData}>
+          <RefreshCw className="mr-2 h-4 w-4" />Atualizar
+        </Button>
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
             <div className="flex items-center gap-2">
@@ -87,87 +169,202 @@ export default function ConfigTab() {
               <CardTitle>Integração Asaas</CardTitle>
             </div>
             <CardDescription>
-              Configurações globais para recebimento de mensalidades dos clientes.
+              Recebimento das mensalidades dos clientes pela conta Asaas da plataforma.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <Label>Ambiente</Label>
-              <div className="flex gap-2">
-                <Button 
-                  variant={config.asaas_environment === 'sandbox' ? 'default' : 'outline'} 
-                  size="sm" 
-                  onClick={() => setConfig({ ...config, asaas_environment: 'sandbox' })}
-                  className="flex-1"
-                >
-                  Sandbox (Teste)
-                </Button>
-                <Button 
-                  variant={config.asaas_environment === 'production' ? 'default' : 'outline'} 
-                  size="sm" 
-                  onClick={() => setConfig({ ...config, asaas_environment: 'production' })}
-                  className="flex-1"
-                >
-                  Produção
-                </Button>
-              </div>
+            <div className="rounded-lg border bg-muted/40 p-3 text-sm">
+              <p className="font-medium">Credenciais protegidas</p>
+              <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                O token do Asaas fica nos segredos das Edge Functions (fora do banco e do navegador).
+                Para trocar o token ou o ambiente, atualize os segredos no painel do Supabase.
+              </p>
+              <Button asChild variant="outline" size="sm" className="mt-3">
+                <a href={SUPABASE_FUNCTIONS_URL} target="_blank" rel="noreferrer">
+                  <ExternalLink className="mr-1.5 h-3.5 w-3.5" />Abrir segredos das funções
+                </a>
+              </Button>
             </div>
-            <div className="space-y-2">
-              <Label>API Token (Asaas)</Label>
-              <div className="relative">
-                <Input 
-                  type={showToken ? 'text' : 'password'} 
-                  value={config.asaas_api_key || ''} 
-                  onChange={(e) => setConfig({ ...config, asaas_api_key: e.target.value })} 
-                  placeholder="$a..."
-                  className="pr-10"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowToken(s => !s)}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+
+            <div className="space-y-1.5">
+              <p className="text-sm font-medium">URL do webhook (Asaas → plataforma)</p>
+              <div className="flex gap-2">
+                <code className="flex-1 break-all rounded bg-muted p-2 text-xs">{WEBHOOK_URL}</code>
+                <Button
+                  size="icon"
+                  variant="outline"
+                  aria-label="Copiar URL do webhook"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(WEBHOOK_URL);
+                      toast.success('URL do webhook copiada.');
+                    } catch {
+                      toast.error('Não foi possível copiar.');
+                    }
+                  }}
                 >
-                  {showToken ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
+                  <Copy className="h-4 w-4" />
+                </Button>
               </div>
-              <p className="text-[10px] text-muted-foreground">
-                Este token é usado para gerar as cobranças automáticas das oficinas.
+              <p className="text-xs text-muted-foreground">
+                Cadastre esta URL no Asaas para receber a confirmação de pagamento e liberar o plano automaticamente.
               </p>
             </div>
-            <Button onClick={handleSave} disabled={saving} className="w-full">
-              {saving ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Save className="h-4 w-4 mr-2" />}
-              Salvar Configurações
-            </Button>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="rounded-lg border p-3 text-sm">
+                <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <Activity className="h-3.5 w-3.5" />Último evento recebido
+                </p>
+                {lastWebhook ? (
+                  <>
+                    <p className="mt-1 font-medium">{lastWebhook.event_type}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {dateTime(lastWebhook.created_at)} ·{' '}
+                      {lastWebhook.status === 'failed' ? 'falhou' : lastWebhook.status === 'processed' ? 'processado' : 'processando'}
+                    </p>
+                  </>
+                ) : (
+                  <p className="mt-1 text-xs text-muted-foreground">Nenhum evento recebido ainda.</p>
+                )}
+              </div>
+              <div className="rounded-lg border p-3 text-sm">
+                <p className="text-xs text-muted-foreground">Ambientes usados nas faturas</p>
+                <div className="mt-1.5 flex flex-wrap gap-1">
+                  {environments.length === 0 && (
+                    <span className="text-xs text-muted-foreground">Sem faturas com ambiente registrado.</span>
+                  )}
+                  {environments.map((env) => (
+                    <Badge key={env} variant="outline">{env}</Badge>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {lastWebhook?.status === 'failed' && (
+              <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm">
+                <p className="font-medium text-destructive">Falha no último webhook</p>
+                <p className="text-muted-foreground">{lastWebhook.error_message || 'Sem detalhes do erro.'}</p>
+              </div>
+            )}
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
             <div className="flex items-center gap-2">
-              <ShieldCheck className="h-5 w-5 text-primary" />
-              <CardTitle>Segurança e Logs</CardTitle>
+              <Users className="h-5 w-5 text-primary" />
+              <CardTitle>Administradores da plataforma</CardTitle>
             </div>
             <CardDescription>
-              Monitoramento global do sistema.
+              Contas com acesso ao painel administrativo. Inclusão e remoção são feitas por SQL/service role.
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="p-4 bg-muted rounded-lg text-sm">
-              <p className="font-medium mb-1">Status da API Supabase</p>
-              <div className="flex items-center gap-2 text-emerald-500">
-                <div className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                Operacional
-              </div>
+          <CardContent className="space-y-3">
+            {admins.length === 0 && (
+              <p className="text-sm text-muted-foreground">Nenhum administrador cadastrado.</p>
+            )}
+            <ul className="divide-y divide-border">
+              {admins.map((admin) => {
+                const profile = profiles[admin.user_id];
+                const isMe = admin.user_id === user?.id;
+                return (
+                  <li key={admin.user_id} className="flex items-center justify-between gap-3 py-2.5">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium">
+                        {profile ? profile.nome || profile.email : 'Sem perfil cadastrado'}
+                        {isMe && <span className="ml-2 text-xs text-muted-foreground">(você)</span>}
+                      </p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {profile?.email || admin.user_id}
+                      </p>
+                    </div>
+                    <span className="shrink-0 text-xs text-muted-foreground">desde {dateTime(admin.created_at)}</span>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="flex items-start gap-2 rounded-lg border bg-muted/40 p-3 text-xs text-muted-foreground">
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+              <span>
+                O painel administrativo só é liberado para contas listadas em <code>platform_admins</code>. Ações
+                sensíveis (bloqueio, cortesia, plano, VIP) ficam registradas na auditoria abaixo.
+              </span>
             </div>
-            <Button variant="outline" className="w-full" asChild>
-              <a href="https://supabase.com/dashboard" target="_blank" rel="noreferrer">
-                <ExternalLink className="h-4 w-4 mr-2" />
-                Abrir Supabase Dashboard
-              </a>
-            </Button>
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <History className="h-4 w-4 text-primary" /> Registro de auditoria
+              </CardTitle>
+              <CardDescription>Ações administrativas mais recentes da plataforma.</CardDescription>
+            </div>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <div className="relative">
+                <Search className="absolute left-2.5 top-3 h-4 w-4 text-muted-foreground" />
+                <Input
+                  className="pl-8 sm:w-56"
+                  placeholder="Buscar ação, empresa ou detalhe"
+                  value={auditSearch}
+                  onChange={(e) => setAuditSearch(e.target.value)}
+                />
+              </div>
+              <Select value={auditAction} onValueChange={setAuditAction}>
+                <SelectTrigger className="sm:w-52"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todas as ações</SelectItem>
+                  {actionOptions.map((action) => (
+                    <SelectItem key={action} value={action}>{actionLabel(action)}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[820px] text-sm">
+              <thead>
+                <tr className="border-b text-left text-muted-foreground">
+                  <th className="py-3 pr-3">Data</th>
+                  <th className="py-3 pr-3">Ação</th>
+                  <th className="py-3 pr-3">Empresa</th>
+                  <th className="py-3 pr-3">Executado por</th>
+                  <th className="py-3 pr-3">Detalhes</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredAudit.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-10 text-center text-muted-foreground">
+                      Nenhuma ação administrativa registrada com esses filtros.
+                    </td>
+                  </tr>
+                ) : filteredAudit.map((row) => (
+                  <tr key={row.id} className="border-b align-top last:border-0">
+                    <td className="whitespace-nowrap py-3 pr-3 text-xs">{dateTime(row.created_at)}</td>
+                    <td className="py-3 pr-3">
+                      <Badge variant="outline">{actionLabel(row.action)}</Badge>
+                    </td>
+                    <td className="py-3 pr-3">
+                      {row.organization_id ? orgs[row.organization_id] || `${row.organization_id.slice(0, 8)}…` : '—'}
+                    </td>
+                    <td className="py-3 pr-3 text-xs">{personLabel(row.performed_by)}</td>
+                    <td className="py-3 pr-3 text-xs text-muted-foreground">
+                      <span className="block max-w-[420px] break-words">{describeDetails(row.details)}</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }
