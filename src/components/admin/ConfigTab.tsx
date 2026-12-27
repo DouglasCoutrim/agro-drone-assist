@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { EstadoErro } from '@/components/listagem/EstadoErro';
 import {
-  Activity, CloudCog, Copy, CreditCard, ExternalLink, History, Loader2, RefreshCw, Search, ShieldCheck, Users,
+  Activity, CloudCog, Copy, CreditCard, Eye, EyeOff, History, KeyRound, Loader2, RefreshCw, Search, ShieldCheck, Users,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { getErrorMessage } from '@/lib/formatters';
@@ -16,7 +16,6 @@ import { useAuth } from '@/hooks/useAuth';
 
 const PROJECT_REF = 'qanmmpjofbacoxlxcgfy';
 const WEBHOOK_URL = `https://${PROJECT_REF}.supabase.co/functions/v1/asaas-platform-webhook`;
-const SUPABASE_FUNCTIONS_URL = `https://supabase.com/dashboard/project/${PROJECT_REF}/settings/functions`;
 
 interface AuditRow {
   id: string; action: string; organization_id: string | null; performed_by: string | null;
@@ -28,6 +27,7 @@ interface WebhookLite { id: string; event_type: string; status: string; created_
 interface InvoiceEnvRow { asaas_environment: string | null; status: string; last_webhook_event: string | null; updated_at: string; }
 interface AsaasStatusState {
   configured: boolean; connected?: boolean; ambiente?: string | null;
+  source?: 'database' | 'environment' | null; key_hint?: string | null; updated_at?: string | null;
   conta?: { name: string | null; email: string | null } | null; error?: string | null;
 }
 
@@ -46,6 +46,7 @@ const ACTION_LABELS: Record<string, string> = {
   asaas_customers_synced: 'Clientes sincronizados no Asaas (lote)',
   asaas_invoices_synced: 'Faturas conferidas no Asaas',
   asaas_invoice_canceled: 'Cobrança cancelada no Asaas',
+  platform_asaas_credentials_saved: 'Chave Asaas da plataforma salva',
 };
 
 const actionLabel = (action: string) =>
@@ -74,6 +75,9 @@ export default function ConfigTab() {
   const [invoiceEnvs, setInvoiceEnvs] = useState<InvoiceEnvRow[]>([]);
   const [asaasStatus, setAsaasStatus] = useState<AsaasStatusState | null>(null);
   const [asaasStatusError, setAsaasStatusError] = useState<string | null>(null);
+  const [asaasApiKey, setAsaasApiKey] = useState('');
+  const [showAsaasApiKey, setShowAsaasApiKey] = useState(false);
+  const [savingAsaasKey, setSavingAsaasKey] = useState(false);
   const [auditSearch, setAuditSearch] = useState('');
   const [auditAction, setAuditAction] = useState('all');
 
@@ -134,6 +138,32 @@ export default function ConfigTab() {
   }, []);
 
   useEffect(() => { fetchData(); }, [fetchData]);
+
+  const salvarCredencialAsaas = async () => {
+    const apiKey = asaasApiKey.trim();
+    if (apiKey.length < 20) {
+      toast.error('Informe uma chave de API válida do Asaas.');
+      return;
+    }
+    setSavingAsaasKey(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('asaas-admin', {
+        body: { action: 'save-credentials', api_key: apiKey },
+      });
+      if (error) throw error;
+      if (data?.ok === false) throw new Error(data?.error || 'Não foi possível salvar a credencial.');
+      setAsaasStatus((data || null) as AsaasStatusState | null);
+      setAsaasStatusError(null);
+      setAsaasApiKey('');
+      setShowAsaasApiKey(false);
+      toast.success('Chave do Asaas validada e salva com segurança.');
+    } catch (err) {
+      console.error('Erro ao salvar credencial do Asaas:', err);
+      toast.error(await mensagemDoErroFuncao(err, 'Não foi possível salvar a credencial do Asaas.'));
+    } finally {
+      setSavingAsaasKey(false);
+    }
+  };
 
   const actionOptions = useMemo(() => {
     const unique = new Set(audit.map((row) => row.action));
@@ -211,11 +241,11 @@ export default function ConfigTab() {
                 <p className="mt-1 text-xs text-muted-foreground">Consultando o Asaas…</p>
               ) : !asaasStatus.configured ? (
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Token não configurado. Cadastre o segredo <code>PLATFORM_ASAAS_API_KEY</code> nas Edge Functions.
+                  Chave de API não configurada. Informe abaixo para conectar a conta Asaas da plataforma.
                 </p>
               ) : asaasStatus.connected === false ? (
                 <p className="mt-1 text-xs text-destructive">
-                  Credencial configurada, mas o Asaas recusou a conexão: {asaasStatus.error || 'verifique o token.'}
+                  Credencial configurada, mas o Asaas recusou a conexão: {asaasStatus.error || 'verifique a chave.'}
                 </p>
               ) : (
                 <div className="mt-1 flex flex-wrap items-center gap-2">
@@ -236,16 +266,75 @@ export default function ConfigTab() {
             </div>
 
             <div className="rounded-lg border bg-muted/40 p-3 text-sm">
-              <p className="font-medium">Credenciais protegidas</p>
-              <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                O token do Asaas fica nos segredos das Edge Functions (fora do banco e do navegador).
-                Para trocar o token ou o ambiente, atualize os segredos no painel do Supabase.
+              <p className="flex items-center gap-1.5 font-medium">
+                <KeyRound className="h-3.5 w-3.5 text-primary" />Credenciais protegidas
               </p>
-              <Button asChild variant="outline" size="sm" className="mt-3">
-                <a href={SUPABASE_FUNCTIONS_URL} target="_blank" rel="noreferrer">
-                  <ExternalLink className="mr-1.5 h-3.5 w-3.5" />Abrir segredos das funções
-                </a>
-              </Button>
+              <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                A chave é validada no Asaas, criptografada no servidor e nunca é exibida de volta no navegador.
+                {asaasStatus?.source === 'environment'
+                  && ' Hoje a conexão usa uma variável de ambiente do servidor; ao salvar aqui, a chave do painel passa a valer.'}
+              </p>
+              {asaasStatus?.configured && (
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  <Badge variant="outline">
+                    {asaasStatus.source === 'environment' ? 'Variável de ambiente' : 'Salva pelo painel'}
+                  </Badge>
+                  {asaasStatus.key_hint && <code className="rounded bg-background px-1.5 py-0.5">{asaasStatus.key_hint}</code>}
+                  {asaasStatus.updated_at && <span>atualizada em {dateTime(asaasStatus.updated_at)}</span>}
+                </div>
+              )}
+              <form
+                className="mt-3 space-y-2"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  salvarCredencialAsaas();
+                }}
+              >
+                <label htmlFor="asaas-platform-key" className="block text-xs font-medium">
+                  Chave de API do Asaas
+                </label>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <div className="relative flex-1">
+                    <Input
+                      id="asaas-platform-key"
+                      type={showAsaasApiKey ? 'text' : 'password'}
+                      autoComplete="off"
+                      spellCheck={false}
+                      placeholder={asaasStatus?.configured ? 'Informe uma nova chave para substituir' : 'Cole aqui a chave de API da conta Asaas'}
+                      value={asaasApiKey}
+                      onChange={(event) => setAsaasApiKey(event.target.value)}
+                      className="pr-10"
+                      disabled={savingAsaasKey}
+                    />
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      className="absolute right-0.5 top-0.5 h-9 w-9"
+                      aria-label={showAsaasApiKey ? 'Ocultar chave' : 'Mostrar chave'}
+                      onClick={() => setShowAsaasApiKey((visible) => !visible)}
+                      disabled={savingAsaasKey}
+                    >
+                      {showAsaasApiKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </Button>
+                  </div>
+                  <Button
+                    type="submit"
+                    size="sm"
+                    className="shrink-0"
+                    disabled={savingAsaasKey || asaasApiKey.trim().length < 20}
+                  >
+                    {savingAsaasKey
+                      ? <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      : <ShieldCheck className="mr-2 h-4 w-4" />}
+                    Salvar e testar
+                  </Button>
+                </div>
+                <p className="text-xs leading-5 text-muted-foreground">
+                  Chaves de sandbox do Asaas começam com <code>$aact_hmlg</code>; as demais são tratadas como produção.
+                  A chave é testada no Asaas antes de ser salva.
+                </p>
+              </form>
             </div>
 
             <div className="space-y-1.5">

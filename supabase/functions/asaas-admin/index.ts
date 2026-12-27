@@ -3,6 +3,14 @@
 // fica em `organizations.asaas_customer_id`; cobranças continuam espelhadas em `tenant_invoices`.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
 import { ALLOWED_ORIGIN } from '../_shared/cors.ts';
+import {
+  asaasBaseUrl,
+  asaasEnvironmentFor,
+  asaasKeyHint,
+  encryptPlatformSecret,
+  loadPlatformAsaasConfig,
+  type PlatformAsaasConfig,
+} from '../_shared/platform-asaas.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
@@ -17,16 +25,7 @@ function json(data: unknown, status = 200) {
   });
 }
 
-/** Mesma convenção de `public-checkout`: chaves sandbox do Asaas começam com `$aact_hmlg`. */
-function configAsaas() {
-  const chave = (Deno.env.get('PLATFORM_ASAAS_API_KEY') || Deno.env.get('ASAAS_API_KEY') || '').trim();
-  if (!chave) return null;
-  const ambiente = chave.startsWith('$aact_hmlg') ? 'sandbox' : 'producao';
-  const base = ambiente === 'sandbox' ? 'https://api-sandbox.asaas.com/v3' : 'https://api.asaas.com/v3';
-  return { chave, base, ambiente };
-}
-
-type AsaasConfig = NonNullable<ReturnType<typeof configAsaas>>;
+type AsaasConfig = PlatformAsaasConfig;
 
 interface AsaasResult {
   ok: boolean;
@@ -61,7 +60,7 @@ function asaasError(res: AsaasResult): string {
   const desc = res.body?.errors?.[0]?.description;
   if (typeof desc === 'string' && desc.trim()) return desc.trim();
   if (res.status === 401 || res.status === 403) {
-    return 'Credencial do Asaas recusada. Confira o segredo PLATFORM_ASAAS_API_KEY.';
+    return 'Credencial do Asaas recusada. Atualize a chave de API em Configurações da plataforma.';
   }
   return `Falha na comunicação com o Asaas (HTTP ${res.status}).`;
 }
@@ -337,19 +336,25 @@ Deno.serve(async (req) => {
 
     const body = await req.json().catch(() => ({}));
     const action = typeof body?.action === 'string' ? body.action : '';
-    const asaas = configAsaas();
+    const asaas = await loadPlatformAsaasConfig(admin);
 
     if (action === 'status') {
       if (!asaas) return json({ ok: true, configured: false });
+      const metadata = {
+        source: asaas.source,
+        key_hint: asaas.keyHint,
+        updated_at: asaas.updatedAt,
+        ambiente: asaas.ambiente,
+      };
       const account = await asaasFetch(asaas, '/myAccount');
       if (!account.ok) {
-        return json({ ok: true, configured: true, connected: false, ambiente: asaas.ambiente, error: asaasError(account) });
+        return json({ ok: true, configured: true, connected: false, ...metadata, error: asaasError(account) });
       }
       return json({
         ok: true,
         configured: true,
         connected: true,
-        ambiente: asaas.ambiente,
+        ...metadata,
         conta: {
           name: account.body?.name ?? null,
           email: account.body?.email ?? account.body?.loginEmail ?? null,
@@ -358,8 +363,95 @@ Deno.serve(async (req) => {
       });
     }
 
+    if (action === 'save-credentials') {
+      const apiKey = typeof body?.api_key === 'string' ? body.api_key.trim() : '';
+      if (apiKey.length < 20) {
+        return json({ ok: false, error: 'Informe uma chave de API válida do Asaas.' }, 400);
+      }
+      if (/\s/.test(apiKey)) {
+        return json({ ok: false, error: 'A chave de API não pode conter espaços.' }, 400);
+      }
+
+      const ambiente = asaasEnvironmentFor(apiKey);
+      const base = asaasBaseUrl(ambiente);
+      let validationRes: Response;
+      try {
+        validationRes = await fetch(`${base}/myAccount`, {
+          headers: { access_token: apiKey, 'Content-Type': 'application/json' },
+        });
+      } catch (validationError) {
+        console.error('[asaas-admin] falha de rede ao validar a nova chave do Asaas', validationError);
+        return json({ ok: false, error: 'Sem conexão com o Asaas. Tente novamente.' }, 502);
+      }
+
+      let accountBody: any = null;
+      try { accountBody = await validationRes.json(); } catch { accountBody = null; }
+      if (!validationRes.ok) {
+        if (validationRes.status === 401 || validationRes.status === 403) {
+          return json({ ok: false, error: 'A chave de API foi recusada pelo Asaas. Confira se ela pertence à conta correta.' }, 400);
+        }
+        const desc = accountBody?.errors?.[0]?.description;
+        return json({
+          ok: false,
+          error: typeof desc === 'string' && desc.trim()
+            ? desc.trim()
+            : `Falha ao validar a chave no Asaas (HTTP ${validationRes.status}).`,
+        }, 400);
+      }
+
+      const now = new Date().toISOString();
+      const hint = asaasKeyHint(apiKey);
+      const accountName = accountBody?.name ?? null;
+      const accountEmail = accountBody?.email ?? accountBody?.loginEmail ?? null;
+
+      let encrypted: string;
+      try {
+        encrypted = await encryptPlatformSecret(apiKey);
+      } catch (encryptError) {
+        console.error('[asaas-admin] falha ao criptografar a chave do Asaas', encryptError);
+        return json({ ok: false, error: 'Não foi possível proteger a credencial no servidor. Tente novamente.' }, 500);
+      }
+
+      const { error: saveError } = await admin.from('platform_asaas_credentials').upsert({
+        id: 1,
+        encrypted_api_key: encrypted,
+        key_hint: hint,
+        ambiente,
+        account_name: accountName,
+        account_email: accountEmail,
+        last_tested_at: now,
+        last_error: null,
+        updated_at: now,
+        updated_by: userData.user.id,
+      }, { onConflict: 'id' });
+
+      if (saveError) {
+        console.error('[asaas-admin] falha ao salvar a credencial do Asaas no banco', saveError);
+        return json({ ok: false, error: 'Não foi possível salvar a credencial com segurança. Tente novamente.' }, 500);
+      }
+
+      await admin.from('admin_audit_log').insert({
+        action: 'platform_asaas_credentials_saved',
+        organization_id: null,
+        target_id: null,
+        performed_by: userData.user.id,
+        details: { ambiente, key_hint: hint },
+      });
+
+      return json({
+        ok: true,
+        configured: true,
+        connected: true,
+        source: 'database',
+        key_hint: hint,
+        updated_at: now,
+        ambiente,
+        conta: { name: accountName, email: accountEmail },
+      });
+    }
+
     if (!asaas) {
-      return json({ ok: false, error: 'Asaas não configurado: cadastre o segredo PLATFORM_ASAAS_API_KEY nas Edge Functions.' }, 500);
+      return json({ ok: false, error: 'Asaas não configurado: informe a chave de API em Configurações da plataforma.' }, 500);
     }
 
     if (action === 'create-customer') {

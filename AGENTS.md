@@ -590,25 +590,35 @@ painel do Admin Master) ficam fora deste padrão.
 - **Cortesia:** sempre pelos RPCs `conceder_cortesia` / `revogar_cortesia` (plano com
   `cobravel = false` + data final). **Plano comercial:** `organizations.plan_id/plan/monthly_fee/
   max_users/max_os_per_month` + status ativo, limpando campos de cortesia.
-- **Assinatura do Asaas:** o token **não** fica no banco nem é exibido no painel; vive nos
-  segredos das Edge Functions. O painel mostra a URL do webhook
-  (`/functions/v1/asaas-platform-webhook`), o último evento, os ambientes usados nas faturas e
-  o log de auditoria (`admin_audit_log`). Não recriar a tela `platform_config` (tabela não existe).
-- **Ambiente do Asaas da plataforma:** sem `platform_config`, a chave vem de
-  `PLATFORM_ASAAS_API_KEY` (ou `ASAAS_API_KEY`) e o ambiente é deduzido do prefixo:
-  `$aact_hmlg` = sandbox (`api-sandbox.asaas.com/v3`), resto = produção. Convenção usada em
-  `public-checkout`, `generate-monthly-invoices` e `create-subscription-checkout` — manter igual
-  e gravar `tenant_invoices.asaas_environment`. `status active = false` em `subscription_plans`
-  bloqueia venda/checkout do plano.
+- **Assinatura do Asaas:** a chave de API da conta da plataforma é cadastrada no painel
+  (`ConfigTab`, ação `save-credentials` da `asaas-admin`). A função valida a chave em
+  `GET /myAccount` antes de salvar, criptografa com AES-GCM (segredo
+  `AI_AGENT_ENCRYPTION_KEY` ou `SUPABASE_SERVICE_ROLE_KEY`) e grava em
+  `public.platform_asaas_credentials` (linha única `id = 1`, RLS ligada sem policies, ACL só
+  service role — nem `authenticated`/`anon` nem platform admin leem direto). A chave nunca
+  volta para o navegador; o painel mostra apenas `key_hint`, ambiente, conta e data. O painel
+  também mostra a URL do webhook (`/functions/v1/asaas-platform-webhook`), o último evento, os
+  ambientes usados nas faturas e o log de auditoria (`admin_audit_log`). Não recriar a tela
+  `platform_config` (tabela não existe).
+- **Ambiente do Asaas da plataforma:** `supabase/functions/_shared/platform-asaas.ts`
+  (`loadPlatformAsaasConfig`) é a fonte única: lê e descriptografa a credencial do painel e,
+  se não houver, cai para `PLATFORM_ASAAS_API_KEY` (ou `ASAAS_API_KEY`). O ambiente é deduzido
+  do prefixo: `$aact_hmlg` = sandbox (`api-sandbox.asaas.com/v3`), resto = produção; gravar
+  `tenant_invoices.asaas_environment`. Usam a chave da plataforma: `asaas-admin`,
+  `create-subscription-checkout`, `generate-monthly-invoices`, `public-checkout` e o fallback
+  global de `asaas` (apenas platform admin). Não voltar a ler a chave direto de `Deno.env`
+  nessas funções. `status active = false` em `subscription_plans` bloqueia venda/checkout do
+  plano.
 - **Faturamento:** "Gerar faturas do mês" chama `generate-monthly-invoices` (rotina mensal);
   ciclos semestral/anual entram pelo checkout da assinatura.
 - **Cliente Asaas por tenant:** `organizations.asaas_customer_id` (+ `asaas_customer_synced_at`,
   `asaas_customer_error`) guarda o cliente da empresa na conta Asaas da plataforma; gatilho
   `protect_org_asaas_fields` só deixa platform admin (JWT) ou service role alterar esses campos.
   Toda operação privilegiada com o Asaas no painel passa pela Edge Function `asaas-admin`
-  (`status`, `create-customer`, `sync-customers`, `sync-invoices`, `cancel-invoice`), que exige
-  `platform_admin`. Asaas é a fonte de verdade das cobranças; `tenant_invoices` é espelho, e o
-  efeito de negócio do pagamento (plano/bloqueio) continua no `asaas-platform-webhook`.
+  (`status`, `save-credentials`, `create-customer`, `sync-customers`, `sync-invoices`,
+  `cancel-invoice`), que exige `platform_admin`. Asaas é a fonte de verdade das cobranças;
+  `tenant_invoices` é espelho, e o efeito de negócio do pagamento (plano/bloqueio) continua no
+  `asaas-platform-webhook`.
 - **Tipos gerados:** `src/integrations/supabase/types.ts` está defasado (faltam
   `checkout_sessions`, `payment_webhook_events`, colunas de cortesia/planos e os RPCs de
   cortesia). Nessas consultas o padrão é cast `as any` no builder; ao regenerar os tipos,

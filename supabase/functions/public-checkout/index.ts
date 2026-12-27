@@ -9,6 +9,7 @@
 // O token do link nunca é gravado em texto puro: a tabela guarda apenas o SHA-256.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
 import { ALLOWED_ORIGIN } from '../_shared/cors.ts';
+import { loadPlatformAsaasConfig } from '../_shared/platform-asaas.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
@@ -93,14 +94,6 @@ function validarPagador(p: Pagador): string | null {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email)) return 'Informe um e-mail válido para receber o comprovante.';
   if (p.telefone && p.telefone.length < 10) return 'Telefone incompleto: informe DDD + número.';
   return null;
-}
-
-function chaveAsaas(): { chave: string; base: string; ambiente: string } | null {
-  const chave = Deno.env.get('PLATFORM_ASAAS_API_KEY') || Deno.env.get('ASAAS_API_KEY') || '';
-  if (!chave) return null;
-  const ambiente = chave.startsWith('$aact_hmlg') ? 'sandbox' : 'producao';
-  const base = ambiente === 'sandbox' ? 'https://api-sandbox.asaas.com/v3' : 'https://api.asaas.com/v3';
-  return { chave, base, ambiente };
 }
 
 async function buscarPlano(admin: any, slug: string) {
@@ -278,7 +271,7 @@ async function infoSessao(admin: any, sessao: any) {
   const { data: dono } = await admin
     .from('profiles').select('email, nome').eq('id', org?.owner_id).maybeSingle();
 
-  const asaas = chaveAsaas();
+  const asaas = await loadPlatformAsaasConfig(admin);
   const pagamento = sessao.asaas_charge_id && asaas
     ? await detalhesCobranca(asaas.base, asaas.chave, sessao.asaas_charge_id)
     : null;
@@ -329,9 +322,9 @@ async function statusSessao(admin: any, sessao: any) {
 async function gerarCobranca(admin: any, sessao: any, body: any) {
   if (sessao.status === 'paid') return json({ ok: true, status: 'paid', pagamento: null });
 
-  const asaas = chaveAsaas();
+  const asaas = await loadPlatformAsaasConfig(admin);
   if (!asaas) {
-    console.error('[public-checkout] PLATFORM_ASAAS_API_KEY ausente');
+    console.error('[public-checkout] credencial Asaas da plataforma ausente');
     return json({ error: 'Pagamento indisponível no momento. Fale com o suporte.' }, 503);
   }
 

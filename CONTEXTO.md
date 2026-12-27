@@ -1279,3 +1279,35 @@ configurado; cancelar nota. `supabase/config.toml` ainda tem `verify_jwt = true`
 depende de autorização). Seguem pendentes CAPTCHA/widget, rate limit distribuído e remoção das
 colunas/tabelas legadas; avaliar backfill de `os_historico.organization_id` (337 linhas legadas
 nulas). Registro em `docs/commits/auditoria-isolamento-quarta-rodada.md`.
+
+## 2026-12-27 — Credencial Asaas da plataforma configurada pelo painel
+
+**Pedido.** Configurar a integração Asaas pelo próprio painel administrativo, sem abrir o
+painel do Supabase para cadastrar `PLATFORM_ASAAS_API_KEY`.
+
+**Banco (aplicado).** Nova tabela `public.platform_asaas_credentials` (linha única `id = 1`):
+`encrypted_api_key`, `key_hint`, `ambiente`, `account_name`, `account_email`,
+`last_tested_at`, `last_error`, `updated_at`, `updated_by`. RLS ligada **sem policies**; ACL
+apenas `service_role` (revogado de `anon`/`authenticated`). A chave é criptografada com
+AES-GCM no servidor usando `AI_AGENT_ENCRYPTION_KEY` ou, na ausência,
+`SUPABASE_SERVICE_ROLE_KEY`.
+
+**Edge Functions.** Novo helper `supabase/functions/_shared/platform-asaas.ts` com
+`loadPlatformAsaasConfig`, criptografia/descriptografia e detecção de ambiente
+(`$aact_hmlg` = sandbox). `asaas-admin` ganhou a ação `save-credentials`: valida a chave em
+`GET /myAccount`, salva criptografada e registra auditoria
+(`platform_asaas_credentials_saved`, sem segredo). A ação `status` devolve `source`
+(`database`/`environment`), `key_hint`, `ambiente`, `conta` e `updated_at`. Passaram a usar o
+helper: `asaas-admin`, `create-subscription-checkout`, `generate-monthly-invoices`,
+`public-checkout` e o fallback global de `asaas` (somente platform admin). Variáveis de
+ambiente continuam como fallback legado; a credencial do painel tem prioridade.
+
+**Painel.** `src/components/admin/ConfigTab.tsx` trocou o bloco "Credenciais protegidas" e o
+botão para o Supabase por um formulário de chave de API (mostrar/ocultar, salvar e testar),
+com indicação de origem, máscara (`••••••••1234`), ambiente e data da última atualização.
+
+**Verificado.** Tabela com RLS ligada e sem grants para `anon`/`authenticated`;
+`service_role` com BYPASSRLS; nenhuma função de plataforma lê a chave diretamente fora do
+helper. Sem runner: lint/tsc/build/testes e teste manual com Asaas (salvar chave sandbox/
+produção, status conectado, gerar fatura e checkout) ficam pendentes.
+Registro em `docs/commits/asaas-credencial-painel-plataforma.md`.

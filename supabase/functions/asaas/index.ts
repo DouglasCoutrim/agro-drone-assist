@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { corsHeaders } from "../_shared/cors.ts";
+import { loadPlatformAsaasConfig } from "../_shared/platform-asaas.ts";
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -80,10 +81,10 @@ serve(async (req) => {
 
   // Fallback apenas para platform admins (operação global da plataforma).
   if (!asaasKey && isPlatformAdmin) {
-    const globalKey = Deno.env.get('ASAAS_API_KEY');
-    if (globalKey) {
-      asaasKey = globalKey;
-      asaasEnv = globalKey.startsWith('$aact_hmlg') ? 'sandbox' : 'producao';
+    const platformAsaas = await loadPlatformAsaasConfig(serviceClient);
+    if (platformAsaas) {
+      asaasKey = platformAsaas.chave;
+      asaasEnv = platformAsaas.ambiente;
     }
   }
 

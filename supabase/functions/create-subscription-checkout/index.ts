@@ -1,19 +1,11 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { ALLOWED_ORIGIN } from '../_shared/cors.ts';
+import { loadPlatformAsaasConfig } from '../_shared/platform-asaas.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
-
-/** Mesma convenção de `public-checkout`: chaves sandbox do Asaas começam com `$aact_hmlg`. */
-function configAsaas(): { chave: string; base: string; ambiente: string } | null {
-  const chave = (Deno.env.get('PLATFORM_ASAAS_API_KEY') || Deno.env.get('ASAAS_API_KEY') || '').trim();
-  if (!chave) return null;
-  const ambiente = chave.startsWith('$aact_hmlg') ? 'sandbox' : 'producao';
-  const base = ambiente === 'sandbox' ? 'https://api-sandbox.asaas.com/v3' : 'https://api.asaas.com/v3';
-  return { chave, base, ambiente };
-}
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
@@ -42,8 +34,11 @@ Deno.serve(async (req) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
     );
 
-    const asaas = configAsaas();
-    if (!asaas) return json({ error: 'Asaas não configurado' }, 500);
+    const asaas = await loadPlatformAsaasConfig(admin);
+    if (!asaas) {
+      console.error('[create-subscription-checkout] credencial Asaas da plataforma ausente');
+      return json({ error: 'Pagamento indisponível no momento. Fale com o suporte.' }, 503);
+    }
 
     const { data: profile } = await admin.from('profiles').select('organization_id, email, nome').eq('id', userId).maybeSingle();
     if (!profile?.organization_id) return json({ error: 'Sem organização' }, 400);

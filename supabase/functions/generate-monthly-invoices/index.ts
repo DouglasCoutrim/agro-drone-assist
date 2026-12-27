@@ -1,19 +1,11 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
 import { ALLOWED_ORIGIN } from '../_shared/cors.ts';
+import { loadPlatformAsaasConfig } from '../_shared/platform-asaas.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
-
-/** Mesma convenção de `public-checkout`: chaves sandbox do Asaas começam com `$aact_hmlg`. */
-function configAsaas(): { chave: string; base: string; ambiente: string } | null {
-  const chave = (Deno.env.get('PLATFORM_ASAAS_API_KEY') || Deno.env.get('ASAAS_API_KEY') || '').trim();
-  if (!chave) return null;
-  const ambiente = chave.startsWith('$aact_hmlg') ? 'sandbox' : 'producao';
-  const base = ambiente === 'sandbox' ? 'https://api-sandbox.asaas.com/v3' : 'https://api.asaas.com/v3';
-  return { chave, base, ambiente };
-}
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
@@ -39,7 +31,7 @@ Deno.serve(async (req) => {
     if (vencimento < today) vencimento.setMonth(vencimento.getMonth() + 1);
     const vencimentoStr = vencimento.toISOString().slice(0, 10);
 
-    const asaas = configAsaas();
+    const asaas = await loadPlatformAsaasConfig(admin);
 
     // Permite gerar para uma única empresa (botão do painel); sem filtro, gera para todas.
     const body = await req.json().catch(() => ({}));
@@ -80,7 +72,7 @@ Deno.serve(async (req) => {
       let chargeError: string | null = null;
 
       if (!asaas) {
-        chargeError = 'Asaas não configurado (segredo da plataforma ausente).';
+        chargeError = 'Asaas não configurado. Informe a chave de API em Configurações da plataforma.';
       } else if (!org.asaas_customer_id && !profile?.email) {
         chargeError = 'Responsável pela empresa sem e-mail cadastrado.';
       } else {

@@ -59,7 +59,7 @@ export default function Assinatura() {
       setPolling(true);
       toast.success('Cobrança gerada! Pague para ativar.');
     } catch (e: any) {
-      toast.error(e?.message ?? 'Falha ao gerar cobrança');
+      toast.error(await mensagemDoErroFuncao(e, 'Falha ao gerar cobrança'));
     } finally {
       setLoadingPlan(null);
     }
