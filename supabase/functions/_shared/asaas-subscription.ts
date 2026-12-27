@@ -100,6 +100,38 @@ export async function findSubscriptionPayment(
   return null;
 }
 
+/**
+ * Atualiza valor/ciclo/descrição de uma assinatura existente (ex.: troca de plano no painel).
+ * `updatePendingPayments: false` preserva a cobrança do ciclo atual que já foi gerada.
+ */
+export async function updatePlatformSubscription(
+  asaas: AsaasCredential,
+  subscriptionId: string,
+  input: { value: number; cycle: unknown; description?: string },
+): Promise<{ ok: boolean; status: number; error: string | null }> {
+  const res = await fetch(
+    `${asaas.base}/subscriptions/${encodeURIComponent(subscriptionId)}`,
+    {
+      method: 'POST',
+      headers: { access_token: asaas.chave, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        value: input.value,
+        cycle: asaasCycle(input.cycle),
+        ...(input.description ? { description: input.description } : {}),
+        updatePendingPayments: false,
+      }),
+    },
+  ).catch(() => null);
+
+  const body = res ? await res.json().catch(() => null) : null;
+  if (!res || !res.ok) {
+    const detalhe = body?.errors?.[0]?.description
+      || `Falha ao atualizar a assinatura no Asaas (${res?.status ?? 'sem resposta'})`;
+    return { ok: false, status: res?.status ?? 0, error: detalhe };
+  }
+  return { ok: true, status: res.status, error: null };
+}
+
 /** Remove a assinatura no Asaas (para as cobranças futuras). 404 conta como removida. */
 export async function cancelPlatformSubscription(
   asaas: AsaasCredential,

@@ -254,7 +254,8 @@ export default function CheckoutPublico() {
                       {formatCurrency((valor ?? 0) / cicloMeses)} por mês).{' '}
                     </>
                   )}
-                  A próxima cobrança vence em {vencimentoFormatado}.
+                  A assinatura é recorrente (PIX, boleto ou cartão, à sua escolha na página de pagamento):
+                  as próximas cobranças são geradas automaticamente. A primeira vence em {vencimentoFormatado}.
                 </li>
                 <li>
                   <strong className="text-foreground">Cancelamento:</strong> dentro do sistema, na tela Assinatura. O

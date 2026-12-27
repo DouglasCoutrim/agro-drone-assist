@@ -700,7 +700,7 @@ painel do Admin Master) ficam fora deste padrão.
   `protect_org_asaas_fields` só deixa platform admin (JWT) ou service role alterar esses campos.
   Toda operação privilegiada com o Asaas no painel passa pela Edge Function `asaas-admin`
   (`status`, `save-credentials`, `generate-webhook-token`, `create-customer`, `sync-customers`,
-  `sync-invoices`, `cancel-invoice`), que exige `platform_admin`. Asaas é a fonte de verdade
+  `sync-invoices`, `cancel-invoice`, `sync-subscription`), que exige `platform_admin`. Asaas é a fonte de verdade
   das cobranças; `tenant_invoices` é espelho, e o efeito de negócio do pagamento
   (plano/bloqueio) continua no `asaas-platform-webhook`.
 - **Tipos gerados:** `src/integrations/supabase/types.ts` está defasado (faltam
@@ -729,6 +729,11 @@ painel do Admin Master) ficam fora deste padrão.
   - **Cancelar/reativar:** `cancel-subscription` remove a assinatura no Asaas (`DELETE
     /subscriptions/{id}`) ao cancelar (senão o Asaas cobraria o próximo ciclo) e a recria ao
     reativar com plano, ciclo e forma de pagamento salvos.
+  - **Consistência no painel:** `asaas-admin` ação `sync-subscription` alinha a assinatura ao
+    estado da empresa — atualiza valor/ciclo/descrição (`updatePlatformSubscription`,
+    `updatePendingPayments: false`) ou remove a assinatura quando VIP/cortesia ativa/plano não
+    cobrável/cancelada. `TenantsTab` chama essa ação após alterar plano, conceder cortesia e
+    alternar VIP.
   - **Financeiro da plataforma:** `platform_cost_settings` (linha única com plano Focus: base
     119,90, 3 CNPJs, 100 docs/CNPJ, 39,90 por CNPJ extra, 0,11 por doc extra e
     `focus_payer_organization_id` — empresa que paga a fatura Focus pela plataforma),

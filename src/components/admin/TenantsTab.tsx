@@ -236,10 +236,30 @@ export default function TenantsTab() {
     return true;
   }, [fetchData]);
 
+  /** Alinha a assinatura recorrente no Asaas ao estado atual da empresa (valor, ciclo ou cancelamento). */
+  const syncAsaasSubscription = useCallback(async (orgId: string, temAssinatura: boolean) => {
+    if (!temAssinatura) return;
+    try {
+      const { data, error } = await supabase.functions.invoke('asaas-admin', {
+        body: { action: 'sync-subscription', organization_id: orgId },
+      });
+      const falha = error || (data as any)?.ok === false;
+      if (falha) {
+        const detalhe = (data as any)?.error || (error as any)?.message || 'erro desconhecido';
+        toast.warning(`A assinatura no Asaas não foi sincronizada: ${detalhe}`);
+      }
+    } catch (e: any) {
+      toast.warning(`A assinatura no Asaas não foi sincronizada: ${e?.message || 'erro desconhecido'}`);
+    }
+  }, []);
+
   const toggleVip = async (org: Org) => {
     const patch = { is_vip: !org.is_vip };
     const ok = await updateOrg(org, patch, !org.is_vip ? 'Liberação VIP ativada' : 'Liberação VIP removida');
-    if (ok) await logAudit('tenant_vip_toggled', org.id, { is_vip: !org.is_vip });
+    if (ok) {
+      await logAudit('tenant_vip_toggled', org.id, { is_vip: !org.is_vip });
+      await syncAsaasSubscription(org.id, !!org.asaas_subscription_id);
+    }
   };
 
   const confirmStatusChange = async () => {
@@ -295,6 +315,7 @@ export default function TenantsTab() {
         to_plan: plan.slug,
         monthly_fee: plan.monthly_price,
       });
+      await syncAsaasSubscription(org.id, !!org.asaas_subscription_id);
       setPlanDialog(null);
     }
   };
@@ -316,6 +337,7 @@ export default function TenantsTab() {
     toast.success(`Cortesia concedida até ${formatDate(until)}`);
     setCourtesyDialog(null);
     await fetchData();
+    await syncAsaasSubscription(org.id, !!org.asaas_subscription_id);
   };
 
   const revokeCourtesy = async (org: Org) => {
@@ -1092,7 +1114,8 @@ export default function TenantsTab() {
               </SelectContent>
             </Select>
             <p className="text-xs text-muted-foreground">
-              Para liberar um plano sem cobrança, use “Conceder cortesia”.
+              Para liberar um plano sem cobrança, use “Conceder cortesia”. Empresas com assinatura
+              recorrente no Asaas têm o valor da assinatura atualizado para o novo plano.
             </p>
           </div>
           <DialogFooter>
@@ -1111,6 +1134,7 @@ export default function TenantsTab() {
             <DialogTitle>Conceder cortesia — {courtesyDialog?.org.name}</DialogTitle>
             <DialogDescription>
               A empresa fica com o plano escolhido sem mensalidade até a data final informada.
+              Se houver assinatura recorrente no Asaas, ela é removida para não haver cobrança durante a cortesia.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">

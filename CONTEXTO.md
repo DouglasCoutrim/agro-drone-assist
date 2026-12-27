@@ -1513,3 +1513,17 @@ dados reais (AGROTECHNICA: 18 emitidos + 7 recebidos em 2026-12).
 `billingType: UNDEFINED` e `cycle: SEMIANNUAL`. Selecionar a empresa parceira pagadora e lançar a
 fatura real na aba Financeiro da Plataforma. Roteiro em
 `docs/commits/assinatura-recorrente-e-financeiro-focus.md`.
+
+**Follow-up (mesma sessão).**
+- `_shared/asaas-subscription.ts` ganhou `updatePlatformSubscription` (`POST
+  /subscriptions/{id}`, `updatePendingPayments: false`).
+- `asaas-admin` ganhou a ação `sync-subscription`: atualiza valor/ciclo/descrição da assinatura
+  (troca de plano) ou remove a assinatura (VIP, cortesia ativa, plano não cobrável, empresa
+  cancelada), limpando os campos da org; auditoria `asaas_subscription_synced` /
+  `asaas_subscription_sync_failed`. `TenantsTab` chama após alterar plano, conceder cortesia e
+  alternar VIP, com aviso em caso de falha.
+- `asaas-platform-webhook`: renovação só cria fatura local se a org não estiver `canceled` nem
+  com `cancel_at_period_end`.
+- `CheckoutPublico`: texto de renovação deixou claro que a assinatura é recorrente (PIX, boleto
+  ou cartão à escolha na página de pagamento).
+- `run_build` passou (snapshot isolado); `run_type_checks` sem erros nos arquivos alterados.

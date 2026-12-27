@@ -107,7 +107,7 @@ Deno.serve(async (req) => {
     if (subscriptionId) {
       const { data: orgSub } = await admin
         .from('organizations')
-        .select('id, plan, billing_cycle, name')
+        .select('id, plan, billing_cycle, name, status, cancel_at_period_end')
         .eq('asaas_subscription_id', subscriptionId)
         .maybeSingle();
       subscriptionOrg = orgSub ?? null;
@@ -134,7 +134,8 @@ Deno.serve(async (req) => {
       }
 
       // Renovação gerada pelo Asaas antes de existir fatura local: cria a fatura da competência.
-      if (!invoice && subscriptionOrg?.id) {
+      // Empresas canceladas (ou com cancelamento agendado) não geram mais faturas locais.
+      if (!invoice && subscriptionOrg?.id && subscriptionOrg.status !== 'canceled' && !subscriptionOrg.cancel_at_period_end) {
         const planSlugSub = PLANOS_PUBLICOS.includes(String(subscriptionOrg.plan)) ? String(subscriptionOrg.plan) : null;
         const { data: criada } = await admin.from('tenant_invoices').insert({
           organization_id: subscriptionOrg.id,

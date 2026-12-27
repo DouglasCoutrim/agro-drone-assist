@@ -13,6 +13,8 @@ import {
   type PlatformAsaasConfig,
 } from '../_shared/platform-asaas.ts';
 import { customerPayloadFromContact, loadOrgContact } from '../_shared/asaas-customer.ts';
+import { cancelPlatformSubscription, updatePlatformSubscription } from '../_shared/asaas-subscription.ts';
+import { amountForCycle, normalizeCycle, ymd } from '../_shared/subscription-cycle.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
@@ -262,6 +264,81 @@ async function cancelInvoice(admin: any, asaas: AsaasConfig, invoiceId: string):
     return { ok: false, status: 500, error: 'Cobrança removida no Asaas, mas a fatura local não foi atualizada.' };
   }
   return { ok: true, invoice };
+}
+
+interface SyncSubscriptionResult {
+  ok: boolean;
+  action?: 'canceled' | 'updated' | 'none' | 'cleared';
+  subscription_id?: string | null;
+  error?: string;
+}
+
+/**
+ * Mantém a assinatura recorrente no Asaas coerente com a empresa:
+ * - plano pago em dia → atualiza valor/ciclo/descrição (troca de plano, revogação de cortesia);
+ * - VIP, cortesia ativa ou plano não cobrável → remove a assinatura para não cobrar mais.
+ */
+async function syncSubscription(admin: any, asaas: AsaasConfig, orgId: string): Promise<SyncSubscriptionResult> {
+  const { data: org } = await admin
+    .from('organizations')
+    .select('id, plan, monthly_fee, billing_cycle, is_vip, cortesia_ate, status, asaas_subscription_id')
+    .eq('id', orgId)
+    .maybeSingle();
+  if (!org) return { ok: false, error: 'Empresa não encontrada.' };
+
+  const subId = org.asaas_subscription_id ? String(org.asaas_subscription_id) : null;
+  if (!subId) return { ok: true, action: 'none', subscription_id: null };
+
+  const cortesiaAtiva = !!org.cortesia_ate && String(org.cortesia_ate).slice(0, 10) >= ymd(new Date());
+  const { data: plano } = await admin
+    .from('subscription_plans')
+    .select('name, cobravel, monthly_price')
+    .eq('slug', org.plan)
+    .maybeSingle();
+  const precoMensal = Number(org.monthly_fee) > 0 ? Number(org.monthly_fee) : Number(plano?.monthly_price ?? 0);
+  const cobravel = plano ? plano.cobravel === true : Number(org.monthly_fee) > 0;
+  const deveCobrar = !org.is_vip && !cortesiaAtiva && org.status !== 'canceled' && cobravel && precoMensal > 0;
+
+  if (!deveCobrar) {
+    const rem = await cancelPlatformSubscription(asaas, subId);
+    if (!rem.ok) {
+      return {
+        ok: false,
+        action: 'canceled',
+        subscription_id: subId,
+        error: `Não foi possível remover a assinatura no Asaas (HTTP ${rem.status}).`,
+      };
+    }
+    await admin.from('organizations')
+      .update({ asaas_subscription_id: null, asaas_subscription_status: null })
+      .eq('id', org.id)
+      .eq('asaas_subscription_id', subId);
+    return { ok: true, action: 'canceled', subscription_id: subId };
+  }
+
+  const cycle = normalizeCycle(org.billing_cycle);
+  const valor = amountForCycle(precoMensal, cycle);
+  const upd = await updatePlatformSubscription(asaas, subId, {
+    value: valor,
+    cycle,
+    description: `Assinatura ${plano?.name ?? org.plan} - ${cycle}`,
+  });
+  if (!upd.ok) {
+    if (upd.status === 404) {
+      await admin.from('organizations')
+        .update({ asaas_subscription_id: null, asaas_subscription_status: null })
+        .eq('id', org.id)
+        .eq('asaas_subscription_id', subId);
+      return { ok: true, action: 'cleared', subscription_id: subId };
+    }
+    return {
+      ok: false,
+      action: 'updated',
+      subscription_id: subId,
+      error: upd.error || 'Falha ao atualizar a assinatura no Asaas.',
+    };
+  }
+  return { ok: true, action: 'updated', subscription_id: subId };
 }
 
 Deno.serve(async (req) => {
@@ -537,6 +614,25 @@ Deno.serve(async (req) => {
         });
       }
       return json({ ok: true, already: result.already === true });
+    }
+
+    if (action === 'sync-subscription') {
+      const orgId = typeof body?.organization_id === 'string' ? body.organization_id : '';
+      if (!orgId) return json({ ok: false, error: 'Informe a empresa.' }, 400);
+      const result = await syncSubscription(admin, asaas, orgId);
+      if (result.action && result.action !== 'none') {
+        await admin.from('admin_audit_log').insert({
+          action: result.ok ? 'asaas_subscription_synced' : 'asaas_subscription_sync_failed',
+          organization_id: orgId,
+          target_id: result.subscription_id ?? orgId,
+          performed_by: userData.user.id,
+          details: { result: result.action, error: result.error ?? null },
+        });
+      }
+      if (!result.ok) {
+        return json({ ok: false, error: result.error || 'Falha ao sincronizar a assinatura no Asaas.' }, 502);
+      }
+      return json(result);
     }
 
     return json({ ok: false, error: 'Ação inválida.' }, 400);

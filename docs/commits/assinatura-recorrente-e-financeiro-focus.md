@@ -116,10 +116,32 @@ Migration `supabase/migrations/20261227210000_financeiro_plataforma.sql`:
 - **`src/components/layout/PlatformSidebar.tsx`** — item "Financeiro da Plataforma" (ícone
   `Wallet`) na seção FINANCEIRO.
 
+## Follow-up — consistência da assinatura com ações do painel
+- **`_shared/asaas-subscription.ts`**: novo `updatePlatformSubscription` (`POST /subscriptions/{id}`
+  com valor/ciclo/descrição e `updatePendingPayments: false` para preservar a cobrança do ciclo
+  já gerada).
+- **`asaas-admin`**: nova ação `sync-subscription` (platform admin). Lê a empresa e decide:
+  - VIP, cortesia ativa, plano não cobrável, `monthly_fee` zero ou empresa `canceled` → remove a
+    assinatura no Asaas e limpa `asaas_subscription_id`/`_status` (deixa de cobrar);
+  - caso contrário → atualiza valor (`amountForCycle(monthly_fee, billing_cycle)`), ciclo e
+    descrição da assinatura existente (404 limpa o vínculo local).
+  - Auditoria `asaas_subscription_synced` / `asaas_subscription_sync_failed`.
+- **`TenantsTab`**: chama `sync-subscription` depois de **Alterar plano**, **Conceder cortesia**
+  e **Liberação VIP** (quando a empresa tem assinatura), com aviso `toast.warning` se o Asaas
+  falhar; textos dos diálogos explicam a sincronização.
+- **`asaas-platform-webhook`**: renovação só cria fatura local se a empresa não estiver
+  `canceled` nem com `cancel_at_period_end = true` (evita fatura fantasma após cancelamento).
+- **`CheckoutPublico`**: item “Renovação” agora explica que a assinatura é recorrente (PIX,
+  boleto ou cartão, à escolha na página de pagamento) e que a próxima cobrança é automática.
+
 ## Verificação
 - `run_type_checks` sem erros nos arquivos novos/alterados (restam 42 erros pré-existentes
   fora do escopo). SQL aplicado e consulta da RPC validada com dados reais (AGROTECHNICA:
   18 emitidos + 7 recebidos em 2026-12).
+- `run_build` (produção, snapshot isolado) passou. Edge Functions publicadas pelo Dyad:
+  `_shared/asaas-subscription.ts`, `create-subscription-checkout`, `public-checkout`,
+  `asaas-platform-webhook`, `cancel-subscription`, `generate-monthly-invoices`
+  (`asaas-admin` republicada com a ação `sync-subscription`).
 
 ## Pendências / validação manual recomendada
 - Sem runner: `npm run lint`, `npm run build`, testes unitários e e2e não executados.
