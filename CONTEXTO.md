@@ -1426,3 +1426,45 @@ vencimento no fim do mês); mock de `check-overdue-tenants` com `or`/`neq`.
 **Pendente.** Sem runner: lint, tsc, build, testes, e2e e `bun test`; roteiro manual no sandbox
 do Asaas em `docs/commits/validacao-checkout-assinatura.md`. `cancel-subscription` continua
 marcando `canceled` na hora (fora do escopo).
+
+## 2026-12-27 (3) — Cancelamento da assinatura ao fim do período pago
+
+**Pedido.** Transformar o "Cancelar assinatura" em cancelamento programado para o fim do período
+pago, fechando o furo em que `canceled` não era bloqueado em lugar nenhum (acesso grátis para
+sempre).
+
+**Banco (aplicado).** `organizations` ganhou `cancel_at_period_end` (default `false`) e
+`canceled_at`; `protect_org_billing_fields()` recriada incluindo os dois campos (tenant não altera
+pela Data API); `conceder_cortesia()` passou a limpar o agendamento. Migration registrada em
+`supabase/migrations/20261227190000_cancelamento_fim_periodo.sql`.
+
+**Edge Functions.**
+- `cancel-subscription`: aceita `{ action: 'cancel' | 'reactivate' }`. Cancelar empresa paga agenda
+  `cancel_at_period_end = true` mantendo acesso até `next_due_date` (preenche com
+  `addCycleMonths` se vazio); teste grátis ou período já vencido cancela na hora; reativar limpa o
+  agendamento sem cobrança. Auditorias `subscription_canceled` e `subscription_reactivated`.
+- `check-overdue-tenants`: nova etapa suspende quem tem `cancel_at_period_end = true` e
+  `next_due_date < hoje` (`status = 'canceled'`, `subscription_status = 'canceled'`, `blocked_*`,
+  `cancel_at_period_end = false`; auditoria `subscription_canceled_effective`).
+- `generate-monthly-invoices`: ignora `cancel_at_period_end = true`.
+- `asaas-platform-webhook`: ao confirmar pagamento limpa `cancel_at_period_end`/`canceled_at`.
+
+**Frontend.** `ProtectedRoute` passa a redirecionar `canceled` para `/mensalidade-em-atraso`
+(como `blocked`); `/assinatura` ganhou faixa "Assinatura cancelada — acesso até dd/mm/aaaa",
+botão **Reativar assinatura** no lugar de "Plano atual" quando o cancelamento está agendado,
+diálogo com a data-limite e reload após cancelar/reativar; `/mensalidade-em-atraso` reconhece
+cancelamento (título próprio, texto de fim do período/teste e "Escolher um plano e assinar").
+`useOrganization`/`types.ts` com os campos novos.
+
+**Painel.** `TenantsTab`: badge "Cancelada (acesso até …)", filtro "Cancelando", bloco
+"Cancelamento agendado" no detalhe, "Reativar acesso" para empresa cancelada, e ações
+(desbloquear/reativar, alterar plano, cortesia) limpam o agendamento. `OverviewTab`: MRR exclui
+agendadas para cancelar.
+
+**Testes.** `run_type_checks` sem erros nos arquivos alterados (42 erros pré-existentes fora do
+escopo); `check-overdue-tenants/index.test.ts` atualizado para a nova consulta.
+
+**Pendente.** Sem runner: `npm run lint`, build, `npm test`, `bun test`, e2e. Roteiro manual em
+`docs/commits/cancelamento-fim-periodo.md`. Deploy das funções alteradas
+(`cancel-subscription`, `generate-monthly-invoices`, `check-overdue-tenants`,
+`asaas-platform-webhook`).

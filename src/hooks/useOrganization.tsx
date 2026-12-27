@@ -16,6 +16,8 @@ export interface Organization {
   monthly_fee: number;
   blocked_at: string | null;
   blocked_reason: string | null;
+  cancel_at_period_end?: boolean | null;
+  canceled_at?: string | null;
   max_users: number;
   max_os_per_month: number;
 }

@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
 import { ALLOWED_ORIGIN } from '../_shared/cors.ts';
+import { addCycleMonths, ymd } from '../_shared/subscription-cycle.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
@@ -51,39 +52,144 @@ Deno.serve(async (req) => {
       .maybeSingle();
     if (!adminRole) return json({ error: 'Apenas administradores podem cancelar a assinatura' }, 403);
 
+    const body = await req.json().catch(() => ({}));
+    const action = body?.action === 'reactivate' ? 'reactivate' : 'cancel';
+
     const { data: org } = await admin
       .from('organizations')
-      .select('id, status, subscription_status, plan, plan_id')
+      .select('id, status, subscription_status, plan, plan_id, next_due_date, billing_cycle, cancel_at_period_end, canceled_at')
       .eq('id', profile.organization_id)
       .maybeSingle();
     if (!org) return json({ error: 'Organização não encontrada' }, 404);
 
+    const agora = new Date();
+    const agoraIso = agora.toISOString();
+    const hoje = ymd(agora);
+
+    if (action === 'reactivate') {
+      if (org.status !== 'active') {
+        return json({ error: 'A assinatura não está ativa. Escolha um plano para reativar o acesso.' }, 400);
+      }
+      if (!org.cancel_at_period_end) {
+        return json({ error: 'A assinatura não está marcada para cancelamento.' }, 400);
+      }
+
+      const { error: updateError } = await admin
+        .from('organizations')
+        .update({ cancel_at_period_end: false, canceled_at: null })
+        .eq('id', org.id);
+      if (updateError) throw updateError;
+
+      await admin.from('admin_audit_log').insert({
+        action: 'subscription_reactivated',
+        organization_id: org.id,
+        target_id: org.id,
+        performed_by: userId,
+        details: { previous_canceled_at: org.canceled_at, next_due_date: org.next_due_date },
+        created_at: agoraIso,
+      });
+
+      return json({ ok: true, action: 'reactivated', message: 'Assinatura reativada com sucesso.' });
+    }
+
+    // action === 'cancel'
     if (org.status === 'canceled') return json({ error: 'Assinatura já cancelada' }, 400);
 
-    // Cancela a assinatura: mantém o acesso até o fim do período pago
+    const emTeste =
+      org.status === 'trial' ||
+      org.subscription_status === 'trial' ||
+      org.subscription_status === 'trialing';
+
+    if (!emTeste && org.cancel_at_period_end) {
+      return json({
+        ok: true,
+        action: 'scheduled',
+        alreadyScheduled: true,
+        ends_at: org.next_due_date,
+        message: 'O cancelamento já está agendado para o fim do período pago.',
+      });
+    }
+
+    const cancelarAgora = async (motivo: string) => {
+      const { error } = await admin
+        .from('organizations')
+        .update({
+          status: 'canceled',
+          subscription_status: 'canceled',
+          cancel_at_period_end: false,
+          canceled_at: agoraIso,
+          blocked_at: agoraIso,
+          blocked_reason: motivo,
+        })
+        .eq('id', org.id);
+      if (error) throw error;
+
+      await admin.from('admin_audit_log').insert({
+        action: 'subscription_canceled',
+        organization_id: org.id,
+        target_id: org.id,
+        performed_by: userId,
+        details: {
+          mode: 'immediate',
+          trial: emTeste,
+          previous_plan: org.plan,
+          previous_status: org.subscription_status,
+        },
+        created_at: agoraIso,
+      });
+    };
+
+    if (emTeste) {
+      await cancelarAgora('Assinatura cancelada durante o teste grátis.');
+      return json({
+        ok: true,
+        action: 'canceled',
+        message: 'Assinatura cancelada. Escolha um plano para voltar a usar o sistema.',
+      });
+    }
+
+    // Fim do período já pago: mantém o acesso até next_due_date (ou fim do ciclo contratado).
+    const endsAt = org.next_due_date || addCycleMonths(agora, org.billing_cycle);
+
+    if (String(endsAt).slice(0, 10) <= hoje) {
+      await cancelarAgora('Assinatura cancelada. Escolha um plano para reativar o acesso.');
+      return json({
+        ok: true,
+        action: 'canceled',
+        message: 'Assinatura cancelada. Escolha um plano para voltar a usar o sistema.',
+      });
+    }
+
     const { error: updateError } = await admin
       .from('organizations')
       .update({
-        status: 'canceled',
-        subscription_status: 'canceled',
-        blocked_at: null,
-        blocked_reason: null,
+        cancel_at_period_end: true,
+        canceled_at: agoraIso,
+        next_due_date: endsAt,
       })
-      .eq('id', profile.organization_id);
-
+      .eq('id', org.id);
     if (updateError) throw updateError;
 
-    // Log de auditoria
     await admin.from('admin_audit_log').insert({
       action: 'subscription_canceled',
-      organization_id: profile.organization_id,
-      target_id: profile.organization_id,
+      organization_id: org.id,
+      target_id: org.id,
       performed_by: userId,
-      details: { previous_plan: org.plan, previous_status: org.subscription_status },
-      created_at: new Date().toISOString(),
+      details: {
+        mode: 'end_of_period',
+        ends_at: endsAt,
+        previous_plan: org.plan,
+        previous_status: org.subscription_status,
+      },
+      created_at: agoraIso,
     });
 
-    return json({ ok: true, message: 'Assinatura cancelada com sucesso' });
+    return json({
+      ok: true,
+      action: 'scheduled',
+      ends_at: endsAt,
+      message: `Cancelamento agendado. Você mantém o acesso até o fim do período pago.`,
+    });
   } catch (e: any) {
     console.error('[cancel-subscription] erro', e);
     return json({ error: e?.message || 'Erro interno' }, 500);

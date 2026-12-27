@@ -56,8 +56,13 @@ export default function ProtectedRoute({ children, requiredRole, allowBlocked, r
     return <Navigate to="/admin/dashboard" replace />;
   }
 
-  // Org blocked? (platform admin bypasses)
-  if (!allowBlocked && !isPlatformAdmin && organization && organization.status === 'blocked') {
+  // Org blocked/cancelada? (platform admin bypasses)
+  if (
+    !allowBlocked &&
+    !isPlatformAdmin &&
+    organization &&
+    (organization.status === 'blocked' || organization.status === 'canceled')
+  ) {
     return <Navigate to="/mensalidade-em-atraso" replace />;
   }
 

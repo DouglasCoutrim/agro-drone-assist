@@ -46,6 +46,7 @@ export default function Assinatura() {
   const [gerandoLink, setGerandoLink] = useState<string | null>(null);
   const [cancelDialog, setCancelDialog] = useState(false);
   const [cancelando, setCancelando] = useState(false);
+  const [reativando, setReativando] = useState(false);
   const [comparisonOpen, setComparisonOpen] = useState(false);
 
   const handleSubscribe = async (slug: string) => {
@@ -87,16 +88,35 @@ export default function Assinatura() {
   const handleCancel = async () => {
     setCancelando(true);
     try {
-      const { error } = await supabase.functions.invoke('cancel-subscription', {
-        body: {},
+      const { data, error } = await supabase.functions.invoke('cancel-subscription', {
+        body: { action: 'cancel' },
       });
       if (error) throw error;
-      toast.success('Assinatura cancelada. Você mantém o acesso até o fim do período pago.');
+      if ((data as any)?.error) throw new Error((data as any).error);
+      toast.success((data as any)?.message ?? 'Cancelamento registrado.');
       setCancelDialog(false);
+      setTimeout(() => window.location.reload(), 900);
     } catch (e: any) {
-      toast.error(e?.message ?? 'Falha ao cancelar a assinatura');
+      toast.error(await mensagemDoErroFuncao(e, 'Falha ao cancelar a assinatura'));
     } finally {
       setCancelando(false);
+    }
+  };
+
+  const handleReactivate = async () => {
+    setReativando(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('cancel-subscription', {
+        body: { action: 'reactivate' },
+      });
+      if (error) throw error;
+      if ((data as any)?.error) throw new Error((data as any).error);
+      toast.success('Assinatura reativada.');
+      setTimeout(() => window.location.reload(), 900);
+    } catch (e: any) {
+      toast.error(await mensagemDoErroFuncao(e, 'Falha ao reativar a assinatura'));
+    } finally {
+      setReativando(false);
     }
   };
 
@@ -115,22 +135,26 @@ export default function Assinatura() {
     return () => clearInterval(interval);
   }, [polling, checkout]);
 
+  const agendadoCancelamento = !!organization?.cancel_at_period_end;
+
   const situacao = (() => {
     if (!organization) return null;
     const emTeste =
       organization.status === 'trial' ||
       organization.subscription_status === 'trial' ||
       organization.subscription_status === 'trialing';
-    if (organization.status === 'blocked') {
+    if (organization.status === 'blocked' || organization.status === 'canceled') {
       return {
         classe: 'border-destructive/40 bg-destructive/5 text-destructive',
         texto: organization.blocked_reason || 'Acesso suspenso. Regularize a assinatura para voltar a usar o sistema.',
       };
     }
-    if (organization.status === 'canceled' || organization.subscription_status === 'canceled') {
+    if (agendadoCancelamento) {
       return {
-        classe: 'border-border bg-muted/40 text-muted-foreground',
-        texto: 'Assinatura cancelada. O acesso vai até o fim do período pago.',
+        classe: 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400',
+        texto: organization.next_due_date
+          ? `Assinatura cancelada. Você mantém o acesso até ${formatDate(organization.next_due_date)}; não haverá nova cobrança.`
+          : 'Assinatura cancelada; não haverá nova cobrança.',
       };
     }
     if (emTeste) {
@@ -149,10 +173,12 @@ export default function Assinatura() {
     };
   })();
 
-  // Assinatura paga de verdade (empresa ativa e fora de teste): aí sim o plano atual não é "assinável".
+  // Assinatura paga de verdade (empresa ativa, fora de teste e sem cancelamento agendado):
+  // aí sim o plano atual não é "assinável".
   const assinaturaAtiva =
     !!organization &&
     organization.status === 'active' &&
+    !organization.cancel_at_period_end &&
     organization.subscription_status !== 'trial' &&
     organization.subscription_status !== 'trialing' &&
     organization.subscription_status !== 'canceled';
@@ -244,15 +270,22 @@ export default function Assinatura() {
                   {catalogPlan.notIncluded.join(', ')}.
                 </div>
 
-                <Button
-                  className="w-full mt-5"
-                  variant={recommended ? 'default' : 'outline'}
-                  disabled={isCurrent || loadingPlan === p.slug}
-                  onClick={() => handleSubscribe(p.slug)}
-                >
-                  {loadingPlan === p.slug && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-                  {isCurrent ? 'Plano atual' : planoAtual ? 'Assinar este plano' : 'Escolher este plano'}
-                </Button>
+                {agendadoCancelamento && planoAtual ? (
+                  <Button className="w-full mt-5" disabled={reativando} onClick={handleReactivate}>
+                    {reativando && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                    Reativar assinatura
+                  </Button>
+                ) : (
+                  <Button
+                    className="w-full mt-5"
+                    variant={recommended ? 'default' : 'outline'}
+                    disabled={isCurrent || loadingPlan === p.slug}
+                    onClick={() => handleSubscribe(p.slug)}
+                  >
+                    {loadingPlan === p.slug && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                    {isCurrent ? 'Plano atual' : planoAtual ? 'Assinar este plano' : 'Escolher este plano'}
+                  </Button>
+                )}
                 <Button
                   variant="ghost"
                   size="sm"
@@ -371,7 +404,9 @@ export default function Assinatura() {
             <AlertDialogHeader>
               <AlertDialogTitle>Cancelar assinatura</AlertDialogTitle>
               <AlertDialogDescription>
-                Sua assinatura será cancelada e você manterá o acesso até o fim do período pago. Após isso, a empresa será bloqueada até reativar o plano.
+                Você mantém o acesso até o fim do período pago
+                {organization?.next_due_date ? ` (${formatDate(organization.next_due_date)})` : ''}. Depois dessa
+                data a conta é suspensa e será preciso escolher um plano para voltar.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>

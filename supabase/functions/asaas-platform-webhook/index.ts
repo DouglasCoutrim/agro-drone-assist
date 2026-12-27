@@ -161,6 +161,8 @@ Deno.serve(async (req) => {
         subscription_status: 'active',
         blocked_at: null,
         blocked_reason: null,
+        cancel_at_period_end: false,
+        canceled_at: null,
         billing_cycle: cycle,
         cycle_discount: cycleDiscount(cycle),
         next_due_date: addCycleMonths(new Date(), cycle),

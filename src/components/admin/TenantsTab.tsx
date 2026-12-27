@@ -29,6 +29,7 @@ interface Org {
   created_at: string; trial_ends_at: string | null; billing_cycle: string; cycle_discount: number;
   max_users: number; max_os_per_month: number; cortesia_ate: string | null;
   cortesia_concedida_em: string | null; blocked_at: string | null; blocked_reason: string | null;
+  cancel_at_period_end: boolean; canceled_at: string | null;
   asaas_customer_id: string | null; asaas_customer_synced_at: string | null; asaas_customer_error: string | null;
   email_contato: string | null; celular: string | null; telefone: string | null; documento: string | null;
   cep: string | null; endereco: string | null; numero: string | null; complemento: string | null;
@@ -64,7 +65,7 @@ const INVOICE_STATUS_LABEL: Record<string, string> = {
   pendente: 'Pendente', vencido: 'Vencido', pago: 'Pago', cancelado: 'Cancelado',
 };
 
-type Filter = 'all' | 'active' | 'trial' | 'blocked' | 'overdue' | 'cortesia' | 'vip';
+type Filter = 'all' | 'active' | 'trial' | 'blocked' | 'overdue' | 'canceling' | 'cortesia' | 'vip';
 
 const isTrialOrg = (o: Org) => o.status === 'trial' || o.subscription_status === 'trialing';
 const isTrialExpired = (o: Org) =>
@@ -250,6 +251,8 @@ export default function TenantsTab() {
         subscription_status: block ? 'canceled' : 'active',
         blocked_at: block ? new Date().toISOString() : null,
         blocked_reason: block ? reason.trim() : null,
+        cancel_at_period_end: false,
+        canceled_at: null,
       },
       block ? 'Empresa bloqueada' : 'Empresa desbloqueada',
     );
@@ -277,6 +280,8 @@ export default function TenantsTab() {
         max_os_per_month: plan.max_os_per_month,
         status: 'active',
         subscription_status: 'active',
+        cancel_at_period_end: false,
+        canceled_at: null,
         cortesia_ate: null,
         cortesia_concedida_por: null,
         cortesia_concedida_em: null,
@@ -493,6 +498,13 @@ export default function TenantsTab() {
     if (o.status === 'blocked' && isCourtesyActive(o)) {
       items.push(<Badge key="cortesia-2" variant="outline">Cortesia</Badge>);
     }
+    if (o.cancel_at_period_end && o.status !== 'canceled' && o.status !== 'blocked') {
+      items.push(
+        <Badge key="cancelando" className="border-amber-500/20 bg-amber-500/15 text-amber-700 dark:text-amber-400">
+          Cancelada{o.next_due_date ? ` (acesso até ${formatDate(o.next_due_date)})` : ''}
+        </Badge>,
+      );
+    }
     return <div className="flex flex-wrap gap-1">{items}</div>;
   };
 
@@ -509,6 +521,7 @@ export default function TenantsTab() {
         case 'trial': return isTrialOrg(o);
         case 'blocked': return o.status === 'blocked';
         case 'overdue': return ['overdue', 'past_due'].includes(o.status) || o.subscription_status === 'past_due';
+        case 'canceling': return !!o.cancel_at_period_end && o.status !== 'canceled' && o.status !== 'blocked';
         case 'cortesia': return !!o.cortesia_ate && o.cortesia_ate >= hoje;
         case 'vip': return o.is_vip;
         default: return true;
@@ -569,6 +582,7 @@ export default function TenantsTab() {
                 <SelectItem value="trial">Em teste</SelectItem>
                 <SelectItem value="overdue">Inadimplentes</SelectItem>
                 <SelectItem value="blocked">Bloqueados</SelectItem>
+                <SelectItem value="canceling">Cancelando</SelectItem>
                 <SelectItem value="cortesia">Cortesia ativa</SelectItem>
                 <SelectItem value="vip">VIP</SelectItem>
               </SelectContent>
@@ -670,9 +684,10 @@ export default function TenantsTab() {
                                 </DropdownMenuItem>
                               )}
                               <DropdownMenuSeparator />
-                              {o.status === 'blocked' ? (
+                              {o.status === 'blocked' || o.status === 'canceled' ? (
                                 <DropdownMenuItem onClick={() => openStatusDialog(o, false)}>
-                                  <CheckCircle2 className="mr-2 h-4 w-4" />Desbloquear acesso
+                                  <CheckCircle2 className="mr-2 h-4 w-4" />
+                                  {o.status === 'canceled' ? 'Reativar acesso' : 'Desbloquear acesso'}
                                 </DropdownMenuItem>
                               ) : (
                                 <DropdownMenuItem className="text-destructive" onClick={() => openStatusDialog(o, true)}>
@@ -721,12 +736,24 @@ export default function TenantsTab() {
                 <span className="text-xs text-muted-foreground">/{selectedOrg.slug}</span>
               </div>
 
-              {selectedOrg.status === 'blocked' && selectedOrg.blocked_reason && (
+              {(selectedOrg.status === 'blocked' || selectedOrg.status === 'canceled') && selectedOrg.blocked_reason && (
                 <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm">
-                  <p className="font-medium text-destructive">Empresa bloqueada</p>
+                  <p className="font-medium text-destructive">
+                    {selectedOrg.status === 'canceled' ? 'Assinatura cancelada' : 'Empresa bloqueada'}
+                  </p>
                   <p className="text-muted-foreground">
                     {selectedOrg.blocked_reason}
                     {selectedOrg.blocked_at ? ` · em ${new Date(selectedOrg.blocked_at).toLocaleString('pt-BR')}` : ''}
+                  </p>
+                </div>
+              )}
+
+              {selectedOrg.cancel_at_period_end && selectedOrg.status !== 'canceled' && (
+                <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm">
+                  <p className="font-medium text-amber-700 dark:text-amber-400">Cancelamento agendado</p>
+                  <p className="text-muted-foreground">
+                    Acesso liberado até {selectedOrg.next_due_date ? formatDate(selectedOrg.next_due_date) : 'o fim do período'}.
+                    {selectedOrg.canceled_at ? ` Solicitado em ${new Date(selectedOrg.canceled_at).toLocaleString('pt-BR')}.` : ''}
                   </p>
                 </div>
               )}

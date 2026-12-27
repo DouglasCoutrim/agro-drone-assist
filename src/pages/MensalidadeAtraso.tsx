@@ -28,9 +28,13 @@ export default function MensalidadeAtraso() {
     carregarFaturas();
   }, [carregarFaturas]);
 
+  const motivo = (organization?.blocked_reason || '').toLowerCase();
+  const cancelada =
+    organization?.status === 'canceled' ||
+    organization?.subscription_status === 'canceled' ||
+    motivo.includes('cancelad');
   const emTesteExpirado =
-    organization?.status === 'trial' ||
-    (organization?.blocked_reason || '').toLowerCase().includes('teste');
+    !cancelada && (organization?.status === 'trial' || motivo.includes('teste'));
 
   return (
     <div className="min-h-screen flex items-center justify-center p-4 bg-background">
@@ -41,7 +45,7 @@ export default function MensalidadeAtraso() {
               <AlertTriangle className="h-6 w-6 text-destructive" />
             </div>
             <div>
-              <CardTitle>Acesso suspenso</CardTitle>
+              <CardTitle>{cancelada ? 'Assinatura cancelada' : 'Acesso suspenso'}</CardTitle>
               <p className="text-sm text-muted-foreground">{organization?.blocked_reason || 'Mensalidade em atraso'}</p>
             </div>
           </div>
@@ -49,13 +53,21 @@ export default function MensalidadeAtraso() {
         <CardContent className="space-y-3">
           {invoices.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              {emTesteExpirado
-                ? 'Seu período de teste terminou. Escolha um plano para reativar o acesso.'
-                : 'Nenhuma fatura em aberto encontrada. Escolha um plano ou fale com o suporte.'}
+              {cancelada
+                ? motivo.includes('teste')
+                  ? 'Sua assinatura foi cancelada durante o teste grátis. Escolha um plano para reativar o acesso.'
+                  : 'Sua assinatura foi cancelada ao fim do período pago. Escolha um plano para reativar o acesso.'
+                : emTesteExpirado
+                  ? 'Seu período de teste terminou. Escolha um plano para reativar o acesso.'
+                  : 'Nenhuma fatura em aberto encontrada. Escolha um plano ou fale com o suporte.'}
             </p>
           ) : (
             <>
-              <p className="text-sm">Para reativar sua conta, quite as faturas em aberto abaixo:</p>
+              <p className="text-sm">
+                {cancelada
+                  ? 'Quite as faturas em aberto abaixo ou escolha um plano para reativar o acesso:'
+                  : 'Para reativar sua conta, quite as faturas em aberto abaixo:'}
+              </p>
               {invoices.map((inv) => (
                 <div key={inv.id} className="border rounded-lg p-3 flex items-center justify-between">
                   <div>
@@ -77,7 +89,7 @@ export default function MensalidadeAtraso() {
 
           <Button className="w-full" asChild>
             <HostLink to="/assinatura">
-              {emTesteExpirado || invoices.length === 0 ? 'Escolher um plano e assinar' : 'Assinar / trocar de plano'}
+              {cancelada || emTesteExpirado || invoices.length === 0 ? 'Escolher um plano e assinar' : 'Assinar / trocar de plano'}
             </HostLink>
           </Button>
 

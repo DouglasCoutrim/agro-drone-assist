@@ -21,6 +21,7 @@ interface OrgRow {
   plan: string; monthly_fee: number; is_vip: boolean; created_at: string;
   trial_ends_at: string | null; next_due_date: string | null; cortesia_ate: string | null;
   blocked_reason: string | null;
+  cancel_at_period_end: boolean;
 }
 interface InvoiceRow {
   id: string; organization_id: string; competencia: string; valor: number;
@@ -66,7 +67,7 @@ export default function OverviewTab() {
     try {
       const [o, inv, ck, wh, tk] = await Promise.all([
         supabase.from('organizations' as any)
-          .select('id,name,status,subscription_status,plan,monthly_fee,is_vip,created_at,trial_ends_at,next_due_date,cortesia_ate,blocked_reason')
+          .select('id,name,status,subscription_status,plan,monthly_fee,is_vip,created_at,trial_ends_at,next_due_date,cortesia_ate,blocked_reason,cancel_at_period_end')
           .order('created_at', { ascending: false }),
         supabase.from('tenant_invoices' as any)
           .select('id,organization_id,competencia,valor,vencimento,status,pago_em')
@@ -116,7 +117,7 @@ export default function OverviewTab() {
     const vips = orgs.filter((o) => o.is_vip);
 
     const mrr = orgs
-      .filter((o) => o.status === 'active' && o.subscription_status === 'active' && !o.is_vip)
+      .filter((o) => o.status === 'active' && o.subscription_status === 'active' && !o.is_vip && !o.cancel_at_period_end)
       .reduce((sum, o) => sum + Number(o.monthly_fee || 0), 0);
 
     const pagas = invoices.filter((i) => i.status === 'pago');

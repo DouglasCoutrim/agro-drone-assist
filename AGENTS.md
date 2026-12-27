@@ -140,9 +140,9 @@ automaticamente ao salvar.
     chamado por `criar_venda`/`editar_venda` (SECURITY INVOKER) e por isso valida
     `_organization_id = get_user_org_id(auth.uid())` por dentro.
   - `organizations`: gatilho `protect_org_billing_fields` bloqueia plano/status/cortesia/bloqueio/
-    VIP/limites/`owner_id`/`slug` para usuário autenticado que não é platform admin (service role
-    e painel admin continuam podendo). `profiles` também protege `nivel_tecnico` e
-    `valor_hora_tecnica` (só admin da própria org altera).
+    VIP/limites/`owner_id`/`slug`/`cancel_at_period_end`/`canceled_at` para usuário autenticado
+    que não é platform admin (service role e painel admin continuam podendo). `profiles` também
+    protege `nivel_tecnico` e `valor_hora_tecnica` (só admin da própria org altera).
   - `anon` não tem privilégio em tabela nenhuma de `public` além de `SELECT` em `site_config` e
     `subscription_plans` (landing/checkout), e não executa RPC além dos 4 helpers de policy.
   - Na `storage.objects` do bucket `os-anexos`, DELETE exige `admin` **e** que o caminho/OS/anexo
@@ -585,6 +585,29 @@ painel do Admin Master) ficam fora deste padrão.
   (teste/ativa/cancelada/bloqueada) e recarrega a página quando o polling confirma o pagamento;
   `/mensalidade-em-atraso` leva para `/assinatura` (quem está bloqueado assina por lá) e tem
   "Já paguei — atualizar acesso".
+
+### Cancelamento e suspensão por cancelamento
+
+- **Cancelar = agendar para o fim do período pago:** `organizations.cancel_at_period_end` (default
+  `false`) + `canceled_at`. `cancel-subscription` (`{ action: 'cancel' }`) mantém o acesso até
+  `next_due_date` (preenche com `addCycleMonths(hoje, cycle)` se estiver vazio), não mexe em
+  `status`/`subscription_status`. Teste grátis (ou período já vencido) cancela na hora
+  (`status = 'canceled'`, `blocked_reason` próprio).
+- **Reativar sem cobrança:** `cancel-subscription` com `{ action: 'reactivate' }` só limpa
+  `cancel_at_period_end`/`canceled_at` quando `status = 'active'`. O botão **Reativar assinatura**
+  substitui o "Plano atual" no cartão do plano atual em `/assinatura`.
+- **Fim do período:** `check-overdue-tenants` suspende quem tem `cancel_at_period_end = true` e
+  `next_due_date < hoje` (`status = 'canceled'`, `subscription_status = 'canceled'`, `blocked_at`,
+  `blocked_reason`, `cancel_at_period_end = false`; auditoria
+  `subscription_canceled_effective`). `canceled` agora **bloqueia de verdade** no
+  `ProtectedRoute` (redireciona para `/mensalidade-em-atraso`, salvo `allowBlocked`) e é excluído
+  de `generate-monthly-invoices` — não deixar `canceled` voltar a significar "acesso livre".
+- **Nada de cobrança para quem cancelou:** `generate-monthly-invoices` filtra
+  `cancel_at_period_end = false`. Pagamento confirmado no webhook limpa `cancel_at_period_end` e
+  `canceled_at` (reativação por novo plano).
+- **Proteção:** `cancel_at_period_end` e `canceled_at` estão em `protect_org_billing_fields`
+  (tenant não altera pela Data API). Ações do painel (desbloquear/reativar, alterar plano,
+  conceder cortesia) limpam o agendamento; `OverviewTab` exclui agendadas do MRR.
 
 ## Cadastro de tenant (self-signup)
 

@@ -118,6 +118,34 @@ Deno.serve(async (req) => {
       });
     }
 
+    // Cancelamento agendado cujo período pago terminou: suspende a empresa de vez.
+    const hoje = new Date().toISOString().slice(0, 10);
+    const { data: cancelamentosVencidos } = await admin
+      .from('organizations')
+      .select('id, next_due_date')
+      .eq('cancel_at_period_end', true)
+      .neq('status', 'canceled')
+      .lt('next_due_date', hoje);
+
+    for (const c of cancelamentosVencidos || []) {
+      await admin.from('organizations').update({
+        status: 'canceled',
+        subscription_status: 'canceled',
+        cancel_at_period_end: false,
+        blocked_at: new Date().toISOString(),
+        blocked_reason: 'Assinatura cancelada ao fim do período pago. Escolha um plano para reativar o acesso.',
+      }).eq('id', c.id);
+      blocked++;
+
+      await admin.from('admin_audit_log').insert({
+        action: 'subscription_canceled_effective',
+        organization_id: c.id,
+        target_id: c.id,
+        details: { next_due_date: c.next_due_date },
+        created_at: new Date().toISOString(),
+      });
+    }
+
     return new Response(JSON.stringify({ ok: true, blocked, checked: orgIds.length }), {
       headers: { ...corsHeadersRestricted, 'Content-Type': 'application/json' },
     });

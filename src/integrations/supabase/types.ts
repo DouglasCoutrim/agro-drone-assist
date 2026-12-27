@@ -1735,6 +1735,8 @@ export type Database = {
           billing_cycle: string
           blocked_at: string | null
           blocked_reason: string | null
+          cancel_at_period_end: boolean
+          canceled_at: string | null
           created_at: string
           cycle_discount: number
           expires_at: string | null
@@ -1760,6 +1762,8 @@ export type Database = {
           billing_cycle?: string
           blocked_at?: string | null
           blocked_reason?: string | null
+          cancel_at_period_end?: boolean
+          canceled_at?: string | null
           created_at?: string
           cycle_discount?: number
           expires_at?: string | null
@@ -1785,6 +1789,8 @@ export type Database = {
           billing_cycle?: string
           blocked_at?: string | null
           blocked_reason?: string | null
+          cancel_at_period_end?: boolean
+          canceled_at?: string | null
           created_at?: string
           cycle_discount?: number
           expires_at?: string | null

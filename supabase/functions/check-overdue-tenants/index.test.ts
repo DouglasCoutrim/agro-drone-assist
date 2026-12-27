@@ -58,7 +58,7 @@ describe('tenant-blocking authorization', () => {
     const s = setup({ user: { id: 'platform-admin' }, member: { user_id: 'platform-admin' } });
     expect((await s.call()).status).toBe(200);
     expect(s.getUser).toHaveBeenCalledWith('test-token');
-    expect(s.tables).toEqual(['platform_admins', 'tenant_invoices', 'organizations']);
+    expect(s.tables).toEqual(['platform_admins', 'tenant_invoices', 'organizations', 'organizations']);
   });
   it('rejects missing and incorrect configured secrets', async () => {
     const s = setup({ secret: 'test-scheduler-secret' });

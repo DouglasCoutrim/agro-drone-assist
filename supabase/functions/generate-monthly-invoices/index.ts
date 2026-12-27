@@ -45,6 +45,7 @@ Deno.serve(async (req) => {
       .select('id, name, monthly_fee, owner_id, asaas_customer_id, status, trial_ends_at, billing_cycle, next_due_date, plan')
       .gt('monthly_fee', 0)
       .not('status', 'in', '("blocked","canceled")')
+      .eq('cancel_at_period_end', false)
       .order('created_at', { ascending: true });
     if (targetOrgId) orgsQuery = orgsQuery.eq('id', targetOrgId);
     const { data: orgs } = await orgsQuery;
