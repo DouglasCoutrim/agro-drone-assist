@@ -43,13 +43,28 @@ Deno.serve(async (req) => {
       if (typeof payment.id !== 'string' || !/^pay_[a-zA-Z0-9_-]+$/.test(payment.id)) {
         return json({ error: 'Pagamento inválido' }, 400);
       }
+      const alvos = new Map<string, any>();
+      const { data: credenciais, error: credenciaisError } = await admin
+        .from('empresa_gateway_credenciais')
+        .select('organization_id,chave_json')
+        .eq('gateway_tipo', 'asaas');
+      if (credenciaisError) throw credenciaisError;
+      for (const row of credenciais ?? []) {
+        if (row.organization_id && (row.chave_json as any)?.api_key) {
+          alvos.set(row.organization_id, row.chave_json);
+        }
+      }
       const { data: configs, error: configError } = await admin.from('empresa_config')
         .select('organization_id,gateway_clientes,gateway_clientes_credentials')
         .eq('gateway_clientes', 'asaas');
       if (configError) throw configError;
       for (const cfg of configs ?? []) {
         const credentials = cfg.gateway_clientes_credentials as any;
-        if (!credentials?.api_key || !cfg.organization_id) continue;
+        if (cfg.organization_id && credentials?.api_key && !alvos.has(cfg.organization_id)) {
+          alvos.set(cfg.organization_id, credentials);
+        }
+      }
+      for (const [organizationId, credentials] of alvos) {
         const base = credentials.asaas_environment === 'sandbox'
           ? 'https://api-sandbox.asaas.com/v3' : 'https://api.asaas.com/v3';
         const response = await fetch(`${base}/payments/${encodeURIComponent(payment.id)}`, {
@@ -58,7 +73,7 @@ Deno.serve(async (req) => {
         if (!response.ok) continue;
         const verified = await response.json();
         if (verified.id !== payment.id || !['RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH'].includes(verified.status)) continue;
-        await applyPaidReference(admin, cfg.organization_id, verified.externalReference);
+        await applyPaidReference(admin, organizationId, verified.externalReference);
         break;
       }
     }

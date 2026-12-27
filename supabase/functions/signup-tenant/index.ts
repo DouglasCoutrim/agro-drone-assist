@@ -77,7 +77,12 @@ Deno.serve(async (req) => {
 
     // CAPTCHA validation (Cloudflare Turnstile or hCaptcha)
     const captchaSecret = Deno.env.get('CAPTCHA_SECRET');
-    if (captchaSecret && captchaToken) {
+    if (captchaSecret) {
+      if (typeof captchaToken !== 'string' || !captchaToken.trim()) {
+        return new Response(JSON.stringify({ ok: false, error: 'Confirme o CAPTCHA para continuar.' }), {
+          status: 400, headers: { ...corsHeadersRestricted, 'Content-Type': 'application/json' },
+        });
+      }
       try {
         const verifyUrl = `https://challenges.cloudflare.com/turnstile/v0/siteverify`;
         const verifyRes = await fetch(verifyUrl, {
@@ -92,8 +97,10 @@ Deno.serve(async (req) => {
           });
         }
       } catch (e) {
-        // If CAPTCHA verification fails, log but don't block (fallback)
-        console.warn('CAPTCHA verification failed:', e);
+        console.error('[signup-tenant] falha ao validar CAPTCHA', e);
+        return new Response(JSON.stringify({ ok: false, error: 'Não foi possível validar o CAPTCHA agora. Tente novamente.' }), {
+          status: 503, headers: { ...corsHeadersRestricted, 'Content-Type': 'application/json' },
+        });
       }
     }
 

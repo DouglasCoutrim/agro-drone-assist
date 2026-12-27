@@ -149,6 +149,11 @@ async function refsInOrg(supabase: any, orgId: string | null, body: Record<strin
     const { data } = await supabase.from('profiles').select('id').eq('id', body.tecnico_id).eq('organization_id', orgId).maybeSingle();
     if (!data) return false;
   }
+  if (body.checklist_equipamento_tipo_id) {
+    const { data } = await supabase.from('checklist_tipos_equipamento').select('id')
+      .eq('id', body.checklist_equipamento_tipo_id).eq('organization_id', orgId).maybeSingle();
+    if (!data) return false;
+  }
   return true;
 }
 
@@ -375,6 +380,16 @@ async function handleFinanceiro(req: Request, supabase: any, role: AppRole | nul
   if (method === 'POST') {
     if (role !== 'admin') return forbidden();
     const body: Record<string, unknown> = pickFields(await req.json(), FINANCEIRO_FIELDS);
+    if (body.ordem_servico_id) {
+      const { data } = await supabase.from('ordens_servico').select('id')
+        .eq('id', body.ordem_servico_id).eq('organization_id', orgId).maybeSingle();
+      if (!data) return forbidden();
+    }
+    if (body.usuario_id) {
+      const { data } = await supabase.from('profiles').select('id')
+        .eq('id', body.usuario_id).eq('organization_id', orgId).maybeSingle();
+      if (!data) return forbidden();
+    }
     body.organization_id = orgId;
     const { data, error } = await supabase.from('financeiro').insert(body).select().single();
     if (error) throw error;

@@ -87,9 +87,22 @@ export function IntegracoesFinanceiras() {
         .eq('organization_id', organization.id)
         .maybeSingle();
       if (error) throw error;
+      const loadedGateway = (((data as any)?.gateway_clientes as Gateway) || 'none');
+      let loadedCreds = normalizeStoredCredentials((data as any)?.gateway_clientes_credentials);
+      // Chaves Asaas/Mercado Pago ficam na tabela admin-only; empresa_config guarda só PIX manual.
+      if (loadedGateway === 'asaas' || loadedGateway === 'mercadopago') {
+        const { data: secretRow, error: secretError } = await supabase
+          .from('empresa_gateway_credenciais' as any)
+          .select('chave_json')
+          .eq('organization_id', organization.id)
+          .eq('gateway_tipo', loadedGateway)
+          .maybeSingle();
+        if (secretError) throw secretError;
+        if (secretRow) loadedCreds = normalizeStoredCredentials((secretRow as any).chave_json);
+      }
       if (data) {
-        setGateway(((data as any).gateway_clientes as Gateway) || 'none');
-        setCreds(normalizeStoredCredentials((data as any).gateway_clientes_credentials));
+        setGateway(loadedGateway);
+        setCreds(loadedCreds);
       }
     } catch (err) {
       console.error("Erro ao carregar configurações de recebimento:", err);
@@ -121,10 +134,26 @@ export function IntegracoesFinanceiras() {
     setSaving(true);
     try {
       const cleanCreds = buildJsonbCredentials(gateway, creds);
+      const usesGatewaySecret = gateway === 'asaas' || gateway === 'mercadopago';
+
+      if (usesGatewaySecret) {
+        const { data: authData } = await supabase.auth.getUser();
+        const { error: secretError } = await supabase
+          .from('empresa_gateway_credenciais' as any)
+          .upsert({
+            organization_id: organization.id,
+            gateway_tipo: gateway,
+            chave_json: cleanCreds,
+            criado_por: authData?.user?.id ?? null,
+            updated_at: new Date().toISOString(),
+          }, { onConflict: 'organization_id,gateway_tipo' });
+        if (secretError) throw secretError;
+      }
 
       const payload = {
         gateway_clientes: gateway,
-        gateway_clientes_credentials: cleanCreds,
+        // Senhas/API keys nunca ficam em empresa_config (legível por qualquer membro da equipe).
+        gateway_clientes_credentials: usesGatewaySecret ? {} : cleanCreds,
         updated_at: new Date().toISOString(),
       };
 
@@ -147,6 +176,17 @@ export function IntegracoesFinanceiras() {
 
       const { error } = await query;
       if (error) throw error;
+
+      if (!usesGatewaySecret) {
+        // Ao trocar para PIX manual/desativado, credenciais antigas do gateway deixam de existir.
+        const { error: cleanupError } = await supabase
+          .from('empresa_gateway_credenciais' as any)
+          .delete()
+          .eq('organization_id', organization.id)
+          .in('gateway_tipo', ['asaas', 'mercadopago']);
+        if (cleanupError) console.warn('Falha ao limpar credenciais antigas do gateway:', cleanupError);
+      }
+
       toast.success('Configurações de recebimento salvas com sucesso');
     } catch (e: any) {
       toast.error(e.message ?? 'Falha ao salvar');

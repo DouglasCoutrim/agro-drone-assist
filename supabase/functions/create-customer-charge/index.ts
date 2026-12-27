@@ -78,9 +78,22 @@ Deno.serve(async (req) => {
       return json({ error: 'Gateway não configurado. Vá em Configurações → Recebimento.' }, 400);
     }
 
+    // Asaas/Mercado Pago ficam na tabela admin-only; PIX manual continua em empresa_config.
+    let gatewayCreds = (cfg.gateway_clientes_credentials as any) || {};
+    if (cfg.gateway_clientes === 'asaas' || cfg.gateway_clientes === 'mercadopago') {
+      const { data: credRow } = await admin
+        .from('empresa_gateway_credenciais')
+        .select('chave_json')
+        .eq('organization_id', profile.organization_id)
+        .eq('gateway_tipo', cfg.gateway_clientes)
+        .maybeSingle();
+      const stored = credRow?.chave_json as any;
+      if (stored && typeof stored === 'object' && Object.keys(stored).length > 0) gatewayCreds = stored;
+    }
+
     // PIX Manual: não faz chamadas externas
     if (cfg.gateway_clientes === 'pix_manual') {
-      const c = (cfg.gateway_clientes_credentials as any) || {};
+      const c = gatewayCreds;
       if (!c.pix_key_value) return json({ error: 'Chave PIX não configurada' }, 400);
       return json({
         pix_manual: true,
@@ -103,7 +116,7 @@ Deno.serve(async (req) => {
     const dueISO = dueDate.toISOString().slice(0, 10);
 
     if (cfg.gateway_clientes === 'asaas') {
-      const credsAsaas = (cfg.gateway_clientes_credentials as any) || {};
+      const credsAsaas = gatewayCreds;
       const apiKey = credsAsaas.api_key;
       const asaasBase = credsAsaas.asaas_environment === 'sandbox'
         ? 'https://api-sandbox.asaas.com/v3'
@@ -162,7 +175,7 @@ Deno.serve(async (req) => {
     }
 
     if (cfg.gateway_clientes === 'mercadopago') {
-      const accessToken = (cfg.gateway_clientes_credentials as any)?.token;
+      const accessToken = gatewayCreds?.token;
       if (!accessToken) return json({ error: 'Access Token MP ausente' }, 400);
 
       const pref = await fetch('https://api.mercadopago.com/checkout/preferences', {

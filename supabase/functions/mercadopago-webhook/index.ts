@@ -76,18 +76,29 @@ async function handlePayment(paymentId: string | null, type: string | null) {
     Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
   );
 
+  const alvos = new Map<string, string>();
+  const { data: credenciais } = await admin
+    .from('empresa_gateway_credenciais')
+    .select('organization_id, chave_json')
+    .eq('gateway_tipo', 'mercadopago');
+  for (const row of credenciais ?? []) {
+    const token = (row.chave_json as any)?.token;
+    if (row.organization_id && typeof token === 'string' && token) alvos.set(row.organization_id, token);
+  }
   const { data: cfgs } = await admin
     .from('empresa_config')
     .select('organization_id, gateway_clientes, gateway_clientes_credentials');
+  for (const cfg of cfgs ?? []) {
+    if (cfg.gateway_clientes !== 'mercadopago' || !cfg.organization_id || alvos.has(cfg.organization_id)) continue;
+    const token = (cfg.gateway_clientes_credentials as any)?.token;
+    if (typeof token === 'string' && token) alvos.set(cfg.organization_id, token);
+  }
 
   let approved = false;
   let externalRef: string | undefined;
   let organizationId: string | undefined;
 
-  for (const cfg of cfgs ?? []) {
-    if (cfg.gateway_clientes !== 'mercadopago') continue;
-    const token = (cfg.gateway_clientes_credentials as any)?.token;
-    if (!token) continue;
+  for (const [orgAtual, token] of alvos) {
     const r = await fetch(`https://api.mercadopago.com/v1/payments/${paymentId}`, {
       headers: { Authorization: `Bearer ${token}` },
     });
@@ -96,7 +107,7 @@ async function handlePayment(paymentId: string | null, type: string | null) {
     if (pay?.status === 'approved') {
       approved = true;
       externalRef = pay.external_reference;
-      organizationId = cfg.organization_id;
+      organizationId = orgAtual;
       break;
     }
   }

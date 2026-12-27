@@ -1173,3 +1173,56 @@ Funções temporárias de diagnóstico removidas.
 aqui); teste manual do botão "Desfazer" da Auditoria (reverter alteração na própria org) e do
 salvar Configurações da Empresa. Registro em
 `docs/commits/auditoria-isolamento-segunda-rodada.md`.
+
+## 2026-12-27 — Auditoria de Edge Functions e terceira rodada de hardening
+
+**Pedido.** "Keep going" após a 2ª rodada da auditoria de isolamento.
+
+**Edge Functions.** As 34 funções foram revisadas. Todas as que usam `service_role` escopam
+pela org do JWT (ou exigem platform admin/segredo de webhook); não foi encontrado vazamento
+cross-tenant direto. Pontos fortes confirmados: webhooks Focus/Asaas/MP reconsultam o provedor
+com a credencial da org e validam segredo/HMAC; pagamentos só aplicam referência na org dona do
+token (`payment-order-scope.ts`); funções fiscais filtram por `organization_id` e checam papel;
+`ai-agent-*` exige pendência do próprio usuário/org, revalida permissão/hash e faz claim atômico;
+`public-checkout` usa token de 256 bits com SHA-256; `send-web-push` usa token de uso único.
+
+**Correções aplicadas (banco via SQL e código):**
+1. **`organizations`**: removidas a policy `ALL` `"Gerenciamento total da própria empresa"` e a
+   `"Authenticated can insert organizations"`. O tenant só lê a própria org e atualiza
+   (`Owner can update organization`, com `protect_org_billing_fields` bloqueando billing);
+   INSERT/DELETE de organização fica só com platform admin (policies `ALL`) e service role
+   (`signup-tenant`). Teste: INSERT como tenant falha por RLS; owner continua lendo/atualizando.
+2. **Privilégios extras**: `REVOKE TRUNCATE, REFERENCES, TRIGGER` de `authenticated/anon/public`
+   em todas as tabelas de `public` (as migrations 0031/0035 tinham `GRANT ALL` em
+   `ai_agent_pending_actions`, `contas_receber`, `contas_receber_os`, `recebimentos_os_lotes`).
+3. **`registrar_recebimento_os_lote`**: guarda de organização inserida logo após resolver `_org`
+   (antes da consulta de idempotência); chamada cross-tenant testada e recusada.
+4. **Credenciais de gateway**: `IntegracoesFinanceiras` passou a gravar Asaas/Mercado Pago em
+   `empresa_gateway_credenciais` (RLS admin-only) e a limpar `empresa_config.gateway_clientes_credentials`
+   para esses gateways; PIX manual (dado exibido ao cliente) continua em `empresa_config`.
+   `create-customer-charge`, `asaas`, `asaas-tenant-webhook`, `mercadopago-webhook` e
+   `asaas-customer-sync` leem a tabela nova com fallback legado.
+5. **Segredos em texto puro**: anuladas as colunas legadas de token Focus NFe em `nfe_config` e
+   `nfe_config_backup_20261111` (tokens seguem no Vault; `audit_trail` mascarou como `***`);
+   `ftp_config.password = ''` e `http_upload_secret = NULL`.
+6. **`signup-tenant`**: com `CAPTCHA_SECRET` configurado, exige token e falha fechado (400/503).
+   O segredo não está configurado hoje e falta o widget no formulário (pendência).
+7. **`api/index.ts`**: valida que `checklist_equipamento_tipo_id`, `ordem_servico_id` e
+   `usuario_id` pertencem à org antes de gravar.
+
+**Verificado.** RLS ligada em todas as tabelas de `public`; policies com `true` só em
+`site_config`, `relatorio_fontes` e `wiki_categories` (globais); tables sem `organization_id`
+cobertas por pai/global; `SECURITY DEFINER` revisadas (`set_user_roles` exige admin da mesma org,
+cortesias exigem platform admin, funções de técnico/comissão/faturas/recebimentos checam org e
+papel); `vw_comissoes_tecnico` sem grant para `authenticated/anon`; `nfe_config_publica` com
+`security_invoker`; buckets públicos só para logos/avatares/som/wiki e `os-anexos` privado; `anon`
+só lê `site_config`/`subscription_plans` e executa os 4 helpers de policy; zero divergências
+cross-org nas FKs conferidas; tokens Focus só no Vault (2 orgs), backup/ftp sem segredo;
+`audit_trail` sem token em claro.
+
+**Pendente.** `npm run lint`, `npx tsc --noEmit`, `npm run build`, `npm test`, e2e (sem runner
+aqui); teste manual de Configurações → Recebimento (PIX e Asaas), cobrança, emissão fiscal e
+cadastro; widget CAPTCHA; rate limit distribuído; avaliar remoção das colunas/tabelas legadas
+após aprovação; corrigir em commit próprio a inversão de ambiente em `asaas/index.ts`, o
+`consume_push_dispatch` ausente e o `verify_jwt` de `mercadopago-webhook`/`focus-webhook`.
+Registro em `docs/commits/auditoria-isolamento-terceira-rodada.md`.

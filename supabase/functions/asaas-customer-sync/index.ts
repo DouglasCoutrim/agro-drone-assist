@@ -71,7 +71,17 @@ serve(async (req) => {
     .eq('organization_id', orgId)
     .eq('gateway_tipo', 'asaas')
     .maybeSingle();
-  const credsJson = cfg?.chave_json || {};
+  let credsJson: any = cfg?.chave_json || {};
+  if (!credsJson?.api_key) {
+    const { data: legacyCfg } = await serviceClient
+      .from('empresa_config')
+      .select('gateway_clientes_credentials')
+      .eq('organization_id', orgId)
+      .eq('gateway_clientes', 'asaas')
+      .maybeSingle();
+    const legacy = (legacyCfg?.gateway_clientes_credentials as any) || {};
+    if (legacy?.api_key) credsJson = legacy;
+  }
   const asaasKey = credsJson?.api_key || null;
 
   if (!asaasKey) {

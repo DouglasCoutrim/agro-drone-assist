@@ -52,7 +52,8 @@ O bucket é privado e as policies escopam por organização (`Org admin_tecnico 
   A escrita continua exigindo `admin`/`tecnico`.
 - `public.ftp_config` (linha `id = 1`) continua no banco apenas como histórico; nada
   mais a lê. A tabela está protegida (RLS ligada, sem policy, ACL só para `postgres` e
-  `service_role`), por isso os valores de host/usuário/senha foram mantidos.
+  `service_role`); em 2026-12-27 a senha e o `http_upload_secret` foram apagados
+  (`password = ''`, `http_upload_secret = NULL`), restando só host/usuário/caminhos.
 
 ### Deploy
 
@@ -151,6 +152,35 @@ automaticamente ao salvar.
     `checkout_sessions`, `payment_webhook_events`, `subscription_plans`, `site_config`, `wiki_*`,
     `relatorio_fontes`, `admin_audit_log`). Só `organizations`, `profiles`, `user_roles` e
     `support_*` são metadados de tenant lidos pelo painel — mantidos por RLS, sem duplicar tabelas.
+- **Terceira rodada (auditoria de Edge Functions + resíduos, 2026-12-27):**
+  - `organizations` **não** tem mais policy `ALL` para dono/tenant (`"Gerenciamento total da
+    própria empresa"` e `"Authenticated can insert organizations"` removidas). Dono só lê a
+    própria org (`get_user_org_id`) e atualiza (`owner_id = auth.uid()`, com o gatilho de
+    billing bloqueando plano/status/valores). INSERT/DELETE de organização é só platform admin
+    ou service role (`signup-tenant`). Não recriar policy `ALL` em `organizations`.
+  - `authenticated`/`anon` não têm `TRUNCATE`, `REFERENCES` nem `TRIGGER` em tabela nenhuma de
+    `public` (as migrations 0031/0035 tinham `GRANT ALL` em `contas_receber`, `contas_receber_os`,
+    `recebimentos_os_lotes` e `ai_agent_pending_actions`; revogado). Usar somente CRUD.
+  - `registrar_recebimento_os_lote` compara a org da primeira OS com `get_user_org_id` **antes**
+    de consultar a chave de idempotência/devolver dados; chamada cross-tenant é recusada.
+  - **Segredos de gateway (Asaas/Mercado Pago) ficam em `empresa_gateway_credenciais`**
+    (RLS admin-only), nunca em `empresa_config` (que qualquer membro lê): `IntegracoesFinanceiras`
+    grava/ lê a tabela nova e limpa `empresa_config.gateway_clientes_credentials` para
+    `asaas`/`mercadopago`; PIX manual (dado público ao cliente) continua em `empresa_config`.
+    `create-customer-charge`, `asaas`, `asaas-tenant-webhook`, `mercadopago-webhook` e
+    `asaas-customer-sync` leem a tabela nova com fallback para a coluna legada.
+  - Tokens da Focus NFe existem só no Vault (`focus_token_*_secret_id`): as colunas legadas em
+    texto puro de `nfe_config` e de `nfe_config_backup_20261111` foram anuladas em 2026-12-27
+    (`withFocusToken`/`get_focus_token` já leem do Vault; o `audit_row` mascara `token` como
+    `***`). Não gravar token em texto puro nem reintroduzir fallback de leitura legado sem
+    aprovação. `ftp_config.password` também foi esvaziada.
+  - `signup-tenant` com `CAPTCHA_SECRET` configurado exige `captchaToken` e falha fechado (hoje o
+    segredo não está configurado e falta o widget no formulário — pendência registrada).
+  - `api/index.ts` valida que `checklist_equipamento_tipo_id`, `cliente_id`, `tecnico_id`,
+    `ordem_servico_id` e `usuario_id` enviados pertencem à org do chamador.
+  - `vw_comissoes_tecnico` não tem `GRANT SELECT` para `authenticated`/`anon` (só funções
+    `SECURITY DEFINER` filtradas por org leem). Views expostas ao app devem usar
+    `security_invoker=true` ou filtro explícito.
 - Edge Function nova importa `corsHeaders` de `_shared/cors.ts`, que devolve
   `Access-Control-Allow-Origin: '*'`. Motivo: o cabeçalho é estático e o mesmo app roda
   em produção (`https://livreos.net`), no preview do editor e em domínios próprios; com

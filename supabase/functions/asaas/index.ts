@@ -61,7 +61,17 @@ serve(async (req) => {
       .select('gateway_clientes, gateway_clientes_credentials')
       .eq('organization_id', orgId)
       .maybeSingle();
-    const creds: any = cfg?.gateway_clientes_credentials || {};
+    let creds: any = cfg?.gateway_clientes_credentials || {};
+    if (cfg?.gateway_clientes === 'asaas') {
+      const { data: credRow } = await serviceClient
+        .from('empresa_gateway_credenciais')
+        .select('chave_json')
+        .eq('organization_id', orgId)
+        .eq('gateway_tipo', 'asaas')
+        .maybeSingle();
+      const stored = credRow?.chave_json as any;
+      if (stored?.api_key) creds = stored;
+    }
     if (cfg?.gateway_clientes === 'asaas' && creds?.api_key) {
       asaasKey = creds.api_key;
       asaasEnv = creds.asaas_environment === 'sandbox' ? 'sandbox' : 'producao';
