@@ -21,6 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { getErrorMessage } from "@/lib/formatters";
 import { gerarCotacaoPDF } from "@/lib/cotacao-pdf";
 import { toast } from "sonner";
+import { comCompensacao } from "../../supabase/functions/_shared/compensation";
 
 const SEM = "__sem__";
 const statusLabel: Record<string, string> = { pendente: "Pendente", em_cotacao: "Em cotação", comprado: "Comprado", cancelado: "Cancelado" };
@@ -102,10 +103,20 @@ export default function PedidosCompra() {
     escolhidos.forEach((s: any) => { const k = s.fornecedor_id || `nome:${fornNome(s)}`; grupos.set(k, [...(grupos.get(k) || []), s]); });
     for (const lista of grupos.values()) {
       const s0 = lista[0];
-      const { data: cot, error } = await supabase.from("cotacoes_compra").insert({ organization_id: orgId!, fornecedor_id: s0.fornecedor_id, fornecedor_nome: fornNome(s0), created_by: user?.id }).select().single();
-      if (error || !cot) return toast.error(getErrorMessage(error));
-      const { error: e2 } = await supabase.from("solicitacoes_compra").update({ status: "em_cotacao", cotacao_id: cot.id }).in("id", lista.map((s: any) => s.id));
-      if (e2) return toast.error(getErrorMessage(e2));
+      let cot: { id: string } | undefined;
+      try {
+        cot = await comCompensacao(async (comp) => {
+          const { data, error } = await supabase.from("cotacoes_compra").insert({ organization_id: orgId!, fornecedor_id: s0.fornecedor_id, fornecedor_nome: fornNome(s0), created_by: user?.id }).select().single();
+          if (error || !data) throw error || new Error("Falha ao criar cotação");
+          comp.registrar("apagar cotação sem itens", async () => {
+            const { error: e } = await supabase.from("cotacoes_compra").delete().eq("id", data.id);
+            if (e) throw e;
+          });
+          const { error: e2 } = await supabase.from("solicitacoes_compra").update({ status: "em_cotacao", cotacao_id: data.id }).in("id", lista.map((s: { id: string }) => s.id));
+          if (e2) throw e2;
+          return data;
+        });
+      } catch (e) { refresh(); return toast.error(getErrorMessage(e)); }
       await pdfCotacao(cot, lista);
     }
     toast.success(`${grupos.size} cotação(ões) gerada(s), uma por fornecedor`);
@@ -113,8 +124,18 @@ export default function PedidosCompra() {
   };
 
   const mudarCotacao = async (cot: any, status: string) => {
-    await supabase.from("cotacoes_compra").update({ status }).eq("id", cot.id);
-    await supabase.from("solicitacoes_compra").update({ status: status === "comprada" ? "comprado" : "cancelado" }).eq("cotacao_id", cot.id);
+    try {
+      await comCompensacao(async (comp) => {
+        const { error } = await supabase.from("cotacoes_compra").update({ status }).eq("id", cot.id);
+        if (error) throw error;
+        comp.registrar("reverter status da cotação", async () => {
+          const { error: e } = await supabase.from("cotacoes_compra").update({ status: cot.status }).eq("id", cot.id);
+          if (e) throw e;
+        });
+        const { error: e2 } = await supabase.from("solicitacoes_compra").update({ status: status === "comprada" ? "comprado" : "cancelado" }).eq("cotacao_id", cot.id);
+        if (e2) throw e2;
+      });
+    } catch (e) { toast.error(getErrorMessage(e)); }
     refresh();
   };
 
@@ -137,9 +158,22 @@ export default function PedidosCompra() {
   const salvarCotacao = async () => {
     const f = fornecedores.find((x: any) => x.id === cotFornEdit);
     const upd = { fornecedor_id: f?.id || null, fornecedor_nome: f?.nome || (cotFornEdit === SEM ? cotAberta.fornecedor_nome : ""), observacoes: cotObs.trim() };
-    const { error } = await supabase.from("cotacoes_compra").update(upd).eq("id", cotAberta.id);
-    if (error) return toast.error(getErrorMessage(error));
-    if (f) await supabase.from("solicitacoes_compra").update({ fornecedor_id: f.id, fornecedor_nome: f.nome }).eq("cotacao_id", cotAberta.id);
+    try {
+      await comCompensacao(async (comp) => {
+        const { error } = await supabase.from("cotacoes_compra").update(upd).eq("id", cotAberta.id);
+        if (error) throw error;
+        comp.registrar("reverter edição da cotação", async () => {
+          const { error: e } = await supabase.from("cotacoes_compra")
+            .update({ fornecedor_id: cotAberta.fornecedor_id, fornecedor_nome: cotAberta.fornecedor_nome, observacoes: cotAberta.observacoes })
+            .eq("id", cotAberta.id);
+          if (e) throw e;
+        });
+        if (f) {
+          const { error: e2 } = await supabase.from("solicitacoes_compra").update({ fornecedor_id: f.id, fornecedor_nome: f.nome }).eq("cotacao_id", cotAberta.id);
+          if (e2) throw e2;
+        }
+      });
+    } catch (e) { return toast.error(getErrorMessage(e)); }
     toast.success("Cotação atualizada"); setCotAberta(null); refresh();
   };
   const tirarItemCotacao = async (id: string) => {
@@ -153,15 +187,36 @@ export default function PedidosCompra() {
   };
   const cancelarCotacao = async (c: any) => {
     if (!(await perguntar(`Cancelar cotação nº ${c.numero}?`, "Os itens voltam para Pendentes para serem cotados novamente."))) return;
-    await supabase.from("cotacoes_compra").update({ status: "cancelada" }).eq("id", c.id);
-    await supabase.from("solicitacoes_compra").update({ status: "pendente", cotacao_id: null }).eq("cotacao_id", c.id).eq("status", "em_cotacao");
+    try {
+      await comCompensacao(async (comp) => {
+        const { error } = await supabase.from("cotacoes_compra").update({ status: "cancelada" }).eq("id", c.id);
+        if (error) throw error;
+        comp.registrar("reverter cancelamento da cotação", async () => {
+          const { error: e } = await supabase.from("cotacoes_compra").update({ status: c.status }).eq("id", c.id);
+          if (e) throw e;
+        });
+        const { error: e2 } = await supabase.from("solicitacoes_compra").update({ status: "pendente", cotacao_id: null }).eq("cotacao_id", c.id).eq("status", "em_cotacao");
+        if (e2) throw e2;
+      });
+    } catch (e) { refresh(); return toast.error(getErrorMessage(e)); }
     toast.success("Cotação cancelada"); setCotAberta(null); refresh();
   };
   const excluirCotacao = async (c: any) => {
     if (!(await perguntar(`Excluir cotação nº ${c.numero}?`, "A cotação será apagada definitivamente. Itens ainda não comprados voltam para Pendentes."))) return;
-    await supabase.from("solicitacoes_compra").update({ status: "pendente", cotacao_id: null }).eq("cotacao_id", c.id).eq("status", "em_cotacao");
-    const { error } = await supabase.from("cotacoes_compra").delete().eq("id", c.id);
-    if (error) return toast.error(getErrorMessage(error));
+    try {
+      await comCompensacao(async (comp) => {
+        const { error: e1 } = await supabase.from("solicitacoes_compra").update({ status: "pendente", cotacao_id: null }).eq("cotacao_id", c.id).eq("status", "em_cotacao");
+        if (e1) throw e1;
+        comp.registrar("revincular itens à cotação", async () => {
+          const { error: e } = await supabase.from("solicitacoes_compra")
+            .update({ status: "em_cotacao", cotacao_id: c.id })
+            .in("id", itensCot(c).filter((s: { status: string }) => s.status === "em_cotacao").map((s: { id: string }) => s.id));
+          if (e) throw e;
+        });
+        const { error } = await supabase.from("cotacoes_compra").delete().eq("id", c.id);
+        if (error) throw error;
+      });
+    } catch (e) { refresh(); return toast.error(getErrorMessage(e)); }
     toast.success("Cotação excluída"); setCotAberta(null); refresh();
   };
   const fornOpcoes = useMemo(() => { const m = new Map<string, string>(); cotacoes.forEach((c: any) => m.set(c.fornecedor_id || `nome:${c.fornecedor_nome}`, c.fornecedor_nome || "Sem fornecedor")); return [...m.entries()]; }, [cotacoes]);

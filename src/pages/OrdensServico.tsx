@@ -58,6 +58,7 @@ import { calcularRateio } from "@/lib/commission";
 import { calcularPrazoOS, rotuloPrazo } from "@/lib/os-prazo";
 import { useNfseAliquota } from "@/hooks/useNfseAliquota";
 import { ReceberOSDialog } from "@/components/os/ReceberOSDialog";
+import { Compensation } from "../../supabase/functions/_shared/compensation";
 import { classificarRecebimentoOS, valorCobradoOS } from "@/lib/os-valor";
 import { PremiumCard, KpiCard, AlertBox } from "@/components/premium";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -555,10 +556,21 @@ export default function OrdensServico() {
 
       let osId: string;
       let createdOS: { numero: string; cliente_id: string; tipo_equipamento: string; modelo_equipamento: string } | null = null;
+      // Compensação: se itens/checklist falharem depois da OS gravada, nada
+      // fica pela metade — OS nova é apagada; edição restaura o snapshot.
+      const comp = new Compensation();
+      const snapshotOS = editingOS
+        ? Object.fromEntries(Object.keys(osData).map((k) => [k, (editingOS as unknown as Record<string, unknown>)[k] ?? null]))
+        : null;
+      try {
       if (editingOS) {
         const { error } = await supabase.from("ordens_servico").update(osData).eq("id", editingOS.id);
         if (error) throw error;
         osId = editingOS.id;
+        comp.registrar("restaurar dados da OS", async () => {
+          const { error: e } = await supabase.from("ordens_servico").update(snapshotOS as never).eq("id", editingOS.id);
+          if (e) throw e;
+        });
       } else {
         const { data: insertedData, error } = await supabase.from("ordens_servico").insert({
           ...osData, numero: "", status: "recebido" as any,
@@ -566,6 +578,13 @@ export default function OrdensServico() {
         if (error) throw error;
         osId = insertedData.id;
         createdOS = insertedData;
+        const novaOsId = osId;
+        comp.registrar("apagar OS recém-criada", async () => {
+          await (supabase.from as unknown as (t: string) => { delete: () => { eq: (c: string, v: string) => PromiseLike<unknown> } })("os_checklist_itens").delete().eq("ordem_servico_id", novaOsId);
+          await supabase.from("itens_os").delete().eq("ordem_servico_id", novaOsId);
+          const { error: e } = await supabase.from("ordens_servico").delete().eq("id", novaOsId);
+          if (e) throw e;
+        });
       }
 
       if (osId) {
@@ -587,20 +606,45 @@ export default function OrdensServico() {
             custo_servico: Math.max(0, Number(item.custo_servico) || 0),
             organization_id: editingOS?.organization_id || organizationId,
           });
+        if (editingOS) {
+          const originais = originalItems;
+          comp.registrar("restaurar itens da OS", async () => {
+            const { error: delErr } = await supabase.from("itens_os").delete().eq("ordem_servico_id", osId);
+            if (delErr) throw delErr;
+            if (originais.length) {
+              const { error: insErr } = await supabase.from("itens_os").insert(originais.map((item) => ({
+                ...itemPayload(item), id: item.id,
+              })) as never);
+              if (insErr) throw insErr;
+            }
+          });
+        }
         for (const item of changedItems.filter(item => item.id)) {
           const { error } = await supabase.from("itens_os").update(itemPayload(item)).eq("id", item.id as string).eq("ordem_servico_id", osId);
-          if (error) throw new Error(`A OS foi salva, mas os itens não: ${error.message}`);
+          if (error) throw new Error(`Itens da OS não foram salvos: ${error.message}`);
         }
         const newItems = changedItems.filter(item => !item.id);
         if (newItems.length) {
           const { error } = await supabase.from("itens_os").insert(newItems.map(itemPayload));
-          if (error) throw new Error(`A OS foi salva, mas os itens não: ${error.message}`);
+          if (error) throw new Error(`Itens da OS não foram salvos: ${error.message}`);
         }
         if (removedIds.length) {
           const { error } = await supabase.from("itens_os").delete().eq("ordem_servico_id", osId).in("id", removedIds);
-          if (error) throw new Error(`A OS foi salva, mas os itens não: ${error.message}`);
+          if (error) throw new Error(`Itens da OS não foram salvos: ${error.message}`);
         }
         const checklistClient = supabase as any;
+        if (editingOS) {
+          const { data: checklistAnterior } = await checklistClient
+            .from("os_checklist_itens").select("*").eq("ordem_servico_id", osId);
+          const anteriores = (checklistAnterior || []) as Record<string, unknown>[];
+          comp.registrar("restaurar checklist da OS", async () => {
+            await checklistClient.from("os_checklist_itens").delete().eq("ordem_servico_id", osId);
+            if (anteriores.length) {
+              const { error: e } = await checklistClient.from("os_checklist_itens").insert(anteriores);
+              if (e) throw e;
+            }
+          });
+        }
         const { error: delChecklistErr } = await checklistClient
           .from("os_checklist_itens")
           .delete()
@@ -619,10 +663,19 @@ export default function OrdensServico() {
         }
       }
 
-      try {
-        await supabase.rpc('calculate_os_commission' as any, { _os_id: osId });
-      } catch (err: any) {
-        console.error("Erro ao calcular comissão:", err);
+      } catch (writeErr) {
+        const falhas = await comp.desfazer();
+        if (falhas.length) {
+          throw new Error(`${writeErr instanceof Error ? writeErr.message : writeErr} (atenção: não foi possível desfazer: ${falhas.join(", ")}; verifique a OS manualmente)`);
+        }
+        throw writeErr;
+      }
+
+      const { error: commissionErr } = await (supabase.rpc as unknown as (fn: string, args: Record<string, unknown>) => PromiseLike<{ error: { message: string } | null }>)('calculate_os_commission', { _os_id: osId });
+      if (commissionErr) {
+        toast.warning("OS salva, mas a comissão não foi recalculada. Abra a OS e use a conferência de comissão.", {
+          description: commissionErr.message,
+        });
       }
       toast.success(editingOS ? "OS atualizada com sucesso!" : `OS ${formatOSNumber(createdOS?.numero)} criada com sucesso!`);
       if (createdOS) {

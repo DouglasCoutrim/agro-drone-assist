@@ -1,6 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
 import { ALLOWED_ORIGIN } from '../_shared/cors.ts';
 import { gerarTokenCheckout, hashTokenCheckout } from '../_shared/checkout-token.ts';
+import { Compensation } from '../_shared/compensation.ts';
 
 const corsHeadersRestricted = {
   'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
@@ -176,16 +177,6 @@ Deno.serve(async (req) => {
 
     const telefonePrincipal = celular || telefone;
 
-    // 1. Create user (email_confirm: false para enviar email de confirmação)
-    const { data: created, error: userErr } = await admin.auth.admin.createUser({
-      email,
-      password,
-      email_confirm: false,
-      user_metadata: { nome, celular: telefonePrincipal, empresa },
-    });
-    if (userErr || !created.user) throw userErr || new Error('Falha ao criar usuário');
-    const userId = created.user.id;
-
     // 2. Get plan
     const isTrial = false;
     const lookupSlug = requestedSlug;
@@ -205,9 +196,30 @@ Deno.serve(async (req) => {
     const orgPlan = isTrial ? 'trial' : requestedSlug;
     const monthlyFee = isTrial ? 0 : (plan.monthly_price ?? 0);
 
+    // Rollback: qualquer falha depois de criar o usuário desfaz, em ordem
+    // inversa, só o que esta tentativa criou — nova tentativa com o mesmo
+    // e-mail não fica travada por usuário/organização órfãos.
+    const comp = new Compensation();
+    let org: { id: string };
+    let checkoutToken = '';
+    try {
+    // 1. Create user (email_confirm: false para enviar email de confirmação)
+    const { data: created, error: userErr } = await admin.auth.admin.createUser({
+      email,
+      password,
+      email_confirm: false,
+      user_metadata: { nome, celular: telefonePrincipal, empresa },
+    });
+    if (userErr || !created.user) throw userErr || new Error('Falha ao criar usuário');
+    const userId = created.user.id;
+    comp.registrar('apagar usuário criado', async () => {
+      const { error } = await admin.auth.admin.deleteUser(userId);
+      if (error) throw error;
+    });
+
     // 3. Create organization (com dados completos de contato/endereço para marketing e cobrança)
     const orgSlug = empresa.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40) + '-' + Math.random().toString(36).slice(2, 6);
-    const { data: org, error: orgErr } = await admin
+    const { data: orgData, error: orgErr } = await admin
       .from('organizations').insert({
         owner_id: userId, name: empresa, slug: orgSlug,
         telefone: telefone || null, celular: celular || null,
@@ -222,11 +234,16 @@ Deno.serve(async (req) => {
         billing_cycle: billingCycle,
         monthly_fee: monthlyFee, max_users: plan.max_users ?? 3, max_os_per_month: plan.max_os_per_month ?? 100,
       }).select().single();
-    if (orgErr || !org) throw orgErr || new Error('Falha ao criar organização');
+    if (orgErr || !orgData) throw orgErr || new Error('Falha ao criar organização');
+    org = orgData;
+    comp.registrar('apagar organização criada', async () => {
+      const { error } = await admin.from('organizations').delete().eq('id', org.id);
+      if (error) throw error;
+    });
 
     // Sessão pública: somente o hash do token é armazenado no banco.
     // Formato unificado com o public-checkout (ver _shared/checkout-token.ts).
-    const checkoutToken = gerarTokenCheckout();
+    checkoutToken = gerarTokenCheckout();
     const { error: checkoutError } = await admin.from('checkout_sessions').insert({
       organization_id: org.id,
       plan_slug: isTrial ? 'bronze' : requestedSlug,
@@ -237,6 +254,10 @@ Deno.serve(async (req) => {
       expires_at: new Date(Date.now() + 30 * 86400000).toISOString(),
     });
     if (checkoutError) throw checkoutError;
+    comp.registrar('apagar sessão de checkout', async () => {
+      const { error } = await admin.from('checkout_sessions').delete().eq('organization_id', org.id);
+      if (error) throw error;
+    });
 
     // 4. Profile
     const { error: profileErr } = await admin.from('profiles').upsert(
@@ -244,6 +265,10 @@ Deno.serve(async (req) => {
       { onConflict: 'id' }
     );
     if (profileErr) throw profileErr;
+    comp.registrar('apagar perfil criado', async () => {
+      const { error } = await admin.from('profiles').delete().eq('id', userId);
+      if (error) throw error;
+    });
 
     const { data: savedProfile, error: savedProfileErr } = await admin.from('profiles').select('organization_id').eq('id', userId).maybeSingle();
     if (savedProfileErr) throw savedProfileErr;
@@ -256,6 +281,10 @@ Deno.serve(async (req) => {
     await admin.from('user_roles').delete().eq('user_id', userId);
     const { error: roleErr } = await admin.from('user_roles').insert({ user_id: userId, role: 'admin' });
     if (roleErr) throw roleErr;
+    comp.registrar('apagar papel criado', async () => {
+      const { error } = await admin.from('user_roles').delete().eq('user_id', userId);
+      if (error) throw error;
+    });
 
     // 6. user_permissions
     const { error: permErr } = await admin.from('user_permissions').upsert(
@@ -263,6 +292,10 @@ Deno.serve(async (req) => {
       { onConflict: 'user_id' }
     );
     if (permErr) throw permErr;
+    comp.registrar('apagar permissões criadas', async () => {
+      const { error } = await admin.from('user_permissions').delete().eq('user_id', userId);
+      if (error) throw error;
+    });
 
     // 7. empresa_config
     const enderecoCompleto = [
@@ -277,6 +310,21 @@ Deno.serve(async (req) => {
       endereco: enderecoCompleto, responsavel: nome,
     });
     if (cfgErr) throw cfgErr;
+    comp.registrar('apagar empresa_config criada', async () => {
+      const { error } = await admin.from('empresa_config').delete().eq('organization_id', org.id);
+      if (error) throw error;
+    });
+
+    } catch (signupErr) {
+      const falhas = await comp.desfazer();
+      if (falhas.length > 0) {
+        console.error('[signup-tenant] rollback incompleto', falhas);
+        throw new Error(
+          `${signupErr instanceof Error ? signupErr.message : 'Falha no cadastro'} (rollback incompleto: ${falhas.join(', ')})`,
+        );
+      }
+      throw signupErr;
+    }
 
     return json({
       ok: true, organization_id: org.id, plan: orgPlan, cycle: billingCycle,
