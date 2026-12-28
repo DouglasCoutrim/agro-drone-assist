@@ -2,6 +2,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import { validateChargeReferences } from '../_shared/payment-order-scope.ts';
 import { ALLOWED_ORIGIN } from '../_shared/cors.ts';
 import { verificarGatePlano } from '../_shared/plan-gate.ts';
+import { verificarAcessoUsuario } from '../_shared/user-access.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
@@ -51,6 +52,9 @@ Deno.serve(async (req) => {
     if (!await validateChargeReferences(admin, profile.organization_id, { ordem_servico_id, orcamento_id })) {
       return json({ error: 'OS ou orçamento não pertence à sua organização' }, 400);
     }
+
+    const acesso = await verificarAcessoUsuario(admin, userId, profile.organization_id, { allowedRoles: ['admin', 'tecnico'], href: '/cobrancas' });
+    if (!acesso.allowed) return json({ error: acesso.message }, 403);
 
     // Gate de plano no servidor (mesma regra do front): cobranças a partir do
     // Profissional; VIP/cortesia ativa e grandfathering nunca são barrados.
