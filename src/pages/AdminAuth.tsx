@@ -53,7 +53,7 @@ export default function AdminAuth() {
           setLoading(true);
     try {
       const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-      if (!error) { try { localStorage.setItem("livreos:lastActivityAt", String(Date.now())); } catch {} }
+      if (!error) { try { localStorage.setItem("livreos:lastActivityAt", String(Date.now())); } catch { /* localStorage indisponível: segue sem persistir */ } }
       if (error || !data.user) throw error || new Error("Credenciais inválidas");
 
       const { data: isPlatformAdmin, error: permissionError } = await supabase.rpc("is_platform_admin", {

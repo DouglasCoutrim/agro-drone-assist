@@ -1,5 +1,4 @@
-import { describe, test } from "node:test";
-import assert from "node:assert/strict";
+import { describe, test, expect } from "vitest";
 import { applyFilters, applySort, paginate, computeSelectionState } from "./record-list-utils";
 
 interface Item {
@@ -20,99 +19,99 @@ describe("record-list utils", () => {
   describe("applyFilters", () => {
     test("filtra por busca textual", () => {
       const result = applyFilters(ITEMS, "joão", {}, []);
-      assert.equal(result.length, 1);
-      assert.equal(result[0].id, "1");
+      expect(result.length).toBe(1);
+      expect(result[0].id).toBe("1");
     });
 
     test("busca é case-insensitive", () => {
       const result = applyFilters(ITEMS, "JOAO", {}, []);
-      assert.equal(result.length, 1);
+      expect(result.length).toBe(1);
     });
 
     test("filtro estruturado por status", () => {
       const result = applyFilters(ITEMS, "", { status: "ativo" }, []);
-      assert.equal(result.length, 2);
-      assert.ok(result.every((i) => i.status === "ativo"));
+      expect(result.length).toBe(2);
+      expect(result.every((i) => i.status === "ativo")).toBe(true);
     });
 
     test("combina busca e filtro", () => {
       const result = applyFilters(ITEMS, "joao", { status: "ativo" }, []);
-      assert.equal(result.length, 1);
-      assert.equal(result[0].id, "1");
+      expect(result.length).toBe(1);
+      expect(result[0].id).toBe("1");
     });
 
     test("filtro nulo não exclui", () => {
       const result = applyFilters(ITEMS, "", { status: null }, []);
-      assert.equal(result.length, ITEMS.length);
+      expect(result.length).toBe(ITEMS.length);
     });
 
     test("filtro vazio não exclui", () => {
       const result = applyFilters(ITEMS, "", { status: "" }, []);
-      assert.equal(result.length, ITEMS.length);
+      expect(result.length).toBe(ITEMS.length);
     });
   });
 
   describe("applySort", () => {
     test("ordena ascendente por nome", () => {
       const result = applySort(ITEMS, "nome", "asc");
-      assert.equal(result[0].id, "4"); // Carlos
-      assert.equal(result[1].id, "1"); // João
-      assert.equal(result[2].id, "3"); // Joana
-      assert.equal(result[3].id, "2"); // Maria
+      expect(result[0].id).toBe("4"); // Carlos
+      expect(result[1].id).toBe("3"); // Joana
+      expect(result[2].id).toBe("1"); // João
+      expect(result[3].id).toBe("2"); // Maria
     });
 
     test("ordena descendente por nome", () => {
       const result = applySort(ITEMS, "nome", "desc");
-      assert.equal(result[0].id, "2"); // Maria
-      assert.equal(result[3].id, "4"); // Carlos
+      expect(result[0].id).toBe("2"); // Maria
+      expect(result[3].id).toBe("4"); // Carlos
     });
 
     test("ordena por valor numérico", () => {
       const result = applySort(ITEMS, "valor", "asc");
-      assert.equal(result[0].id, "3"); // 50
-      assert.equal(result[1].id, "1"); // 100
-      assert.equal(result[2].id, "2"); // 200
-      assert.equal(result[3].id, "4"); // 300
+      expect(result[0].id).toBe("3"); // 50
+      expect(result[1].id).toBe("1"); // 100
+      expect(result[2].id).toBe("2"); // 200
+      expect(result[3].id).toBe("4"); // 300
     });
 
     test("sem campo de ordenação retorna original", () => {
       const result = applySort(ITEMS, "", "asc");
-      assert.equal(result[0].id, "1");
-      assert.equal(result[1].id, "2");
+      expect(result[0].id).toBe("1");
+      expect(result[1].id).toBe("2");
     });
   });
 
   describe("paginate", () => {
     test("pagina corretamente", () => {
       const result = paginate(ITEMS, 1, 2);
-      assert.equal(result.items.length, 2);
-      assert.equal(result.page, 1);
-      assert.equal(result.pageCount, 2);
-      assert.equal(result.total, 4);
-      assert.equal(result.first, 1);
-      assert.equal(result.last, 2);
+      expect(result.items.length).toBe(2);
+      expect(result.page).toBe(1);
+      expect(result.pageCount).toBe(2);
+      expect(result.total).toBe(4);
+      expect(result.first).toBe(1);
+      expect(result.last).toBe(2);
     });
 
     test("página 2", () => {
       const result = paginate(ITEMS, 2, 2);
-      assert.equal(result.items.length, 2);
-      assert.equal(result.page, 2);
-      assert.equal(result.first, 3);
-      assert.equal(result.last, 4);
+      expect(result.items.length).toBe(2);
+      expect(result.page).toBe(2);
+      expect(result.first).toBe(3);
+      expect(result.last).toBe(4);
     });
 
     test("clampa página além do limite", () => {
       const result = paginate(ITEMS, 10, 2);
-      assert.equal(result.page, 2);
-      assert.equal(result.items.length, 2);
+      expect(result.page).toBe(2);
+      expect(result.items.length).toBe(2);
     });
 
     test("lista vazia", () => {
       const result = paginate([], 1, 10);
-      assert.equal(result.items.length, 0);
-      assert.equal(result.pageCount, 1);
-      assert.equal(result.first, 0);
-      assert.equal(result.last, 0);
+      expect(result.items.length).toBe(0);
+      expect(result.pageCount).toBe(1);
+      expect(result.first).toBe(0);
+      expect(result.last).toBe(0);
     });
   });
 
@@ -121,32 +120,32 @@ describe("record-list utils", () => {
 
     test("nenhum selecionado", () => {
       const state = computeSelectionState(ITEMS, new Set(), getRowId);
-      assert.equal(state.allSelected, false);
-      assert.equal(state.indeterminate, false);
-      assert.equal(state.selectedCount, 0);
+      expect(state.allSelected).toBe(false);
+      expect(state.indeterminate).toBe(false);
+      expect(state.selectedCount).toBe(0);
     });
 
     test("todos selecionados", () => {
       const ids = new Set(ITEMS.map((i) => i.id));
       const state = computeSelectionState(ITEMS, ids, getRowId);
-      assert.equal(state.allSelected, true);
-      assert.equal(state.indeterminate, false);
-      assert.equal(state.selectedCount, 4);
+      expect(state.allSelected).toBe(true);
+      expect(state.indeterminate).toBe(false);
+      expect(state.selectedCount).toBe(4);
     });
 
     test("parcialmente selecionado", () => {
       const ids = new Set(["1", "2"]);
       const state = computeSelectionState(ITEMS, ids, getRowId);
-      assert.equal(state.allSelected, false);
-      assert.equal(state.indeterminate, true);
-      assert.equal(state.selectedCount, 2);
+      expect(state.allSelected).toBe(false);
+      expect(state.indeterminate).toBe(true);
+      expect(state.selectedCount).toBe(2);
     });
 
     test("lista vazia", () => {
       const state = computeSelectionState([], new Set(["1"]), getRowId);
-      assert.equal(state.allSelected, false);
-      assert.equal(state.indeterminate, false);
-      assert.equal(state.selectedCount, 0);
+      expect(state.allSelected).toBe(false);
+      expect(state.indeterminate).toBe(false);
+      expect(state.selectedCount).toBe(0);
     });
   });
 });

@@ -29,8 +29,8 @@ export function useInactivityLogout() {
 
     const expire = async () => {
       clearTimers();
-      try { await signOutRef.current(); } catch {}
-      try { localStorage.removeItem(STORAGE_KEY); } catch {}
+      try { await signOutRef.current(); } catch { /* sessão já encerrada ou rede falhou: segue para o login */ }
+      try { localStorage.removeItem(STORAGE_KEY); } catch { /* localStorage indisponível */ }
       toast.info("Sua sessão expirou por inatividade. Faça login novamente.");
       navigateRef.current("/auth?expired=1", { replace: true });
     };
@@ -80,7 +80,7 @@ export function useInactivityLogout() {
       warnedRef.current = false;
       try {
         localStorage.setItem(STORAGE_KEY, String(now));
-      } catch {}
+      } catch { /* localStorage indisponível: o timer em memória continua valendo */ }
       scheduleFrom(now);
     };
 

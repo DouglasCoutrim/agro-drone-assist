@@ -89,7 +89,7 @@ const App = () => {
     if (typeof window === 'undefined') return false;
     const fromQuery = new URLSearchParams(window.location.search).get('pwa') === '1';
     if (fromQuery) {
-      try { sessionStorage.setItem('isPWA', '1'); } catch {}
+      try { sessionStorage.setItem('isPWA', '1'); } catch { /* sessionStorage indisponível: segue sem persistir */ }
       return true;
     }
     if (sessionStorage.getItem('isPWA') === '1') return true;
@@ -103,7 +103,7 @@ const App = () => {
       const standalone = window.matchMedia('(display-mode: standalone)').matches
         || (window.navigator as any).standalone === true;
       if (standalone) {
-        try { sessionStorage.setItem('isPWA', '1'); } catch {}
+        try { sessionStorage.setItem('isPWA', '1'); } catch { /* sessionStorage indisponível: segue sem persistir */ }
         setIsPWA(true);
       }
     };

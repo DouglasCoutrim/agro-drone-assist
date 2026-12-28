@@ -103,7 +103,6 @@ export function AgruparOSDialog({ open, onOpenChange }: { open: boolean; onOpenC
           list = list.filter(o => !CLOSED.includes(o.status));
         } else if (showOpen && showClosed) {
           // Both filters selected, show all
-          list = list;
         } else {
           // No filter selected, show nothing
           list = [];
@@ -136,7 +135,7 @@ export function AgruparOSDialog({ open, onOpenChange }: { open: boolean; onOpenC
     const subtotalBruto = subtotal;
     const total = Math.max(0, subtotal - desconto);
 
-  const toggle = (id: string) => setSelected(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const toggle = (id: string) => setSelected(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
   const buildDoc = async (numero?: string) => generateOrcamentoConsolidadoPDF({
     numero,

@@ -129,7 +129,7 @@ serve(async (req) => {
     if (action === 'create_customer') {
       const orgGuard = requireOrg();
       if (orgGuard) return orgGuard;
-      const cleanCpfCnpj = body.cpfCnpj ? body.cpfCnpj.replace(/[.\-\/\s]/g, '') : undefined;
+      const cleanCpfCnpj = body.cpfCnpj ? body.cpfCnpj.replace(/[.\-/\s]/g, '') : undefined;
       const customerData = {
         name: body.name,
         email: body.email || undefined,

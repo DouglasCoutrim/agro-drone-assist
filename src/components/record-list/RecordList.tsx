@@ -21,8 +21,9 @@ import {
 import { RecordPagination } from "@/components/RecordPagination";
 import type { RecordColumn, RecordFilterDef, RecordRowAction, RecordBulkAction, RecordListProps, SortDirection } from "@/lib/record-list.types";
 
-function ChevronIcon({ dir }: { dir: SortDirection }) {
-  return dir === "asc" ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />;
+function ChevronIcon({ dir, className }: { dir: SortDirection; className?: string }) {
+  const Icon = dir === "asc" ? ChevronUp : ChevronDown;
+  return <Icon className={cn("h-4 w-4", className)} />;
 }
 
 export function RecordList<T>({
@@ -58,14 +59,24 @@ export function RecordList<T>({
   subtitle,
   toolbarActions,
   filterPanel,
+  debounceMs = 0,
   onErrorRetry,
   toastOnError = true,
 }: RecordListProps<T>) {
   const { toast } = useToast();
   const confirm = useConfirm();
-  const [isSelectAll, setIsSelectAll] = useState(false);
   const [errorToastShown, setErrorToastShown] = useState(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Valor exibido no campo de busca. Com debounce, o pai só recebe o texto
+  // depois do atraso; sem estado local o input controlado travaria a digitação.
+  const [searchInput, setSearchInput] = useState(search);
+  const lastSearchPropRef = useRef(search);
+  useEffect(() => {
+    if (search !== lastSearchPropRef.current) {
+      lastSearchPropRef.current = search;
+      setSearchInput(search);
+    }
+  }, [search]);
 
   const selectedIdsRef = useRef(selectedIds);
   selectedIdsRef.current = selectedIds;
@@ -88,7 +99,7 @@ export function RecordList<T>({
   // Toast automático de erro (apenas uma vez por erro)
   useEffect(() => {
     if (error && toastOnError && !errorToastShown) {
-      toast.error("Erro ao carregar registros", { description: error.message });
+      toast({ title: "Erro ao carregar registros", description: error.message, variant: "destructive" });
       setErrorToastShown(true);
     }
     if (!error) {
@@ -110,12 +121,10 @@ export function RecordList<T>({
       const next = new Set(ids);
       items.forEach((item) => next.delete(getRowId(item)));
       onSelectionChange(next);
-      setIsSelectAll(false);
     } else {
       const next = new Set(ids);
       items.forEach((item) => next.add(getRowId(item)));
       onSelectionChange(next);
-      setIsSelectAll(true);
     }
   };
 
@@ -129,12 +138,12 @@ export function RecordList<T>({
     onSelectionChange(next);
   };
 
-  const handleRowAction = (action: RecordRowAction<T>, item: T, e: React.MouseEvent<HTMLButtonElement>) => {
+  const handleRowAction = (action: RecordRowAction<T>, item: T, e: React.MouseEvent<HTMLElement>) => {
     e.stopPropagation();
     if (action.disabled?.(item)) return;
     if (action.requiresConfirmation) {
       void confirm({
-        title: action.confirmationTitle || "Confirmar ação",
+        title: (typeof action.confirmationTitle === "function" ? action.confirmationTitle(item) : action.confirmationTitle) || "Confirmar ação",
         description: action.confirmationDescription ? action.confirmationDescription(item) : `Deseja executar "${action.label}" neste registro?`,
         confirmText: "Confirmar",
         cancelText: "Cancelar",
@@ -187,7 +196,7 @@ export function RecordList<T>({
   if (!hasPermission) {
     return (
       <DataTableShell>
-        <DataTableToolbar title={title} subtitle={subtitle} />
+        <DataTableToolbar title={title} description={subtitle} />
         <div className="flex flex-col items-center justify-center gap-3 px-6 py-12 text-center">
           <Badge variant="outline" className="text-muted-foreground">
             Sem permissão
@@ -203,7 +212,7 @@ export function RecordList<T>({
   if (loading) {
     return (
       <DataTableShell>
-        <DataTableToolbar title={title} subtitle={subtitle} />
+        <DataTableToolbar title={title} description={subtitle} />
         <DataTableSkeleton columns={Math.max(visibleColumns.length, 1)} />
       </DataTableShell>
     );
@@ -212,7 +221,7 @@ export function RecordList<T>({
   if (error && !errorVisible) {
     return (
       <DataTableShell>
-        <DataTableToolbar title={title} subtitle={subtitle} />
+        <DataTableToolbar title={title} description={subtitle} />
         <DataTableError
           message="Não foi possível carregar os registros."
           onRetry={() => {
@@ -231,7 +240,7 @@ export function RecordList<T>({
     <DataTableShell>
       <DataTableToolbar
         title={title}
-        subtitle={subtitle}
+        description={subtitle}
         count={total}
         actions={toolbarActions}
       >
@@ -245,7 +254,7 @@ export function RecordList<T>({
                   return (
                     <Select
                       key={def.key}
-                      value={value ?? ""}
+                      value={value === null || value === undefined ? "" : String(value)}
                       onValueChange={(v) => {
                         onFilterChange({ ...filters, [def.key]: v === "" ? null : v });
                       }}
@@ -288,7 +297,7 @@ export function RecordList<T>({
                   <Input
                     key={def.key}
                     placeholder={def.label}
-                    value={value ?? ""}
+                    value={value === null || value === undefined ? "" : String(value)}
                     onChange={(e) => onFilterChange({ ...filters, [def.key]: e.target.value })}
                     className="h-8 text-xs w-[160px]"
                   />
@@ -314,15 +323,17 @@ export function RecordList<T>({
               <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input
                 placeholder="Buscar..."
-                value={search}
+                value={searchInput}
                 onChange={(e) => {
-                  if (debounceMs && debounceMs > 0) {
+                  const value = e.target.value;
+                  setSearchInput(value);
+                  if (debounceMs > 0) {
                     if (debounceRef.current) clearTimeout(debounceRef.current);
                     debounceRef.current = setTimeout(() => {
-                      onSearchChange(e.target.value);
+                      onSearchChange(value);
                     }, debounceMs);
                   } else {
-                    onSearchChange(e.target.value);
+                    onSearchChange(value);
                   }
                 }}
                 className="pl-9 h-9 text-xs bg-muted/30 border-border/50"
@@ -367,8 +378,7 @@ export function RecordList<T>({
                   {selectAllEnabled && bulkActions.length > 0 && (
                     <TableHead className="w-10 px-4 text-[11px] font-bold uppercase tracking-wide text-secondary-foreground">
                       <Checkbox
-                        checked={isSelectAll}
-                        indeterminate={indeterminate}
+                        checked={indeterminate ? "indeterminate" : allSelected}
                         onCheckedChange={handleToggleSelectAll}
                         aria-label="Selecionar todos"
                       />

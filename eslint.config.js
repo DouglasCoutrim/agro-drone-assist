@@ -21,6 +21,10 @@ export default tseslint.config(
       ...reactHooks.configs.recommended.rules,
       "react-refresh/only-export-components": ["warn", { allowConstantExport: true }],
       "@typescript-eslint/no-unused-vars": "off",
+      // Dívida conhecida: centenas de `any` legados (tipos gerados do Supabase
+      // defasados e telas antigas). Fica como aviso para o gate bloquear erros
+      // novos reais sem exigir reescrever tudo de uma vez; reduzir gradualmente.
+      "@typescript-eslint/no-explicit-any": "warn",
     },
   },
 );

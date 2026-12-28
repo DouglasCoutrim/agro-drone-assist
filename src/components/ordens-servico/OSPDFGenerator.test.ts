@@ -1,5 +1,4 @@
-// @ts-nocheck
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it } from 'vitest';
 import { generateOSPDF } from './OSPDFGenerator';
 
 describe('OS print and sharing HTML', () => {

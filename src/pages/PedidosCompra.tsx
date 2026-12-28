@@ -166,7 +166,7 @@ export default function PedidosCompra() {
   };
   const fornOpcoes = useMemo(() => { const m = new Map<string, string>(); cotacoes.forEach((c: any) => m.set(c.fornecedor_id || `nome:${c.fornecedor_nome}`, c.fornecedor_nome || "Sem fornecedor")); return [...m.entries()]; }, [cotacoes]);
 
-  const toggle = (id: string) => setSel(p => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const toggle = (id: string) => setSel(p => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const historico = useMemo(() => solic.filter((s: any) => s.status !== "pendente"), [solic]);
 
   return (
