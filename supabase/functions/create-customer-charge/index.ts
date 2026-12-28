@@ -164,7 +164,7 @@ Deno.serve(async (req) => {
         pix = await fetch(`${asaasBase}/payments/${charge.id}/pixQrCode`, {
           headers: { 'access_token': apiKey },
         }).then(r => r.json());
-      } catch (_) {}
+      } catch (_) { /* QR Code Pix é opcional: segue só com o link de pagamento */ }
 
       return json({
         payment_url: charge.invoiceUrl,

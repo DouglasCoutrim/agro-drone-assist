@@ -1,36 +1,52 @@
-import type { RecordColumn, RecordFilterDef, SortDirection } from "@/lib/record-list.types";
+import type { RecordFilterDef, SortDirection } from "@/lib/record-list.types";
+
+/** Normaliza texto para busca: minúsculas e sem acentos ("JOAO" encontra "João"). */
+function normalizeText(value: unknown): string {
+  return String(value)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+function fieldValue(item: object, key: string): unknown {
+  return (item as Record<string, unknown>)[key];
+}
 
 /**
  * Aplica busca textual e filtros estruturados sobre uma lista de itens.
- * T deve ter um índice por string para acesso aos campos de filtro.
+ * A busca textual procura nos campos dos filtros definidos; sem definições,
+ * procura em todos os campos do item.
  */
-export function applyFilters<T extends Record<string, unknown>>(
+export function applyFilters<T extends object>(
   items: T[],
   search: string,
   filters: Record<string, string | number | boolean | null>,
   filterDefs: RecordFilterDef[]
 ): T[] {
-  const term = search.toLowerCase().trim();
+  const term = normalizeText(search);
   const activeFilters = Object.entries(filters).filter(
     ([, v]) => v !== null && v !== undefined && v !== ""
   );
 
   return items.filter((item) => {
-    // Busca textual: corresponde em qualquer campo de texto dos filtros definidos
+    // Busca textual
     if (term) {
-      const match = filterDefs.some((def) => {
-        const value = item[def.key];
-        if (value == null) return false;
-        return String(value).toLowerCase().includes(term);
-      });
+      const values =
+        filterDefs.length > 0
+          ? filterDefs.map((def) => fieldValue(item, def.key))
+          : Object.values(item);
+      const match = values.some(
+        (value) => value != null && normalizeText(value).includes(term)
+      );
       if (!match) return false;
     }
 
     // Filtros estruturados
     for (const [key, value] of activeFilters) {
-      const itemValue = item[key];
+      const itemValue = fieldValue(item, key);
       if (itemValue == null) return false;
-      if (String(itemValue).toLowerCase() !== String(value).toLowerCase()) return false;
+      if (normalizeText(itemValue) !== normalizeText(value)) return false;
     }
 
     return true;
@@ -40,15 +56,15 @@ export function applyFilters<T extends Record<string, unknown>>(
 /**
  * Ordena itens por um campo e direção.
  */
-export function applySort<T extends Record<string, unknown>>(
+export function applySort<T extends object>(
   items: T[],
   sort: string,
   sortDir: SortDirection
 ): T[] {
   if (!sort) return items;
   return [...items].sort((a, b) => {
-    const av = a[sort];
-    const bv = b[sort];
+    const av = fieldValue(a, sort);
+    const bv = fieldValue(b, sort);
     if (av == null && bv == null) return 0;
     if (av == null) return 1;
     if (bv == null) return -1;

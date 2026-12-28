@@ -39,7 +39,7 @@ export interface RecordRowAction<T> {
   disabled?: (item: T) => boolean;
   onClick: (item: T) => void;
   requiresConfirmation?: boolean;
-  confirmationTitle?: string;
+  confirmationTitle?: string | ((item: T) => string);
   confirmationDescription?: (item: T) => string;
 }
 

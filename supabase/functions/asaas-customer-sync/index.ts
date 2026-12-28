@@ -103,7 +103,7 @@ serve(async (req) => {
     const body = await req.json();
     const { nome, email, telefone, cpf_cnpj, cep, endereco, cidade, clienteId } = body;
 
-    const cleanCpfCnpj = cpf_cnpj ? cpf_cnpj.replace(/[.\-\/\s]/g, '') : undefined;
+    const cleanCpfCnpj = cpf_cnpj ? cpf_cnpj.replace(/[.\-/\s]/g, '') : undefined;
 
     const customerData: Record<string, string | undefined> = {
       name: nome,

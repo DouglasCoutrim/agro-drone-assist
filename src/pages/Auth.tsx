@@ -64,7 +64,7 @@ export default function Auth() {
         setLoginPassword(senha || "");
         setRememberMe(!!senha);
       }
-    } catch {}
+    } catch { /* dado salvo corrompido ou storage indisponível: começa sem lembrar */ }
   }, []);
 
   useEffect(() => {
@@ -118,7 +118,7 @@ export default function Auth() {
       } else {
         localStorage.removeItem("livreos:remember");
       }
-    } catch {}
+    } catch { /* localStorage indisponível: login segue sem lembrar */ }
     // O useEffect acima cuida do redirecionamento conforme o perfil do usuário.
   };
 

@@ -370,7 +370,7 @@ serve(async (req) => {
     let chosenAction: string | null = null;
     let rawArgs: any = {};
     let llmResponse: string | null = null;
-    let model = settings?.model || "openrouter/free";
+    const model = settings?.model || "openrouter/free";
 
     if (hasContinuation) {
       // Continuação após preenchimento de dados faltantes (não chama o modelo).

@@ -1081,7 +1081,7 @@ export default function OrdensServico() {
               body: { action: 'get_payment', id: result.id },
             });
             invoiceLink = linkData?.invoiceUrl || "";
-          } catch {}
+          } catch { /* link da fatura é opcional: envia a mensagem sem ele */ }
         }
         const texto = `Olá, *${viewingOS.clientes?.nome}*! 👋\n\n*${empresa.nome_empresa || "LivreOS"}*\n\n📋 *OS:* ${formatOSNumber(viewingOS.numero)}\n💰 *Valor:* ${fmtCurLocal(viewingOS.valor_orcamento)}\n📅 *Vencimento:* ${new Date(dueDateStr + "T00:00:00").toLocaleDateString("pt-BR")}\n⚡ Pix${invoiceLink ? `\n\n🔗 ${invoiceLink}` : ""}`;
         openWhatsApp(telefone, texto);
@@ -1363,17 +1363,16 @@ export default function OrdensServico() {
                 const current = filters.tecnico as string;
                 setFilters({ ...filters, tecnico: current === "meus" ? "todos" : "meus" });
               }}>Minhas OS</Button>
-              <select aria-label="Filtrar por técnico" className="h-9 rounded-md border border-border bg-background px-2 text-xs" value={filters.tecnico || "todos"} onChange={(e) => setFilters({ ...filters, tecnico: e.target.value })}>
+              <select aria-label="Filtrar por técnico" className="h-9 rounded-md border border-border bg-background px-2 text-xs" value={typeof filters.tecnico === "string" && filters.tecnico ? filters.tecnico : "todos"} onChange={(e) => setFilters({ ...filters, tecnico: e.target.value })}>
                 <option value="todos">Todos os técnicos</option>
                 <option value="meus">Minhas OS</option>
                 {tecnicos.map((t: any) => <option key={t.id} value={t.id}>{t.nome}</option>)}
               </select>
               <Select
-                value={filters.status || "todas"}
+                value={typeof filters.status === "string" && filters.status ? filters.status : "todas"}
                 onValueChange={(v) => setFilters({ ...filters, status: v })}
-                className="h-9 w-[140px]"
               >
-                <SelectTrigger><SelectValue placeholder="Status" /></SelectTrigger>
+                <SelectTrigger className="h-9 w-[140px]"><SelectValue placeholder="Status" /></SelectTrigger>
                 <SelectContent>
                   {STATUS_FILTERS.map(f => <SelectItem key={f.key} value={f.key}>{f.label}</SelectItem>)}
                 </SelectContent>

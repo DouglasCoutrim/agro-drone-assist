@@ -227,7 +227,7 @@ export default function WikiTab() {
             <div>
               <Label className="text-xs">Passos do tour (JSON — array de {`{target, content, title?}`})</Label>
               <Textarea rows={4} className="font-mono text-xs" value={JSON.stringify(editingArt?.tour_steps || [], null, 2)}
-                onChange={(e) => { try { setEditingArt({ ...editingArt, tour_steps: JSON.parse(e.target.value) }); } catch {} }} />
+                onChange={(e) => { try { setEditingArt({ ...editingArt, tour_steps: JSON.parse(e.target.value) }); } catch { /* JSON incompleto enquanto digita: mantém o valor anterior */ } }} />
               <p className="text-[10px] text-muted-foreground mt-1">Ex.: <code>{`[{"target": ".sidebar-os", "content": "Aqui você gerencia as OS"}]`}</code></p>
             </div>
             <div className="flex items-center justify-between border-t border-border pt-3">

@@ -68,7 +68,7 @@ Deno.serve(async (req) => {
 
     // Localiza a fatura da plataforma: pela cobrança Asaas, pelo id da fatura (create-subscription-checkout),
     // por `tenant:<org>:<competencia>` (link público / rotina mensal) ou pela assinatura recorrente.
-    let { data: invoiceRows } = await admin
+    const { data: invoiceRows } = await admin
       .from('tenant_invoices')
       .select('*')
       .eq('asaas_charge_id', payment.id)

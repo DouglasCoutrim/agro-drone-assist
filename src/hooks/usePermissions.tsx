@@ -89,4 +89,4 @@ export function usePermissions() {
 }
 
 /** Clears cached permissions so the next read reflects admin changes. */
-export function clearPermissionsCache(userId?: string) { userId ? permCache.delete(userId) : permCache.clear(); }
+export function clearPermissionsCache(userId?: string) { if (userId) permCache.delete(userId); else permCache.clear(); }

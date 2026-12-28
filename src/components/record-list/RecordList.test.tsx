@@ -1,7 +1,10 @@
+// @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { RecordList } from "./RecordList";
-import type { RecordColumn } from "@/lib/record-list.types";
+import { ConfirmProvider } from "@/hooks/useConfirm";
+import type { RecordColumn, RecordListProps } from "@/lib/record-list.types";
 
 type Item = { id: string; nome: string; status: string; valor: number };
 
@@ -17,9 +20,12 @@ const items: Item[] = [
   { id: "3", nome: "Item C", status: "ativo", valor: 300 },
 ];
 
-const renderRecordList = (props: Partial<Parameters<typeof RecordList>[0]>) => {
+const RecordListItem = RecordList<Item>;
+
+const renderRecordList = (props: Partial<RecordListProps<Item>>) => {
   return render(
-    <RecordList<Item>
+    <ConfirmProvider>
+    <RecordListItem
       items={props.items ?? items}
       total={props.total ?? items.length}
       loading={props.loading ?? false}
@@ -41,6 +47,7 @@ const renderRecordList = (props: Partial<Parameters<typeof RecordList>[0]>) => {
       emptyMessage="Nenhum registro encontrado"
       title="Teste"
     />
+    </ConfirmProvider>
   );
 };
 
@@ -50,6 +57,7 @@ describe("RecordList", () => {
   });
 
   afterEach(() => {
+    cleanup();
     vi.useRealTimers();
   });
 
@@ -62,7 +70,7 @@ describe("RecordList", () => {
 
   it("exibe estado de loading", () => {
     renderRecordList({ loading: true });
-    expect(screen.getByText(/carregando/i)).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: /carregando/i })).toBeInTheDocument();
   });
 
   it("exibe estado vazio quando não há itens", () => {
@@ -102,8 +110,8 @@ describe("RecordList", () => {
   it("chama onPageChange ao mudar de página", () => {
     const onPageChange = vi.fn();
     renderRecordList({ onPageChange, pageSize: 1 });
-    // O paginação deve renderizar botões de página
-    expect(screen.getByText("1")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Página 2" }));
+    expect(onPageChange).toHaveBeenCalledWith(2);
   });
 
   it("aplica debounce na busca quando debounceMs > 0", () => {

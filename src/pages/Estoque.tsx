@@ -47,7 +47,8 @@ const finalidadeLabel = (v?: string | null) =>
 const ehRevenda = (v?: string | null) => (v || "revenda") === "revenda";
 const ehInventario = (v?: string | null) => !ehRevenda(v);
 
-type ItemEstoque = Tables<"itens_estoque">;
+// `finalidade` já existe na tabela, mas ainda não entrou nos tipos gerados do Supabase.
+type ItemEstoque = Tables<"itens_estoque"> & { finalidade?: string | null };
 
 const COLUNAS_PRODUTOS: RecordColumn<ItemEstoque>[] = [
   {
@@ -385,7 +386,7 @@ export default function Estoque() {
       quantidade: item.quantidade, estoque_minimo: item.estoque_minimo,
       custo_unitario: item.custo_unitario, preco_venda: item.preco_venda,
       fornecedor: item.fornecedor || "", localizacao: item.localizacao || "",
-      finalidade: (item as any).finalidade || "revenda",
+      finalidade: (item.finalidade as typeof formData.finalidade) || "revenda",
       ncm: (item as any).ncm || "", cest: (item as any).cest || "", cfop: (item as any).cfop || "5102",
       origem: (item as any).origem ?? 0, csosn: (item as any).csosn || "102", unidade: (item as any).unidade || "UN", gtin: (item as any).gtin || "", emite_nfe: (item as any).emite_nfe !== false,
       desconto_maximo_percentual: Number((item as any).desconto_maximo_percentual) || 0
@@ -448,8 +449,8 @@ export default function Estoque() {
   const fornecedores = useMemo(() => [...new Set(itens.map(i => i.fornecedor).filter(Boolean) as string[])], [itens]);
 
   // Separa produtos (revenda) e inventário
-  const todosProdutos = useMemo(() => itens.filter(i => ehRevenda((i as any).finalidade)), [itens]);
-  const todosInventario = useMemo(() => itens.filter(i => ehInventario((i as any).finalidade)), [itens]);
+  const todosProdutos = useMemo(() => itens.filter(i => ehRevenda(i.finalidade)), [itens]);
+  const todosInventario = useMemo(() => itens.filter(i => ehInventario(i.finalidade)), [itens]);
 
   const itensEstoqueBaixo = useMemo(() => todosProdutos.filter(item => item.quantidade <= item.estoque_minimo), [todosProdutos]);
   const valorTotal = useMemo(() => todosProdutos.reduce((acc, item) => acc + (item.quantidade * item.custo_unitario), 0), [todosProdutos]);
@@ -868,7 +869,7 @@ export default function Estoque() {
                       <div><p className="text-xs text-gray-500">Código</p><p className="font-medium">{viewingItem.codigo}</p></div>
                       <div><p className="text-xs text-gray-500">Categoria</p><Badge variant="outline">{viewingItem.categoria}</Badge></div>
                       <div className="col-span-2"><p className="text-xs text-gray-500">Descrição</p><p className="font-medium">{viewingItem.descricao}</p></div>
-                      <div><p className="text-xs text-gray-500">Finalidade</p><Badge variant="outline">{finalidadeLabel((viewingItem as any).finalidade)}</Badge></div>
+                      <div><p className="text-xs text-gray-500">Finalidade</p><Badge variant="outline">{finalidadeLabel(viewingItem.finalidade)}</Badge></div>
                       <div><p className="text-xs text-gray-500">Quantidade</p><p className="font-bold text-lg">{viewingItem.quantidade}</p></div>
                       <div><p className="text-xs text-gray-500">Estoque Mínimo</p><p className="font-medium">{viewingItem.estoque_minimo}</p></div>
                       <div><p className="text-xs text-gray-500">Custo Unitário</p><p className="font-medium">{new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(viewingItem.custo_unitario)}</p></div>

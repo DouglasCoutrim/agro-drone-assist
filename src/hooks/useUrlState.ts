@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
+import type { RecordFilterDef } from "@/lib/record-list.types";
 
 /**
  * Chave do sessionStorage usada para filtros sensíveis (não serializados na URL).
@@ -27,7 +28,7 @@ export function useUrlState({
   defaults,
 }: {
   route: string;
-  filterDefs?: Array<{ key: string; sensitive?: boolean }>;
+  filterDefs?: Array<Pick<RecordFilterDef, "key" | "sensitive" | "type">>;
   defaults: {
     page?: number;
     pageSize?: number;

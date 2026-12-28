@@ -512,15 +512,21 @@ export function planDisplayName(value: unknown): string {
   return raw || '—';
 }
 
+/** Número vindo do banco; ausente/nulo/vazio vira NaN para cair no fallback (Number(null) seria 0). */
+function dbNumber(value: unknown): number {
+  if (value === null || value === undefined || value === '') return Number.NaN;
+  return Number(value);
+}
+
 export function mergePublicPlans(rows: DbPlanRow[] | null | undefined): PublicPlan[] {
   const list = Array.isArray(rows) ? rows : [];
   return PUBLIC_PLAN_SLUGS.map((slug) => {
     const entry = PLAN_CATALOG[slug];
     const fallback = FALLBACK_PLAN_NUMBERS[slug];
     const row = list.find((item) => String(item?.slug ?? '').toLowerCase() === slug);
-    const price = Number(row?.monthly_price);
-    const maxUsers = Number(row?.max_users);
-    const maxOs = Number(row?.max_os_per_month);
+    const price = dbNumber(row?.monthly_price);
+    const maxUsers = dbNumber(row?.max_users);
+    const maxOs = dbNumber(row?.max_os_per_month);
     return {
       slug,
       id: row?.id ?? null,
