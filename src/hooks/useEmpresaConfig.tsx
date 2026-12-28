@@ -11,6 +11,9 @@ export interface EmpresaConfig {
   responsavel: string;
   logo_url: string;
   termos_servico: string;
+  taxa_bancada: string;
+  prazo_diagnostico: string;
+  garantia: string;
   /**
    * Legado: era a taxa cobrada sobre a parte do técnico quando a OS saía sem nota (%).
    * A regra deixou de usar este valor — não há mais desconto em OS sem nota. A coluna
@@ -30,6 +33,9 @@ const emptyConfig: EmpresaConfig = {
   responsavel: "",
   logo_url: "",
   termos_servico: "",
+  taxa_bancada: "",
+  prazo_diagnostico: "",
+  garantia: "",
   commission_no_note_fee: 3.5,
   // TODO: PENDENTE - Ocultar comissão no painel do técnico durante a correção (ativado por padrão).
   commission_hidden: true,
@@ -71,6 +77,9 @@ export function EmpresaConfigProvider({ children }: { children: ReactNode }) {
           responsavel: d.responsavel ?? "",
           logo_url: d.logo_url ?? "",
           termos_servico: d.termos_servico ?? "",
+          taxa_bancada: d.taxa_bancada ?? "",
+          prazo_diagnostico: d.prazo_diagnostico ?? "",
+          garantia: d.garantia ?? "",
           commission_no_note_fee: Number(d.commission_no_note_fee ?? 3.5),
           // TODO: PENDENTE - Ocultar comissão no painel do técnico durante a correção (ativado por padrão).
           commission_hidden: d.commission_hidden ?? true,

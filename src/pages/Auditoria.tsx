@@ -17,6 +17,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { formatDate, getErrorMessage } from "@/lib/formatters";
 import { gerarDocumentoPadrao, loadImageAsDataUrl, type ColunaPDF } from "@/lib/pdf-padrao";
 import { toast } from "sonner";
+import { parametrosDesfazerAuditoria } from "@/lib/relatorios";
 import { Download, FileText, Loader2, RotateCcw, Search } from "lucide-react";
 
 interface Trilha {
@@ -362,7 +363,7 @@ export default function Auditoria() {
     const desfazer = async (linha: Trilha) => {
       setDesfazendoId(linha.id);
       try {
-        const { error } = await supabase.rpc("reverter_alteracao" as never, { audit_id: linha.id } as never);
+        const { error } = await supabase.rpc("reverter_alteracao" as never, parametrosDesfazerAuditoria(linha.id) as never);
         if (error) throw error;
         toast.success("Alteração desfeita com sucesso");
         setConfirmarDesfazer(null);
@@ -377,7 +378,7 @@ export default function Auditoria() {
         setLinhas((data || []) as unknown as Trilha[]);
         setTotal(count || 0);
       } catch (e) {
-        toast.error(getErrorMessage(e));
+        toast.error("Não foi possível desfazer a alteração: " + getErrorMessage(e));
       } finally {
         setDesfazendoId(null);
       }
