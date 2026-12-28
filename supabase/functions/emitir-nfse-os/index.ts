@@ -1,6 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeaders } from '../_shared/cors.ts';
 import { verificarGateFiscal } from '../_shared/plan-gate.ts';
+import { verificarAcessoUsuario } from '../_shared/user-access.ts';
 import { z } from 'npm:zod@3';
 import {
   absoluteUrl, focusErrorMessage, focusRequest, focusToken, mapStatus,
@@ -50,6 +51,8 @@ Deno.serve(async (req) => {
 
     // Gate do módulo fiscal na emissão; validar/consultar seguem livres.
     if (action === 'emitir') {
+      const acesso = await verificarAcessoUsuario(admin, userId, orgId, { allowedRoles: ['admin', 'tecnico'], href: '/fiscal/nfse' });
+      if (!acesso.allowed) return json({ error: acesso.message }, 403);
       const gate = await verificarGateFiscal(admin, orgId, 'fiscal_nfse');
       if (!gate.allowed) return json({ error: gate.message }, 403);
     }

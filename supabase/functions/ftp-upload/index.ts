@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts"
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0'
 import { corsHeaders } from '../_shared/cors.ts'
 import { verificarGatePlano } from '../_shared/plan-gate.ts'
+import { verificarAcessoUsuario } from '../_shared/user-access.ts'
 
 /**
  * Upload de anexos da OS.
@@ -96,6 +97,14 @@ serve(async (req) => {
 
     // Gate de plano: anexos a partir do Profissional (VIP/cortesia liberados).
     // Anexos existentes continuam visíveis; só o novo upload é barrado.
+    const acesso = await verificarAcessoUsuario(admin, user.id, profile.organization_id, { allowedRoles: ['admin', 'tecnico'], href: '/ordens-servico' })
+    if (!acesso.allowed) {
+      return new Response(
+        JSON.stringify({ error: acesso.message }),
+        { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      )
+    }
+
     const gate = await verificarGatePlano(admin, profile.organization_id, "anexos")
     if (!gate.allowed) {
       return new Response(

@@ -46,6 +46,19 @@ describe("permissões em árvore", () => {
     expect(canAccessHref("/technician/financeiro", ["tecnico"], ["/technician/financeiro"])).toBe(false);
     expect(sectionsForRoles(["tecnico"]).flatMap((s) => s.items.map((i) => i.href))).not.toContain("/technician/financeiro");
   });
+  it("consulta não acessa Financeiro, Vendas, PDV nem Cobranças nem pela URL", () => {
+    for (const href of ["/financeiro", "/vendas", "/pdv", "/cobrancas", "/contas-pagar", "/fiscal/notas", "/equipe", "/empresa", "/configuracoes"]) {
+      expect(canAccessHref(href, ["consulta"], [])).toBe(false);
+    }
+    const consulta = sectionsForRoles(["consulta"]).flatMap((s) => s.items.map((i) => i.href));
+    expect(consulta).not.toContain("/financeiro");
+    expect(consulta).not.toContain("/cobrancas");
+  });
+  it("técnico acessa o financeiro liberado e perde o que a árvore bloqueia", () => {
+    expect(canAccessHref("/financeiro", ["tecnico"], [])).toBe(true);
+    expect(canAccessHref("/financeiro", ["tecnico"], ["/financeiro"])).toBe(false);
+    expect(canAccessHref("/equipe", ["tecnico"], [])).toBe(false);
+  });
   it("Copiloto só aparece no menu quando habilitado na empresa", () => {
     const semFlag = sectionsForRoles(["admin"]).flatMap((s) => s.items.map((i) => i.href));
     expect(semFlag).not.toContain("/copiloto");

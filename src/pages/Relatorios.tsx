@@ -19,7 +19,8 @@ import { RelatorioPersonalizado } from "@/components/relatorios/RelatorioPersona
 import { usePagination } from "@/hooks/usePagination";
 import { RecordPagination } from "@/components/RecordPagination";
 import { todayDateInput } from "@/lib/formatters";
-import { todayLocal, nowLocalISO } from "@/lib/date-utils";
+import { useOrganization } from "@/hooks/useOrganization";
+import { inicioPeriodoRelatorio, fimExclusivoRelatorio, resumirFinanceiro, gerarCsvRelatorio, type PeriodoRelatorio } from "@/lib/relatorios";
 
 const COLORS = ['hsl(var(--primary))', 'hsl(var(--success))', 'hsl(var(--warning))', 'hsl(var(--destructive))', '#8884d8', '#82ca9d'];
 
@@ -30,7 +31,8 @@ const STATUS_LABELS: Record<string, string> = {
 
 export default function Relatorios() {
   const [loading, setLoading] = useState(true);
-  const [periodo, setPeriodo] = useState('mes');
+  const { organization } = useOrganization();
+  const [periodo, setPeriodo] = useState<PeriodoRelatorio>('mes');
   const [stats, setStats] = useState({ osConcluidas: 0, faturamento: 0, despesas: 0, totalClientes: 0, totalItensEstoque: 0, osAbertas: 0 });
   const [osByStatus, setOsByStatus] = useState<{ name: string; value: number }[]>([]);
   const [osByEquip, setOsByEquip] = useState<{ name: string; value: number }[]>([]);
@@ -39,35 +41,33 @@ export default function Relatorios() {
   const [topClientes, setTopClientes] = useState<{ nome: string; total: number }[]>([]);
   const lowStockPagination = usePagination(lowStock);
 
-  useEffect(() => { fetchAll(); }, [periodo]);
-
-  const getStartDate = () => {
-    const d = new Date();
-    if (periodo === 'semana') d.setDate(d.getDate() - 7);
-    else if (periodo === 'mes') { d.setDate(1); d.setHours(0, 0, 0, 0); }
-    else if (periodo === 'trimestre') { d.setMonth(d.getMonth() - 3); d.setHours(0, 0, 0, 0); }
-    else { d.setMonth(0); d.setDate(1); d.setHours(0, 0, 0, 0); }
-    return d;
-  };
+  useEffect(() => { if (organization?.id) fetchAll(); }, [periodo, organization?.id]);
 
   const fetchAll = async () => {
+      if (!organization?.id) return;
       setLoading(true);
       try {
-        const startDate = getStartDate();
+        const orgId = organization.id;
+        const startDate = inicioPeriodoRelatorio(periodo);
+        const endDate = fimExclusivoRelatorio();
         const [osRes, finRes, clientesRes, estoqueRes] = await Promise.all([
-          supabase.from('ordens_servico').select('*').gte('created_at', nowLocalISO()),
-        supabase.from('financeiro').select('*').gte('data_transacao', todayDateInput(startDate)),
-        supabase.from('clientes').select('*', { count: 'exact', head: true }),
-        supabase.from('itens_estoque').select('*'),
-      ]);
+          supabase.from('ordens_servico').select('*').eq('organization_id', orgId)
+            .gte('created_at', startDate.toISOString()).lt('created_at', endDate.toISOString()),
+          supabase.from('financeiro').select('*').eq('organization_id', orgId)
+            .gte('data_transacao', todayDateInput(startDate)).lt('data_transacao', todayDateInput(endDate)),
+          supabase.from('clientes').select('*', { count: 'exact', head: true }).eq('organization_id', orgId),
+          supabase.from('itens_estoque').select('*').eq('organization_id', orgId),
+        ]);
+        for (const res of [osRes, finRes, clientesRes, estoqueRes]) {
+          if (res.error) throw res.error;
+        }
 
       const os = osRes.data || [];
       const fin = finRes.data || [];
       const estoque = estoqueRes.data || [];
 
-      // Stats
-      const receitas = fin.filter(f => f.tipo === 'receita').reduce((a, f) => a + Number(f.valor), 0);
-      const despesas = fin.filter(f => f.tipo !== 'receita').reduce((a, f) => a + Number(f.valor), 0);
+      // Stats (estornados fora do financeiro)
+      const { receitas, despesas, porCategoria } = resumirFinanceiro(fin);
       setStats({
         osConcluidas: os.filter(o => o.status === 'concluida' || o.status === 'entregue').length,
         faturamento: receitas, despesas,
@@ -87,14 +87,7 @@ export default function Relatorios() {
       setOsByEquip(Object.entries(equipCount).map(([k, v]) => ({ name: k.replace(/_/g, ' '), value: v })));
 
       // Financial by category bar chart
-      const catMap: Record<string, { receita: number; despesa: number }> = {};
-      fin.forEach(f => {
-        const cat = f.categoria || 'Outros';
-        if (!catMap[cat]) catMap[cat] = { receita: 0, despesa: 0 };
-        if (f.tipo === 'receita') catMap[cat].receita += Number(f.valor);
-        else catMap[cat].despesa += Number(f.valor);
-      });
-      setFinData(Object.entries(catMap).map(([k, v]) => ({ name: k, ...v })));
+      setFinData(Object.entries(porCategoria).map(([k, v]) => ({ name: k, ...v })));
 
       // Low stock items
       setLowStock(estoque.filter(i => i.quantidade <= i.estoque_minimo).map(i => ({
@@ -104,7 +97,8 @@ export default function Relatorios() {
       // Top clientes by OS count
       const clienteOsCount: Record<string, number> = {};
       os.forEach(o => { clienteOsCount[o.cliente_id] = (clienteOsCount[o.cliente_id] || 0) + 1; });
-      const { data: clienteNames } = await supabase.from('clientes').select('id, nome');
+      const { data: clienteNames, error: clienteError } = await supabase.from('clientes').select('id, nome').eq('organization_id', orgId);
+      if (clienteError) throw clienteError;
       const cMap = new Map((clienteNames || []).map(c => [c.id, c.nome]));
       setTopClientes(
         Object.entries(clienteOsCount)
@@ -118,6 +112,23 @@ export default function Relatorios() {
   const fmt = (v: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
 
   const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] as string));
+
+  const periodoLabel = { semana: 'Última Semana', mes: 'Este Mês', trimestre: 'Trimestre', ano: 'Este Ano' }[periodo];
+
+  const handleExportCsv = () => {
+    const csv = gerarCsvRelatorio({
+      periodo: periodoLabel,
+      geradoEm: new Date().toLocaleDateString('pt-BR'),
+      stats, osByStatus, osByEquip, finData, lowStock, topClientes,
+    });
+    const blob = new Blob(["\uFEFF" + csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `relatorios_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const handleExport = () => {
     const printContent = document.getElementById('report-content');
@@ -164,7 +175,7 @@ export default function Relatorios() {
             subtitle="Análises e relatórios gerenciais com dados reais"
           />
           <div className="flex items-center gap-3">
-            <Select value={periodo} onValueChange={setPeriodo}>
+            <Select value={periodo} onValueChange={(v) => setPeriodo(v as PeriodoRelatorio)}>
               <SelectTrigger data-tour="relatorios-periodo" className="w-40"><Calendar className="h-4 w-4 mr-2" /><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="semana">Última Semana</SelectItem>
@@ -173,8 +184,11 @@ export default function Relatorios() {
                 <SelectItem value="ano">Este Ano</SelectItem>
               </SelectContent>
             </Select>
+            <Button variant="outline" onClick={handleExportCsv}>
+              <Download className="mr-2 h-4 w-4" />Exportar CSV
+            </Button>
             <Button data-tour="relatorios-exportar" className="gradient-primary shadow-medium" onClick={handleExport}>
-              <Download className="mr-2 h-4 w-4" />Exportar
+              <Download className="mr-2 h-4 w-4" />Exportar PDF
             </Button>
           </div>
         </div>

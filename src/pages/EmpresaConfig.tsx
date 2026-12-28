@@ -16,6 +16,7 @@ import { NfeConfigCard } from "@/components/fiscal/NfeConfigCard";
 import { CommissionConfigCard } from "@/components/comissao/CommissionConfigCard";
 import { HelpTooltip } from "@/components/ui/help-tooltip";
 import { AiAgentConfigCard } from "@/components/ai/AiAgentConfigCard";
+import { validarConfigOperacional } from "@/lib/relatorios";
 
 const emptyForm = {
   nome_empresa: "",
@@ -116,9 +117,9 @@ export default function EmpresaConfig() {
       responsavel: config.responsavel || "",
       logo_url: config.logo_url || "",
       termos_servico: config.termos_servico || "",
-      taxa_bancada: "",
-      prazo_diagnostico: "",
-      garantia: "",
+      taxa_bancada: config.taxa_bancada || "",
+      prazo_diagnostico: config.prazo_diagnostico || "",
+      garantia: config.garantia || "",
     });
     setLogoPreview(config.logo_url || null);
   }, [config]);
@@ -133,9 +134,14 @@ export default function EmpresaConfig() {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error("Usuário não autenticado.");
 
-      const { taxa_bancada, prazo_diagnostico, garantia, ...persisted } = form;
+      const validacao = validarConfigOperacional(form);
+      if (validacao.ok === false) {
+        toast.error(validacao.erro);
+        return;
+      }
       const payload = {
-        ...persisted,
+        ...form,
+        ...validacao.valores,
         organization_id: organization.id,
         owner_id: user.id,
       };
@@ -163,9 +169,9 @@ export default function EmpresaConfig() {
       responsavel: config.responsavel || "",
       logo_url: config.logo_url || "",
       termos_servico: config.termos_servico || "",
-      taxa_bancada: "",
-      prazo_diagnostico: "",
-      garantia: "",
+      taxa_bancada: config.taxa_bancada || "",
+      prazo_diagnostico: config.prazo_diagnostico || "",
+      garantia: config.garantia || "",
     });
     setLogoPreview(config.logo_url || null);
     setIsEditing(false);
@@ -207,6 +213,11 @@ export default function EmpresaConfig() {
                   <Field label="Telefone" value={config.telefone} />
                   <div className="md:col-span-2">
                     <Field label="Endereço" value={config.endereco} />
+                  </div>
+                  <Field label="Taxa de Bancada" value={config.taxa_bancada} />
+                  <Field label="Prazo de Diagnóstico" value={config.prazo_diagnostico} />
+                  <div className="md:col-span-2">
+                    <Field label="Garantia" value={config.garantia} />
                   </div>
                 </div>
                 {config.logo_url && (
