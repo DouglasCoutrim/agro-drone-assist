@@ -104,6 +104,14 @@ automaticamente ao salvar.
   Fonte única da regra nas Edge Functions: `_shared/copilot-gate.ts`
   (`copilotHabilitado` = chave salva + `enabled`; `podeHabilitarCopilot` = só
   exige a chave), coberta por `e2e-tests/copiloto-habilitacao.spec.ts`.
+- **Janela de chat, não página**: o Copiloto abre numa janelinha flutuante
+  (`CopilotChatPopup` + `CopilotChat`) controlada pelo estado global
+  `src/lib/copilot-chat.ts` (`openCopilotChat`/`closeCopilotChat`,
+  `useCopilotChatOpen`). O mascote `src/assets/copilot-mascot.gif` é o botão
+  flutuante (`FloatingCopilotButton`) e o ícone do Copiloto; o item do menu
+  (`NavModules`, `feature: "copilot"`) chama `openCopilotChat()` em vez de
+  navegar. `/copiloto` só abre a janela e redireciona para `/dashboard` (ou
+  mostra “Copiloto não habilitado”); não recriar uma página de chat.
 
 ### Observações técnicas
 

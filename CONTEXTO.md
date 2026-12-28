@@ -1701,3 +1701,24 @@ true habilitado); caso novo em `src/lib/permissionTree.test.ts` (Vitest não exe
 limpeza, então a rodada não recebeu verificação formal). `enabled` reconfirmado em `false` na
 empresa `e31fe856`. Relatório em
 `docs/commits/copiloto-habilitacao-configuracao.md`; `AGENTS.md` atualizado (seção do Copiloto).
+
+## 2026-12-27 (10) — Copiloto com mascote e janela de chat (sem página)
+
+**Pedido.** Mascote do robô verde como ícone do Copiloto; clicar abre uma janelinha de chat
+(estilo widget de site), sem abrir página.
+
+**Frontend.** Mascote em `src/assets/copilot-mascot.gif` (botão flutuante, cabeçalho e
+mensagens do chat, cartão “não habilitado”, `AiAgentConfigCard`). Estado global da janela em
+`src/lib/copilot-chat.ts` (`openCopilotChat`/`closeCopilotChat`/`useCopilotChatOpen`). Chat
+extraído para `src/components/ai/CopilotChat.tsx` (sugestões viram chips dentro do chat);
+janela em `src/components/ai/CopilotChatPopup.tsx` (fixa no canto inferior direito,
+`role="dialog"`, `Esc` fecha só quando não há dialog modal aberto). `FloatingCopilotButton`
+virou o mascote clicável; o item do menu (`NavModules`) abre a janela em vez de navegar;
+`/copiloto` abre a janela e redireciona para `/dashboard` (ou mostra “Copiloto não
+habilitado”). `useCopilotEnabledState()` devolve `{ enabled, loading }`.
+Também corrigidos os 42 erros de sintaxe de `RecordList.test.tsx` (usar
+`renderRecordList`).
+
+**Verificação.** Type check sem erros nos arquivos alterados; `e2e-tests/copiloto-chat-janela.spec.ts`
+(novo); `run_build`. Relatório em `docs/commits/copiloto-mascote-janela-chat.md`; `AGENTS.md`
+atualizado.
