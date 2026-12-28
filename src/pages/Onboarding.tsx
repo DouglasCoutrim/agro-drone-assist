@@ -7,7 +7,10 @@ import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
 import { Loader2, CheckCircle2, ArrowRight } from 'lucide-react';
 import { usePublicPlans } from '@/hooks/usePublicPlans';
+import { supabase } from '@/integrations/supabase/client';
+import { mensagemDoErroFuncao } from '@/lib/functionsError';
 import {
+  BILLING_CYCLES,
   NOTAS_FISCAIS_MODULE,
   computePlanPrice,
   cycleDiscountText,
@@ -60,19 +63,51 @@ export default function Onboarding() {
     navigate('/dashboard');
   };
 
-  const irParaPagamento = () => {
+  // Persiste plano/ciclo/add-on escolhidos na sessão de checkout, para o
+  // link cobrar exatamente o que foi mostrado aqui (antes a troca era só
+  // visual e o checkout cobrava a escolha original do cadastro).
+  const persistirEscolha = async (): Promise<boolean> => {
+    if (!checkoutToken) return false;
+    const { data, error } = await supabase.functions.invoke('public-checkout', {
+      body: {
+        action: 'update',
+        token: checkoutToken,
+        plan_slug: planoSelecionado,
+        cycle: ciclo,
+        add_notas_fiscais: notasFiscais,
+      },
+    });
+    if (error || data?.error) {
+      toast.error(
+        data?.error ||
+          (await mensagemDoErroFuncao(error, 'Não foi possível salvar a escolha do plano. Tente novamente.')),
+      );
+      return false;
+    }
+    return true;
+  };
+
+  const irParaPagamento = async () => {
     if (!checkoutToken) {
       toast.error('Token de pagamento não encontrado.');
       return;
     }
-    navigate(`/checkout-publico/${checkoutToken}`);
+    setLoading(true);
+    try {
+      if (!(await persistirEscolha())) return;
+      navigate(`/checkout-publico/${checkoutToken}`);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const pularPagamento = async () => {
     setLoading(true);
     try {
       // A organização já está em trial por 7 dias (criada pelo signup-tenant).
-      // Apenas redireciona para o dashboard.
+      // Salva a escolha na sessão para o link cobrar o plano certo depois;
+      // se a sessão já tiver cobrança, o trial segue mesmo assim.
+      if (checkoutToken) await persistirEscolha();
       toast.success('Conta criada! Você tem 7 dias grátis para testar o plano escolhido.');
       navigate('/dashboard');
     } catch (e: any) {
@@ -175,10 +210,46 @@ export default function Onboarding() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
-              <p className="text-xs text-muted-foreground">
-                Ciclo escolhido: <strong>{cycleCfg.label}</strong> ({cycleDiscountText(ciclo)} no plano). O ciclo pode
-                ser alterado na tela Assinatura.
-              </p>
+              <div>
+                <Label>Ciclo de pagamento</Label>
+                <div className="mt-2 grid grid-cols-3 gap-2" role="group" aria-label="Ciclo de pagamento">
+                  {BILLING_CYCLES.map((c) => (
+                    <button
+                      key={c.value}
+                      type="button"
+                      onClick={() => setCiclo(c.value)}
+                      aria-pressed={ciclo === c.value}
+                      data-testid={`onboarding-cycle-${c.value}`}
+                      className={`flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors ${
+                        ciclo === c.value
+                          ? 'border-primary bg-primary text-primary-foreground'
+                          : 'border-border text-muted-foreground hover:border-primary/40'
+                      }`}
+                    >
+                      {c.label}
+                      {c.badge && <span className="text-[10px] font-bold">{c.badge}</span>}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {cycleDiscountText(ciclo)} no plano {cycleCfg.label.toLowerCase()}.
+                </p>
+              </div>
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border p-3">
+                <input
+                  type="checkbox"
+                  checked={notasFiscais}
+                  onChange={(e) => setNotasFiscais(e.target.checked)}
+                  data-testid="onboarding-addon-notas"
+                  className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-primary"
+                />
+                <span className="text-sm leading-5">
+                  <span className="block font-semibold">Incluir módulo de notas fiscais</span>
+                  <span className="block text-xs text-muted-foreground">
+                    + {formatPlanPrice(NOTAS_FISCAIS_MODULE.monthly_price)}/mês por CNPJ · contratado separadamente
+                  </span>
+                </span>
+              </label>
               {plans.map((p) => {
                 const pPrice = computePlanPrice(p.monthly_price, ciclo, false);
                 return (
@@ -282,7 +353,8 @@ export default function Onboarding() {
                   {loading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
                   Pular pagamento (7 dias grátis)
                 </Button>
-                <Button onClick={irParaPagamento} className="flex-1">
+                <Button onClick={irParaPagamento} disabled={loading} className="flex-1">
+                  {loading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
                   Pagar agora <ArrowRight className="ml-2 h-4 w-4" />
                 </Button>
               </div>

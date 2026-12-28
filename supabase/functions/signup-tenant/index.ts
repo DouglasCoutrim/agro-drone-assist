@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
 import { ALLOWED_ORIGIN } from '../_shared/cors.ts';
+import { gerarTokenCheckout, hashTokenCheckout } from '../_shared/checkout-token.ts';
 
 const corsHeadersRestricted = {
   'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
@@ -76,20 +77,6 @@ function checkRateLimit(key: string): boolean {
   entry.count++;
   if (entry.count > RATE_LIMIT_MAX) return false;
   return true;
-}
-
-function base64Url(bytes: Uint8Array): string {
-  let binary = '';
-  bytes.forEach((byte) => { binary += String.fromCharCode(byte); });
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
-}
-
-async function createCheckoutToken(): Promise<{ token: string; hash: string }> {
-  const bytes = new Uint8Array(32);
-  crypto.getRandomValues(bytes);
-  const token = base64Url(bytes);
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
-  return { token, hash: base64Url(new Uint8Array(digest)) };
 }
 
 Deno.serve(async (req) => {
@@ -231,13 +218,14 @@ Deno.serve(async (req) => {
     if (orgErr || !org) throw orgErr || new Error('Falha ao criar organização');
 
     // Sessão pública: somente o hash do token é armazenado no banco.
-    const checkoutToken = await createCheckoutToken();
+    // Formato unificado com o public-checkout (ver _shared/checkout-token.ts).
+    const checkoutToken = gerarTokenCheckout();
     const { error: checkoutError } = await admin.from('checkout_sessions').insert({
       organization_id: org.id,
       plan_slug: isTrial ? 'bronze' : requestedSlug,
       billing_cycle: billingCycle,
       add_notas_fiscais: addNotasFiscais,
-      token_hash: checkoutToken.hash,
+      token_hash: await hashTokenCheckout(checkoutToken),
       status: 'created',
       expires_at: new Date(Date.now() + 30 * 86400000).toISOString(),
     });
@@ -286,7 +274,7 @@ Deno.serve(async (req) => {
     return json({
       ok: true, organization_id: org.id, plan: orgPlan, cycle: billingCycle,
       add_notas_fiscais: addNotasFiscais, emailConfirmed: false,
-      checkout_token: checkoutToken.token,
+      checkout_token: checkoutToken,
     });
   } catch (e: any) {
     console.error('[signup-tenant] erro', e);
