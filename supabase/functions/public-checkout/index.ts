@@ -3,6 +3,7 @@
 // Ações:
 //  - create  → requer JWT de administrador da organização; cria a sessão de checkout e devolve o link.
 //  - info    → público; autenticado pelo token do link; mostra plano, ciclo, valor e pagamento existente.
+//  - update  → público; autenticado pelo token; troca plano/ciclo/add-on de sessão ainda sem cobrança (onboarding).
 //  - charge  → público; cria (ou reaproveita) cliente e cobrança no Asaas e devolve PIX/boleto.
 //  - status  → público; usado pelo polling da página até o pagamento ser confirmado.
 //
@@ -16,6 +17,13 @@ import {
   createPlatformSubscription,
   findSubscriptionPayment,
 } from '../_shared/asaas-subscription.ts';
+import {
+  formatoTokenCheckoutValido,
+  gerarTokenCheckout,
+  hashTokenCheckout,
+  hashesParaBuscaCheckout,
+} from '../_shared/checkout-token.ts';
+import { validarAtualizacaoSessaoCheckout } from '../_shared/checkout-session-update.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
@@ -50,17 +58,6 @@ function json(data: unknown, status = 200) {
     headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     status,
   });
-}
-
-function tokenAleatorio(): string {
-  const bytes = new Uint8Array(32);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes).map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-
-async function hashToken(token: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
-  return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 function calcularValor(monthlyPrice: number, ciclo: string): number {
@@ -179,7 +176,7 @@ Deno.serve(async (req) => {
 
     if (body?.action === 'create') return await criarSessao(req, admin, body);
 
-    if (['info', 'charge', 'status'].includes(body?.action)) {
+    if (['info', 'charge', 'status', 'update'].includes(body?.action)) {
       const ip = req.headers.get('x-forwarded-for') || req.headers.get('x-real-ip') || 'desconhecido';
       if (!dentroDoLimite(`checkout_${ip}`)) {
         return json({ error: 'Muitas tentativas. Aguarde um minuto e tente novamente.' }, 429);
@@ -221,14 +218,14 @@ async function criarSessao(req: Request, admin: any, body: any) {
   const plano = await buscarPlano(admin, plan_slug);
   if (!plano) return json({ error: 'Plano não encontrado' }, 404);
 
-  const token = tokenAleatorio();
+  const token = gerarTokenCheckout();
   const expiresAt = new Date(Date.now() + DIAS_VALIDADE_LINK * 86400000).toISOString();
 
   const { error: insertError } = await admin.from('checkout_sessions').insert({
     organization_id: profile.organization_id,
     plan_slug,
     billing_cycle: cycle,
-    token_hash: await hashToken(token),
+    token_hash: await hashTokenCheckout(token),
     status: 'created',
     expires_at: expiresAt,
   });
@@ -255,12 +252,14 @@ async function criarSessao(req: Request, admin: any, body: any) {
 
 async function acoesPublicas(admin: any, body: any) {
   const token = body?.token;
-  if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) {
+  // Aceita o formato atual (hex 64) e o legado do cadastro (base64url 43),
+  // para links já emitidos continuarem funcionando (ver _shared/checkout-token.ts).
+  if (!formatoTokenCheckoutValido(token)) {
     return json({ error: 'Link de pagamento inválido' }, 400);
   }
 
   const { data: sessao } = await admin
-    .from('checkout_sessions').select('*').eq('token_hash', await hashToken(token)).maybeSingle();
+    .from('checkout_sessions').select('*').in('token_hash', await hashesParaBuscaCheckout(token)).maybeSingle();
   if (!sessao) return json({ error: 'Link de pagamento inválido ou já removido' }, 404);
 
   if (sessao.status === 'cancelled') return json({ error: 'Este link de pagamento foi cancelado.' }, 410);
@@ -274,7 +273,40 @@ async function acoesPublicas(admin: any, body: any) {
 
   if (body.action === 'info') return await infoSessao(admin, sessao);
   if (body.action === 'charge') return await gerarCobranca(admin, sessao, body);
+  if (body.action === 'update') return await atualizarSessao(admin, sessao, body);
   return await statusSessao(admin, sessao);
+}
+
+// Onboarding: persiste a troca de plano/ciclo/add-on na sessão ainda sem
+// cobrança, para o checkout cobrar exatamente o que foi escolhido na tela.
+// Não mexe em organizations: plano/ciclo da empresa só mudam após o
+// pagamento confirmado (webhook), conforme a regra do projeto.
+async function atualizarSessao(
+  admin: ReturnType<typeof createClient>,
+  sessao: { id: string; status?: string | null; asaas_charge_id?: string | null },
+  body: Record<string, unknown>,
+) {
+  const resultado = validarAtualizacaoSessaoCheckout(sessao, body ?? {});
+  if (!resultado.ok) return json({ error: resultado.erro }, resultado.status);
+
+  const plano = await buscarPlano(admin, resultado.atualizacao.plan_slug);
+  if (!plano) return json({ error: 'Plano indisponível. Fale com o suporte.' }, 409);
+
+  const { error } = await admin
+    .from('checkout_sessions')
+    .update(resultado.atualizacao)
+    .eq('id', sessao.id)
+    .eq('status', 'created')
+    .is('asaas_charge_id', null);
+  if (error) throw error;
+
+  return json({
+    ok: true,
+    plano: resultado.atualizacao.plan_slug,
+    ciclo: resultado.atualizacao.billing_cycle,
+    add_notas_fiscais: resultado.atualizacao.add_notas_fiscais,
+    valor: calcularValor(plano.monthly_price, resultado.atualizacao.billing_cycle),
+  });
 }
 
 async function infoSessao(admin: any, sessao: any) {
