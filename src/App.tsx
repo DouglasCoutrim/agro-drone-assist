@@ -144,13 +144,13 @@ const App = () => {
                   <Route path="/dashboard" element={<ProtectedRoute><Index /></ProtectedRoute>} />
                   <Route path="/ordens-servico" element={<ProtectedRoute requiredPermission="acesso_os"><OrdensServico /></ProtectedRoute>} />
                   <Route path="/estoque" element={<ProtectedRoute requiredPermission="acesso_estoque"><Estoque /></ProtectedRoute>} />
-                  <Route path="/estoque/importar-xml" element={<ProtectedRoute requiredPermission="acesso_estoque"><ImportarXmlNfe /></ProtectedRoute>} />
-                  <Route path="/fiscal/nfse" element={<ProtectedRoute><NovaNfse /></ProtectedRoute>} />
+                  <Route path="/estoque/importar-xml" element={<ProtectedRoute requiredPermission="acesso_estoque" requiredFeature="fiscal_recepcao"><ImportarXmlNfe /></ProtectedRoute>} />
+                  <Route path="/fiscal/nfse" element={<ProtectedRoute requiredFeature="fiscal_nfse"><NovaNfse /></ProtectedRoute>} />
                   <Route path="/fiscal/notas" element={<ProtectedRoute requiredPermission="acesso_financeiro"><NotasFiscais /></ProtectedRoute>} />
-                  <Route path="/fiscal/nfe/venda" element={<ProtectedRoute requiredPermission="acesso_financeiro"><NfeVenda /></ProtectedRoute>} />
-                  <Route path="/fiscal/nfe/devolucao-venda" element={<ProtectedRoute requiredPermission="acesso_financeiro"><DevolucaoVenda /></ProtectedRoute>} />
-                  <Route path="/fiscal/nfe/devolucao-compra" element={<ProtectedRoute requiredPermission="acesso_financeiro"><DevolucaoCompra /></ProtectedRoute>} />
-                  <Route path="/fiscal/nfe/complementar" element={<ProtectedRoute requiredPermission="acesso_financeiro"><NfeComplementar /></ProtectedRoute>} />
+                  <Route path="/fiscal/nfe/venda" element={<ProtectedRoute requiredPermission="acesso_financeiro" requiredFeature="fiscal_nfe"><NfeVenda /></ProtectedRoute>} />
+                  <Route path="/fiscal/nfe/devolucao-venda" element={<ProtectedRoute requiredPermission="acesso_financeiro" requiredFeature="fiscal_nfe"><DevolucaoVenda /></ProtectedRoute>} />
+                  <Route path="/fiscal/nfe/devolucao-compra" element={<ProtectedRoute requiredPermission="acesso_financeiro" requiredFeature="fiscal_nfe"><DevolucaoCompra /></ProtectedRoute>} />
+                  <Route path="/fiscal/nfe/complementar" element={<ProtectedRoute requiredPermission="acesso_financeiro" requiredFeature="fiscal_nfe"><NfeComplementar /></ProtectedRoute>} />
                   <Route path="/produtos" element={<Navigate to="/estoque" replace />} />
                   <Route path="/pdv" element={<ProtectedRoute><PDV /></ProtectedRoute>} />
                   <Route path="/vendas" element={<ProtectedRoute requiredPermission="acesso_financeiro"><Vendas /></ProtectedRoute>} />
@@ -158,16 +158,16 @@ const App = () => {
                   <Route path="/relatorios" element={<ProtectedRoute><Relatorios /></ProtectedRoute>} />
                   <Route path="/auditoria" element={<ProtectedRoute requiredRole="admin"><Auditoria /></ProtectedRoute>} />
                   <Route path="/financeiro" element={<ProtectedRoute requiredPermission="acesso_financeiro"><Financeiro /></ProtectedRoute>} />
-                  <Route path="/contas-pagar" element={<ProtectedRoute requiredPermission="acesso_financeiro"><ContasPagar /></ProtectedRoute>} />
-                  <Route path="/contas-receber" element={<ProtectedRoute requiredPermission="acesso_financeiro"><ContasReceber /></ProtectedRoute>} />
-                  <Route path="/cobrancas" element={<ProtectedRoute requiredPermission="acesso_financeiro"><Cobrancas /></ProtectedRoute>} />
+                  <Route path="/contas-pagar" element={<ProtectedRoute requiredPermission="acesso_financeiro" requiredFeature="contas_pagar"><ContasPagar /></ProtectedRoute>} />
+                  <Route path="/contas-receber" element={<ProtectedRoute requiredPermission="acesso_financeiro" requiredFeature="contas_receber"><ContasReceber /></ProtectedRoute>} />
+                  <Route path="/cobrancas" element={<ProtectedRoute requiredPermission="acesso_financeiro" requiredFeature="cobrancas_asaas"><Cobrancas /></ProtectedRoute>} />
                   <Route path="/clientes" element={<ProtectedRoute><Clientes /></ProtectedRoute>} />
                   <Route path="/fornecedores" element={<ProtectedRoute><Fornecedores /></ProtectedRoute>} />
                   <Route path="/transportadoras" element={<ProtectedRoute><Transportadoras /></ProtectedRoute>} />
                   
                   <Route path="/orcamentos" element={<ProtectedRoute requiredPermission="acesso_os"><Orcamentos /></ProtectedRoute>} />
                   <Route path="/configuracoes" element={<ProtectedRoute requiredRole="admin"><Configuracoes /></ProtectedRoute>} />
-                  <Route path="/admin/configuracao-os" element={<ProtectedRoute requiredRole="admin"><ConfiguracaoOS /></ProtectedRoute>} />
+                  <Route path="/admin/configuracao-os" element={<ProtectedRoute requiredRole="admin" requiredFeature="checklists"><ConfiguracaoOS /></ProtectedRoute>} />
                   <Route path="/equipe" element={<ProtectedRoute requiredRole="admin"><Equipe /></ProtectedRoute>} />
                                     <Route path="/permissoes" element={<ProtectedRoute requiredRole="admin"><Permissoes /></ProtectedRoute>} />
                   <Route path="/compras" element={<ProtectedRoute><PedidosCompra /></ProtectedRoute>} />

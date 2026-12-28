@@ -5,9 +5,18 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-export interface NavItem { title: string; icon: LucideIcon; href: string; roles: string[]; feature?: "copilot" }
+export interface NavItem {
+  title: string; icon: LucideIcon; href: string; roles: string[];
+  feature?: "copilot";
+  /** Recurso do plano exigido para o item aparecer (gate da matriz comercial). */
+  planFeature?: string;
+}
 export interface NavSection { title: string; items: NavItem[] }
-export interface NavFeatures { copilot?: boolean }
+export interface NavFeatures {
+  copilot?: boolean;
+  /** Recursos efetivos do plano; undefined = ainda carregando (não esconde). */
+  planFeatures?: readonly string[];
+}
 
 const ALL = ["admin", "tecnico", "consulta"];
 const STAFF = ["admin", "tecnico"];
@@ -59,7 +68,7 @@ export const navSections: NavSection[] = [
     items: [
       { title: "Produtos e Peças", icon: Package, href: "/estoque", roles: ALL },
       { title: "Meu Estoque (técnico)", icon: Package, href: "/meu-estoque", roles: STAFF },
-      { title: "Importar XML (NF-e)", icon: FileText, href: "/estoque/importar-xml", roles: STAFF },
+      { title: "Importar XML (NF-e)", icon: FileText, href: "/estoque/importar-xml", roles: STAFF, planFeature: "fiscal_recepcao" },
       { title: "Pedidos de Compra", icon: ShoppingCart, href: "/compras", roles: STAFF },
     ],
   },
@@ -76,20 +85,20 @@ export const navSections: NavSection[] = [
       { title: "Nova Venda (PDV)", icon: Calculator, href: "/pdv", roles: STAFF },
       { title: "Pedidos de Venda", icon: ShoppingCart, href: "/vendas", roles: STAFF },
       { title: "Notas Fiscais", icon: FileText, href: "/fiscal/notas", roles: STAFF },
-      { title: "NF-e de venda", icon: FileText, href: "/fiscal/nfe/venda", roles: STAFF },
-      { title: "Devolução de venda", icon: FileText, href: "/fiscal/nfe/devolucao-venda", roles: ADMIN },
-      { title: "Devolução de compra", icon: FileText, href: "/fiscal/nfe/devolucao-compra", roles: ADMIN },
-      { title: "Nova NFS-e (serviço)", icon: FileText, href: "/fiscal/nfse", roles: STAFF },
+      { title: "NF-e de venda", icon: FileText, href: "/fiscal/nfe/venda", roles: STAFF, planFeature: "fiscal_nfe" },
+      { title: "Devolução de venda", icon: FileText, href: "/fiscal/nfe/devolucao-venda", roles: ADMIN, planFeature: "fiscal_nfe" },
+      { title: "Devolução de compra", icon: FileText, href: "/fiscal/nfe/devolucao-compra", roles: ADMIN, planFeature: "fiscal_nfe" },
+      { title: "Nova NFS-e (serviço)", icon: FileText, href: "/fiscal/nfse", roles: STAFF, planFeature: "fiscal_nfse" },
     ],
   },
   {
     title: "Financeiro",
     items: [
       { title: "Financeiro", icon: DollarSign, href: "/financeiro", roles: STAFF },
-      { title: "Contas a Pagar", icon: CalendarClock, href: "/contas-pagar", roles: STAFF },
-      { title: "Contas a Receber", icon: TrendingUp, href: "/contas-receber", roles: STAFF },
+      { title: "Contas a Pagar", icon: CalendarClock, href: "/contas-pagar", roles: STAFF, planFeature: "contas_pagar" },
+      { title: "Contas a Receber", icon: TrendingUp, href: "/contas-receber", roles: STAFF, planFeature: "contas_receber" },
       { title: "Comissões", icon: BadgeDollarSign, href: "/comissoes", roles: ADMIN },
-      { title: "Cobranças", icon: CreditCard, href: "/cobrancas", roles: STAFF },
+      { title: "Cobranças", icon: CreditCard, href: "/cobrancas", roles: STAFF, planFeature: "cobrancas_asaas" },
       { title: "Relatórios", icon: BarChart3, href: "/relatorios", roles: ALL },
     ],
   },
@@ -99,7 +108,7 @@ export const navSections: NavSection[] = [
       { title: "Equipe", icon: UsersRound, href: "/equipe", roles: ADMIN },
       { title: "Empresa e fiscal", icon: Building2, href: "/empresa", roles: ADMIN },
       { title: "Configurações gerais", icon: Settings, href: "/configuracoes", roles: ADMIN },
-      { title: "Checklist de OS", icon: ClipboardList, href: "/admin/configuracao-os", roles: ADMIN },
+      { title: "Checklist de OS", icon: ClipboardList, href: "/admin/configuracao-os", roles: ADMIN, planFeature: "checklists" },
       { title: "Auditoria", icon: History, href: "/auditoria", roles: ADMIN },
     ],
   },
@@ -156,7 +165,8 @@ export function sectionsForRoles(roles: string[], blocked: string[] = [], featur
       items: s.items.filter((i) =>
         roles.some((r) => i.roles.includes(r))
         && canAccessHref(i.href, roles, blocked)
-        && (i.feature !== "copilot" || features.copilot === true),
+        && (i.feature !== "copilot" || features.copilot === true)
+        && (!i.planFeature || !features.planFeatures || features.planFeatures.includes(i.planFeature)),
       ),
     }))
     .filter((s) => s.items.length > 0);

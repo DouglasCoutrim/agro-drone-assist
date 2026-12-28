@@ -1,5 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeaders } from '../_shared/cors.ts';
+import { verificarGateFiscal } from '../_shared/plan-gate.ts';
 import { z } from 'npm:zod@3';
 import {
   absoluteUrl, focusErrorMessage, focusRequest, focusToken, mapStatus,
@@ -46,6 +47,12 @@ Deno.serve(async (req) => {
     const parsed = Body.safeParse(await req.json().catch(() => ({})));
     if (!parsed.success) return json({ error: 'Requisição inválida', detalhes: parsed.error.flatten().fieldErrors }, 400);
     const { action, os_id, nf_id, servico: override } = parsed.data;
+
+    // Gate do módulo fiscal na emissão; validar/consultar seguem livres.
+    if (action === 'emitir') {
+      const gate = await verificarGateFiscal(admin, orgId, 'fiscal_nfse');
+      if (!gate.allowed) return json({ error: gate.message }, 403);
+    }
     const { data: configRaw } = await admin.from('nfe_config').select('*').eq('organization_id', orgId).maybeSingle();
     const config = await withFocusToken(admin, configRaw);
 

@@ -1,14 +1,16 @@
-import { Navigate, useLocation } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
 import { canAccessHref, matchNavHref } from '@/components/layout/navConfig';
 import { useAuth } from '@/hooks/useAuth';
 import { usePermissions } from '@/hooks/usePermissions';
 import { useOrganization } from '@/hooks/useOrganization';
-import { Loader2, ShieldX } from 'lucide-react';
+import { Loader2, Lock, ShieldX } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { MainLayout } from '@/components/layout/MainLayout';
 import { ExternalRedirect } from '@/components/routing/ExternalRedirect';
 import { appUrlFor, isPublicSiteHost, loginUrlFor } from '@/lib/host-routing';
+import { useFeatureAccess, type FeatureKey } from '@/hooks/useFeatureAccess';
+import { planUpgradeMessage } from '../../supabase/functions/_shared/plan-features';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -17,13 +19,16 @@ interface ProtectedRouteProps {
   requiredPermission?: 'acesso_os' | 'acesso_estoque' | 'acesso_financeiro';
   allowBlocked?: boolean;
   requiredPlatformAdmin?: boolean;
+  /** Recurso do plano exigido (gate da matriz comercial). Sem o recurso, mostra upgrade. */
+  requiredFeature?: FeatureKey;
 }
 
-export default function ProtectedRoute({ children, requiredRole, allowBlocked, requiredPlatformAdmin }: ProtectedRouteProps) {
+export default function ProtectedRoute({ children, requiredRole, allowBlocked, requiredPlatformAdmin, requiredFeature }: ProtectedRouteProps) {
   const { user, role, roles, loading } = useAuth();
   const location = useLocation();
   const { blocked, loading: permsLoading } = usePermissions();
   const { organization, isPlatformAdmin, loading: orgLoading } = useOrganization();
+  const { has, loading: featuresLoading } = useFeatureAccess();
   const hostname = typeof window !== "undefined" ? window.location.hostname : "";
 
   // No domínio comercial (www/apex) nenhuma rota autenticada é renderizada:
@@ -32,7 +37,7 @@ export default function ProtectedRoute({ children, requiredRole, allowBlocked, r
     return <ExternalRedirect to={appUrlFor(hostname, `${location.pathname}${location.search}`)} />;
   }
 
-  if (loading || permsLoading || orgLoading) {
+  if (loading || permsLoading || orgLoading || (requiredFeature && featuresLoading)) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-4">
@@ -97,6 +102,33 @@ export default function ProtectedRoute({ children, requiredRole, allowBlocked, r
         </MainLayout>
       );
     }
+  }
+
+  // Gate de plano: recurso fora do plano mostra upgrade, sem redirect em loop.
+  if (requiredFeature && !isPlatformAdmin && !has(requiredFeature)) {
+    const isAdmin = (roles ?? []).includes('admin');
+    return (
+      <MainLayout>
+        <div className="flex flex-col items-center justify-center py-20 space-y-6">
+          <div className="h-20 w-20 rounded-full bg-primary/10 flex items-center justify-center">
+            <Lock className="h-10 w-10 text-primary" />
+          </div>
+          <div className="text-center space-y-2">
+            <h2 className="text-2xl font-bold">Recurso fora do seu plano</h2>
+            <p className="text-muted-foreground max-w-md">{planUpgradeMessage(requiredFeature)}</p>
+            {!isAdmin && (
+              <p className="text-muted-foreground max-w-md">Peça ao administrador da empresa para fazer o upgrade.</p>
+            )}
+          </div>
+          {isAdmin && (
+            <Button asChild>
+              <Link to="/assinatura">Ver planos e fazer upgrade</Link>
+            </Button>
+          )}
+          <Button variant="outline" onClick={() => window.history.back()}>Voltar</Button>
+        </div>
+      </MainLayout>
+    );
   }
 
   return <>{children}</>;

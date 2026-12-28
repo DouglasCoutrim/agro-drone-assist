@@ -9,6 +9,7 @@ import { LivreOSLogo } from "@/components/brand/LivreOSLogo";
 import { sectionsForRoles } from "./navConfig";
 import { NavModules } from "./NavModules";
 import { useCopilotEnabled } from "@/hooks/useCopilotEnabled";
+import { useFeatureAccess } from "@/hooks/useFeatureAccess";
 
 interface SidebarProps { className?: string; }
 
@@ -18,6 +19,7 @@ export function Sidebar({ className }: SidebarProps) {
   const { roles, user } = useAuth();
   const { blocked } = usePermissions();
   const copilotEnabled = useCopilotEnabled();
+  const { features: planFeatures, loading: planFeaturesLoading } = useFeatureAccess();
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
 
   useEffect(() => {
@@ -42,7 +44,7 @@ export function Sidebar({ className }: SidebarProps) {
 
       {/* Navigation */}
       <nav className="relative flex-1 px-3 py-2 space-y-1 overflow-y-auto scrollbar-thin">
-        <NavModules dark sections={sectionsForRoles(roles, blocked, { copilot: copilotEnabled })} />
+        <NavModules dark sections={sectionsForRoles(roles, blocked, { copilot: copilotEnabled, planFeatures: planFeaturesLoading ? undefined : planFeatures })} />
       </nav>
 
       {isPlatformAdmin && (

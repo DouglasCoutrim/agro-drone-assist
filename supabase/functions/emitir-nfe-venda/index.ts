@@ -1,5 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeaders } from '../_shared/cors.ts';
+import { verificarGateFiscal } from '../_shared/plan-gate.ts';
 import { z } from 'npm:zod@3';
 import { absoluteUrl, focusErrorMessage, focusRequest, focusToken, mapStatus, onlyDigits, dataEmissaoBrasil, withFocusToken } from '../_shared/focus-nfe.ts';
 
@@ -47,6 +48,13 @@ Deno.serve(async (req) => {
     const parsed = Body.safeParse(await req.json().catch(() => ({})));
     if (!parsed.success) return json({ error: 'Requisição inválida', detalhes: parsed.error.flatten().fieldErrors }, 400);
     const { action, venda_id, nf_id } = parsed.data;
+
+    // Gate do módulo fiscal: sem contratação (ou na franquia de 100/mês) a
+    // emissão é bloqueada; consulta/cancelamento de nota emitida segue livre.
+    if (action === 'emitir') {
+      const gate = await verificarGateFiscal(admin, orgId, 'fiscal_nfe');
+      if (!gate.allowed) return json({ error: gate.message }, 403);
+    }
 
     const { data: configRaw } = await admin.from('nfe_config').select('*').eq('organization_id', orgId).maybeSingle();
     const config = await withFocusToken(admin, configRaw);

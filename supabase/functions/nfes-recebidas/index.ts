@@ -1,6 +1,7 @@
 // Notas fiscais emitidas contra o CNPJ da empresa (Focus NFe – NF-e Recebidas / MDe)
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeaders } from '../_shared/cors.ts';
+import { verificarGateFiscal } from '../_shared/plan-gate.ts';
 import { z } from 'npm:zod@3';
 import { focusBaseUrl, focusErrorMessage, focusRequest, focusToken, onlyDigits, withFocusToken } from '../_shared/focus-nfe.ts';
 
@@ -68,6 +69,11 @@ Deno.serve(async (req) => {
 
     const parsed = Body.safeParse(await req.json().catch(() => ({})));
     if (!parsed.success) return json({ error: 'Requisição inválida', detalhes: parsed.error.flatten().fieldErrors }, 400);
+
+    if (parsed.data.action === 'sincronizar' || parsed.data.action === 'buscar_chave') {
+      const gate = await verificarGateFiscal(admin, orgId, 'fiscal_recepcao');
+      if (!gate.allowed) return json({ error: gate.message }, 403);
+    }
 
     const { data: configRaw } = await admin.from('nfe_config').select('*').eq('organization_id', orgId).maybeSingle();
     const config = await withFocusToken(admin, configRaw);

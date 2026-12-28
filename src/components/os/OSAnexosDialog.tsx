@@ -5,7 +5,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent } from "@/components/ui/card";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { Camera, Image as ImageIcon, X, Loader2, Trash2 } from "lucide-react";
+import { Camera, Image as ImageIcon, X, Loader2, Trash2, Lock } from "lucide-react";
+import { Link } from "react-router-dom";
+import { useFeatureAccess } from "@/hooks/useFeatureAccess";
+import { planUpgradeMessage } from "../../../supabase/functions/_shared/plan-features";
 
 interface Anexo {
   id: string;
@@ -48,6 +51,8 @@ export function OSAnexosDialog({
   const [pendingFileName, setPendingFileName] = useState("");
   const [pendingDescricao, setPendingDescricao] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const { has, loading: featuresLoading } = useFeatureAccess();
+  const podeAnexar = isPlatformAdmin || has("anexos");
 
   const fetchAnexos = useCallback(async () => {
     if (!ordemServicoId) return;
@@ -290,7 +295,18 @@ export function OSAnexosDialog({
           </DialogHeader>
 
           <div className="flex-1 overflow-y-auto p-4 space-y-4">
-            {/* Câmera / Galeria */}
+            {/* Câmera / Galeria — anexos existentes continuam visíveis sem o recurso */}
+            {!featuresLoading && !podeAnexar ? (
+              <div className="flex items-start gap-3 rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm">
+                <Lock className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                <div className="space-y-1">
+                  <p>{planUpgradeMessage("anexos")}</p>
+                  <Link to="/assinatura" className="font-medium text-primary underline underline-offset-2">
+                    Ver planos e fazer upgrade
+                  </Link>
+                </div>
+              </div>
+            ) : (
             <div className="flex gap-2">
               <Button
                 variant="outline"
@@ -310,6 +326,7 @@ export function OSAnexosDialog({
                 className="hidden"
               />
             </div>
+            )}
 
             {/* Foto em espera: descrever antes de enviar */}
             {pendingImage && (

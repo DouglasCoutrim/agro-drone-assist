@@ -23,6 +23,9 @@ export interface Organization {
   asaas_subscription_billing_type?: string | null;
   max_users: number;
   max_os_per_month: number;
+  cortesia_ate?: string | null;
+  fiscal_module_active?: boolean | null;
+  plan_features_snapshot?: unknown;
 }
 
 const orgCache = new Map<string, { organization: Organization | null; isPlatformAdmin: boolean }>();

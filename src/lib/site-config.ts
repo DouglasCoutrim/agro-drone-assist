@@ -392,7 +392,7 @@ export const DEFAULT_LANDING_FAQ: LandingFaqConfig = {
   eyebrow: 'Dúvidas frequentes',
   title: 'Tudo claro antes de começar.',
   description:
-    'Ainda ficou alguma dúvida? Crie sua conta e conheça o painel completo durante 7 dias, sem compromisso.',
+    'Ainda ficou alguma dúvida? Crie sua conta e teste o plano escolhido durante 7 dias, sem compromisso.',
   ctaLabel: 'Criar minha conta',
   items: PUBLIC_FAQ.map((item) => ({ ...item })),
 };
