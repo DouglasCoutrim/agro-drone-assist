@@ -13,7 +13,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
 import { loadPlatformAsaasConfig, loadPlatformAsaasWebhookSecret } from '../_shared/platform-asaas.ts';
 import { cancelarFaturasEmAberto } from '../_shared/platform-invoices.ts';
-import { addCycleMonths, competenciaOf, cycleDiscount, normalizeCycle, ymd } from '../_shared/subscription-cycle.ts';
+import { addCycleMonths, competenciaOf, cycleDiscount, monthlyPriceFromCycleAmount, normalizeCycle, ymd } from '../_shared/subscription-cycle.ts';
 import {
   categoriaEventoWebhook,
   decisaoPagamentoJaRegistrado,
@@ -359,7 +359,10 @@ Deno.serve(async (req) => {
         orgUpdate.plan = planSlug;
         if (plano) {
           orgUpdate.plan_id = plano.id;
-          orgUpdate.monthly_fee = plano.monthly_price;
+          // A fatura paga manda no snapshot: mudança de preço no catálogo não
+          // altera silenciosamente a mensalidade de quem já era cliente.
+          const precoDaFatura = monthlyPriceFromCycleAmount(Number(invoice.valor), cycle);
+          orgUpdate.monthly_fee = precoDaFatura > 0 ? precoDaFatura : plano.monthly_price;
           orgUpdate.max_users = plano.max_users;
           orgUpdate.max_os_per_month = plano.max_os_per_month;
         }

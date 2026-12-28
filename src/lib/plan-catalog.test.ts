@@ -60,13 +60,13 @@ describe('plan-catalog: nomes e conteúdo da matriz 2027', () => {
   it('traz a oferta exata do módulo de notas fiscais e o valor mensal', () => {
     expect(NOTAS_FISCAIS_INFO.offer).toBe('Até 100 notas fiscais emitidas ou recebidas por mês, para 1 empresa.');
     expect(NOTAS_FISCAIS_INFO.types.length).toBeGreaterThanOrEqual(4);
-    expect(NOTAS_FISCAIS_MODULE.monthly_price).toBe(179.9);
-    expect(NOTAS_FISCAIS_MODULE.priceLabel).toBe('R$ 179,90/mês por CNPJ');
+    expect(NOTAS_FISCAIS_MODULE.monthly_price).toBe(79.9);
+    expect(NOTAS_FISCAIS_MODULE.priceLabel).toBe('R$ 79,90/mês por CNPJ');
     expect(NOTAS_FISCAIS_INFO.priceLabel).toBe(NOTAS_FISCAIS_MODULE.priceLabel);
     const nfRow = PLAN_COMPARISON_ROWS.find((row) => row.feature === 'Notas fiscais');
-    expect(nfRow?.bronze).toContain('R$ 179,90/mês');
-    expect(nfRow?.prata).toContain('R$ 179,90/mês');
-    expect(nfRow?.ouro).toContain('R$ 179,90/mês');
+    expect(nfRow?.bronze).toContain('R$ 79,90/mês');
+    expect(nfRow?.prata).toContain('R$ 79,90/mês');
+    expect(nfRow?.ouro).toContain('R$ 79,90/mês');
   });
 
   it('mostra o limite de pessoas de cada plano, com 50 no Escala', () => {
@@ -151,9 +151,10 @@ describe('plan-catalog: comparação e glossário', () => {
 
 describe('plan-catalog: formatação e merge com o banco', () => {
   it('formata preço em reais', () => {
-    expect(formatPlanPrice(79.9)).toBe('R$ 79,90');
-    expect(formatPlanPrice(149.9)).toBe('R$ 149,90');
-    expect(formatPlanPrice(299.9)).toBe('R$ 299,90');
+    expect(formatPlanPrice(49.9)).toBe('R$ 49,90');
+    expect(formatPlanPrice(99.9)).toBe('R$ 99,90');
+    expect(formatPlanPrice(199.9)).toBe('R$ 199,90');
+    expect(formatPlanPrice(NOTAS_FISCAIS_MODULE.monthly_price)).toBe('R$ 79,90');
   });
 
   it('descreve pessoas e Ordens de Serviço sem prometer ilimitado', () => {
@@ -185,34 +186,34 @@ describe('plan-catalog: formatação e merge com o banco', () => {
   });
 
   it('calcula o valor do plano por ciclo e soma o módulo de notas fiscais quando marcado', () => {
-    const mensal = computePlanPrice(79.9, 'mensal');
-    expect(mensal.total).toBe(79.9);
-    expect(mensal.monthlyEquivalent).toBe(79.9);
+    const mensal = computePlanPrice(49.9, 'mensal');
+    expect(mensal.total).toBe(49.9);
+    expect(mensal.monthlyEquivalent).toBe(49.9);
     expect(mensal.addonTotal).toBe(0);
 
-    const semestral = computePlanPrice(149.9, 'semestral');
-    expect(semestral.planTotal).toBe(809.46);
-    expect(semestral.monthlyEquivalent).toBe(134.91);
+    const semestral = computePlanPrice(99.9, 'semestral');
+    expect(semestral.planTotal).toBe(539.46);
+    expect(semestral.monthlyEquivalent).toBe(89.91);
 
-    const anual = computePlanPrice(299.9, 'anual');
-    expect(anual.planTotal).toBe(2879.04);
-    expect(anual.monthlyEquivalent).toBe(239.92);
+    const anual = computePlanPrice(199.9, 'anual');
+    expect(anual.planTotal).toBe(1919.04);
+    expect(anual.monthlyEquivalent).toBe(159.92);
 
-    const mensalComModulo = computePlanPrice(79.9, 'mensal', true);
-    expect(mensalComModulo.addonMonthly).toBe(179.9);
-    expect(mensalComModulo.addonTotal).toBe(179.9);
-    expect(mensalComModulo.total).toBe(259.8);
-    expect(mensalComModulo.monthlyEquivalent).toBe(259.8);
+    const mensalComModulo = computePlanPrice(49.9, 'mensal', true);
+    expect(mensalComModulo.addonMonthly).toBe(79.9);
+    expect(mensalComModulo.addonTotal).toBe(79.9);
+    expect(mensalComModulo.total).toBe(129.8);
+    expect(mensalComModulo.monthlyEquivalent).toBe(129.8);
 
-    const semestralComModulo = computePlanPrice(149.9, 'semestral', true);
-    expect(semestralComModulo.addonTotal).toBe(1079.4);
-    expect(semestralComModulo.total).toBe(1888.86);
-    expect(semestralComModulo.monthlyEquivalent).toBe(314.81);
+    const semestralComModulo = computePlanPrice(99.9, 'semestral', true);
+    expect(semestralComModulo.addonTotal).toBe(479.4);
+    expect(semestralComModulo.total).toBe(1018.86);
+    expect(semestralComModulo.monthlyEquivalent).toBe(169.81);
 
-    const anualComModulo = computePlanPrice(299.9, 'anual', true);
-    expect(anualComModulo.addonTotal).toBe(2158.8);
-    expect(anualComModulo.total).toBe(5037.84);
-    expect(anualComModulo.monthlyEquivalent).toBe(419.82);
+    const anualComModulo = computePlanPrice(199.9, 'anual', true);
+    expect(anualComModulo.addonTotal).toBe(958.8);
+    expect(anualComModulo.total).toBe(2877.84);
+    expect(anualComModulo.monthlyEquivalent).toBe(239.82);
   });
 
   it('reconhece apenas slugs públicos', () => {
@@ -225,12 +226,12 @@ describe('plan-catalog: formatação e merge com o banco', () => {
 
   it('usa preços e limites do banco quando disponíveis', () => {
     const plans = mergePublicPlans([
-      { id: 'id-b', slug: 'bronze', monthly_price: '79.90', max_users: 2, max_os_per_month: 30 },
-      { id: 'id-p', slug: 'prata', monthly_price: '149.90', max_users: 5, max_os_per_month: 100 },
-      { id: 'id-o', slug: 'ouro', monthly_price: '299.90', max_users: 50, max_os_per_month: 2000 },
+      { id: 'id-b', slug: 'bronze', monthly_price: '49.90', max_users: 2, max_os_per_month: 30 },
+      { id: 'id-p', slug: 'prata', monthly_price: '99.90', max_users: 5, max_os_per_month: 100 },
+      { id: 'id-o', slug: 'ouro', monthly_price: '199.90', max_users: 50, max_os_per_month: 2000 },
     ]);
     expect(plans.map((p) => p.name)).toEqual(['Essencial', 'Profissional', 'Escala']);
-    expect(plans.map((p) => p.monthly_price)).toEqual([79.9, 149.9, 299.9]);
+    expect(plans.map((p) => p.monthly_price)).toEqual([49.9, 99.9, 199.9]);
     expect(plans.map((p) => p.max_users)).toEqual([2, 5, 50]);
     expect(plans[2].max_os_per_month).toBe(2000);
     expect(plans.every((p) => p.fromDatabase)).toBe(true);
@@ -240,6 +241,7 @@ describe('plan-catalog: formatação e merge com o banco', () => {
     const plans = mergePublicPlans(null);
     expect(plans).toHaveLength(3);
     expect(plans.every((p) => p.fromDatabase === false)).toBe(true);
+    expect(plans.map((p) => p.monthly_price)).toEqual([49.9, 99.9, 199.9]);
     expect(plans[0].monthly_price).toBe(FALLBACK_PLAN_NUMBERS.bronze.monthly_price);
     expect(plans[2].max_users).toBe(FALLBACK_PLAN_NUMBERS.ouro.max_users);
 

@@ -34,29 +34,29 @@ test.describe("Planos e recursos públicos (matriz 2027)", () => {
     const peopleRow = comparison.getByRole("row", { name: /Pessoas da equipe com acesso/ });
     await expect(peopleRow).toContainText("50");
 
-    await expect(page.getByTestId("notas-fiscais-price")).toHaveText("R$ 179,90/mês por CNPJ");
+    await expect(page.getByTestId("notas-fiscais-price")).toHaveText("R$ 79,90/mês por CNPJ");
   });
 
   test("ciclo mensal, semestral e anual atualiza o valor dos planos", async ({ page }) => {
     await page.goto("/");
     const prataPrice = page.getByTestId("landing-plan-price-prata");
 
-    await expect(prataPrice).toContainText("R$ 149,90");
+    await expect(prataPrice).toContainText("R$ 99,90");
     await expect(prataPrice).toContainText("/mês");
 
     await page.getByTestId("landing-cycle-semestral").click();
-    await expect(prataPrice).toContainText("R$ 809,46");
+    await expect(prataPrice).toContainText("R$ 539,46");
     await expect(prataPrice).toContainText("a cada 6 meses");
-    await expect(page.getByTestId("landing-plan-equivalent-prata")).toContainText("R$ 134,91/mês");
+    await expect(page.getByTestId("landing-plan-equivalent-prata")).toContainText("R$ 89,91/mês");
     await expect(page.getByTestId("landing-plan-cta-prata")).toHaveAttribute(
       "href",
       "/cadastro-empresa?plan=prata&ciclo=semestral",
     );
 
     await page.getByTestId("landing-cycle-anual").click();
-    await expect(prataPrice).toContainText("R$ 1.439,04");
+    await expect(prataPrice).toContainText("R$ 959,04");
     await expect(prataPrice).toContainText("por ano");
-    await expect(page.getByTestId("landing-plan-equivalent-prata")).toContainText("R$ 119,92/mês");
+    await expect(page.getByTestId("landing-plan-equivalent-prata")).toContainText("R$ 79,92/mês");
     await expect(page.getByTestId("landing-plan-cta-prata")).toHaveAttribute(
       "href",
       "/cadastro-empresa?plan=prata&ciclo=anual",
@@ -68,22 +68,22 @@ test.describe("Planos e recursos públicos (matriz 2027)", () => {
     const prataPrice = page.getByTestId("landing-plan-price-prata");
 
     await page.getByTestId("landing-addon-prata").check();
-    await expect(prataPrice).toContainText("R$ 329,80");
+    await expect(prataPrice).toContainText("R$ 179,80");
     await expect(page.getByTestId("landing-plan-cta-prata")).toHaveAttribute(
       "href",
       "/cadastro-empresa?plan=prata&ciclo=mensal&notas_fiscais=1",
     );
 
     await page.getByTestId("landing-cycle-anual").click();
-    await expect(prataPrice).toContainText("R$ 3.597,84");
-    await expect(page.getByTestId("landing-plan-equivalent-prata")).toContainText("R$ 299,82/mês");
+    await expect(prataPrice).toContainText("R$ 1.917,84");
+    await expect(page.getByTestId("landing-plan-equivalent-prata")).toContainText("R$ 159,82/mês");
     await expect(page.getByTestId("landing-plan-cta-prata")).toHaveAttribute(
       "href",
       "/cadastro-empresa?plan=prata&ciclo=anual&notas_fiscais=1",
     );
 
     await page.getByTestId("landing-addon-prata").uncheck();
-    await expect(prataPrice).toContainText("R$ 1.439,04");
+    await expect(prataPrice).toContainText("R$ 959,04");
     await expect(page.getByTestId("landing-plan-cta-prata")).toHaveAttribute(
       "href",
       "/cadastro-empresa?plan=prata&ciclo=anual",
@@ -130,7 +130,7 @@ test.describe("Planos e recursos públicos (matriz 2027)", () => {
     const summary = page.getByTestId("signup-plan-summary");
     await expect(summary).toBeVisible();
     await expect(summary).toContainText("Você escolheu o plano Profissional.");
-    await expect(summary).toContainText("Valor: R$ 149,90 por mês.");
+    await expect(summary).toContainText("Valor: R$ 99,90 por mês.");
     await expect(summary).toContainText("Inclui: 5 pessoas da equipe e até 100 Ordens de Serviço por mês.");
     await expect(summary).toContainText("Teste inicial: 7 dias sem cartão.");
   });
@@ -141,25 +141,25 @@ test.describe("Planos e recursos públicos (matriz 2027)", () => {
     await expect(summary).toBeVisible();
     await expect(summary).toContainText("Você escolheu o plano Profissional.");
     await expect(summary).toContainText(
-      "Valor: R$ 809,46 a cada 6 meses (equivale a R$ 134,91 por mês).",
+      "Valor: R$ 539,46 a cada 6 meses (equivale a R$ 89,91 por mês).",
     );
     await expect(summary).toContainText("Ciclo: Semestral (10% de desconto no plano).");
-    await expect(summary).toContainText("Módulo de notas fiscais: + R$ 179,90 por mês");
+    await expect(summary).toContainText("Módulo de notas fiscais: + R$ 79,90 por mês");
     await expect(summary).toContainText(
-      "Total com módulo: R$ 1.888,86 a cada 6 meses (equivale a R$ 314,81 por mês).",
+      "Total com módulo: R$ 1.018,86 a cada 6 meses (equivale a R$ 169,81 por mês).",
     );
   });
 
   test("cadastro atualiza o valor ao trocar o ciclo e marcar notas fiscais", async ({ page }) => {
     await page.goto("/cadastro-empresa?plan=ouro");
     const summary = page.getByTestId("signup-plan-summary");
-    await expect(summary).toContainText("Valor: R$ 299,90 por mês.");
+    await expect(summary).toContainText("Valor: R$ 199,90 por mês.");
 
     await page.getByTestId("signup-cycle-anual").click();
-    await expect(summary).toContainText("Valor: R$ 2.879,04 por ano (equivale a R$ 239,92 por mês).");
+    await expect(summary).toContainText("Valor: R$ 1.919,04 por ano (equivale a R$ 159,92 por mês).");
 
     await page.getByTestId("signup-addon-notas").check();
-    await expect(summary).toContainText("Total com módulo: R$ 5.037,84 por ano (equivale a R$ 419,82 por mês).");
+    await expect(summary).toContainText("Total com módulo: R$ 2.877,84 por ano (equivale a R$ 239,82 por mês).");
   });
 
   test("landing não anuncia recursos ainda não validados", async ({ page }) => {

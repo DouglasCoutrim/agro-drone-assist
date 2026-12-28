@@ -194,7 +194,14 @@ Deno.serve(async (req) => {
       .from('subscription_plans').select('*').eq('slug', lookupSlug).maybeSingle();
     if (planErr) throw planErr;
 
-    const plan = planRow ?? { id: null, monthly_price: 79.90, max_users: 2, max_os_per_month: 30 };
+    // Fallback espelha a tabela vigente (2026-12-28) por slug, caso o catálogo
+    // não responda: exibido na landing/cadastro = gravado no snapshot da empresa.
+    const FALLBACK_PLANS: Record<string, { id: null; monthly_price: number; max_users: number; max_os_per_month: number }> = {
+      bronze: { id: null, monthly_price: 49.90, max_users: 2, max_os_per_month: 30 },
+      prata: { id: null, monthly_price: 99.90, max_users: 5, max_os_per_month: 100 },
+      ouro: { id: null, monthly_price: 199.90, max_users: 50, max_os_per_month: 2000 },
+    };
+    const plan = planRow ?? FALLBACK_PLANS[lookupSlug] ?? FALLBACK_PLANS.bronze;
     const orgPlan = isTrial ? 'trial' : requestedSlug;
     const monthlyFee = isTrial ? 0 : (plan.monthly_price ?? 0);
 
