@@ -10,6 +10,7 @@ import {
   normalizeBillingType,
 } from '../_shared/asaas-subscription.ts';
 import { amountForCycle, competenciaOf, ymd } from '../_shared/subscription-cycle.ts';
+import { podeReaproveitarFaturaAssinatura } from '../_shared/checkout-idempotency.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
@@ -81,6 +82,39 @@ Deno.serve(async (req) => {
       return json({ error: customer.error || 'Não foi possível gerar a cobrança. Tente novamente.' }, 502);
     }
 
+    // Idempotência: retry/duplo clique com o mesmo plano/ciclo devolve a
+    // cobrança em aberto já gerada, sem criar outra assinatura.
+    const { data: faturasAbertas, error: abertasError } = await admin
+      .from('tenant_invoices')
+      .select('id, status, plan_slug, billing_cycle, asaas_charge_id, asaas_subscription_id, payment_url, bank_slip_url, barcode')
+      .eq('organization_id', profile.organization_id)
+      .eq('competencia', competencia)
+      .in('status', ['pendente', 'vencido'])
+      .order('created_at', { ascending: false });
+    if (abertasError) throw abertasError;
+    const existente = (faturasAbertas || []).find((f) =>
+      podeReaproveitarFaturaAssinatura(f, plan_slug, cycle));
+    if (existente) {
+      let pixExistente: { payload?: string; encodedImage?: string } = {};
+      if (billingType !== 'CREDIT_CARD') {
+        pixExistente = await fetch(`${asaas.base}/payments/${existente.asaas_charge_id}/pixQrCode`, {
+          headers: { 'access_token': asaas.chave },
+        }).then((r) => r.json()).catch(() => ({}));
+      }
+      return json({
+        invoice_id: existente.id,
+        charge_id: existente.asaas_charge_id,
+        subscription_id: existente.asaas_subscription_id,
+        billing_type: billingType,
+        invoice_url: existente.payment_url,
+        bank_slip_url: existente.bank_slip_url,
+        barcode: existente.barcode,
+        pix_payload: pixExistente?.payload ?? null,
+        pix_qr_image: pixExistente?.encodedImage ?? null,
+        idempotent: true,
+      });
+    }
+
     // 2) Cancela cobranças avulsas em aberto da mesma competência (evita duas faturas e bloqueio indevido depois)
     await cancelarFaturasEmAberto(admin, asaas, profile.organization_id, competencia, {
       motivo: 'Substituída por nova assinatura do plano.',
@@ -143,7 +177,15 @@ Deno.serve(async (req) => {
     if (assinaturaAnterior && assinaturaAnterior !== assinatura.id) {
       const rem = await cancelPlatformSubscription(asaas, assinaturaAnterior);
       if (!rem.ok) {
-        console.warn('[create-subscription-checkout] não foi possível remover assinatura anterior', assinaturaAnterior, rem.status);
+        // Duas assinaturas ativas cobrariam em dobro: desfaz a nova e falha.
+        const desfaz = await cancelPlatformSubscription(asaas, assinatura.id);
+        const detalhe = desfaz.ok
+          ? 'Não foi possível substituir a assinatura anterior. Tente novamente em instantes.'
+          : `Assinaturas duplicadas no Asaas (${assinaturaAnterior} e ${assinatura.id}); suporte precisa remover uma.`;
+        console.error('[create-subscription-checkout] assinatura anterior não removida', assinaturaAnterior, rem.status, detalhe);
+        await admin.from('tenant_invoices')
+          .update({ status: 'cancelado', failure_reason: detalhe }).eq('id', invoice.id);
+        return json({ error: 'Não foi possível gerar a cobrança sem duplicar a assinatura. Fale com o suporte.' }, 502);
       } else {
         await admin.from('organizations').update({
           asaas_subscription_id: null,
@@ -167,7 +209,7 @@ Deno.serve(async (req) => {
       } catch (_) { /* PIX é opcional: a cobrança já existe */ }
     }
 
-    await admin.from('tenant_invoices').update({
+    const { error: updateInvoiceError } = await admin.from('tenant_invoices').update({
       asaas_charge_id: charge.id,
       asaas_subscription_id: assinatura.id,
       payment_url: charge.invoiceUrl,
@@ -175,6 +217,14 @@ Deno.serve(async (req) => {
       barcode: charge.identificationField ?? null,
       failure_reason: null,
     }).eq('id', invoice.id);
+    if (updateInvoiceError) {
+      // Sem vínculo local, retry criaria outra assinatura: desfaz e falha.
+      await cancelPlatformSubscription(asaas, assinatura.id);
+      await admin.from('tenant_invoices')
+        .update({ status: 'cancelado', failure_reason: 'Falha ao vincular a cobrança à fatura.' })
+        .eq('id', invoice.id);
+      throw updateInvoiceError;
+    }
 
     return json({
       invoice_id: invoice.id,

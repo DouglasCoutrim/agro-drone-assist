@@ -24,6 +24,14 @@ import {
   hashesParaBuscaCheckout,
 } from '../_shared/checkout-token.ts';
 import { validarAtualizacaoSessaoCheckout } from '../_shared/checkout-session-update.ts';
+import {
+  CLAIM_LEASE_MS,
+  cobrancaSubstituivel,
+  marcadorClaim,
+  podeClaimSessaoCheckout,
+  referenciaAssinaturaCheckout,
+  type SessaoClaim,
+} from '../_shared/checkout-idempotency.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
@@ -371,6 +379,68 @@ async function statusSessao(admin: any, sessao: any) {
   });
 }
 
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Claim atômico da sessão para gerar cobrança (idempotência): o update
+ * condicional só passa para uma requisição; as concorrentes reaproveitam
+ * a cobrança gerada ou recebem 409. O marcador em `last_error` identifica
+ * o dono do claim e o lease (updated_at) permite retomar se o processo
+ * morrer no meio. Ver _shared/checkout-idempotency.ts.
+ */
+async function claimSessaoParaCobranca(
+  admin: ReturnType<typeof createClient>,
+  sessao: SessaoClaim & { id: string },
+  cobrancaAntigaSubstituivel: boolean,
+): Promise<string | null> {
+  if (!podeClaimSessaoCheckout(sessao, { cobrancaAntigaSubstituivel })) return null;
+
+  const claim = marcadorClaim(crypto.randomUUID());
+  const leaseLimite = new Date(Date.now() - CLAIM_LEASE_MS).toISOString();
+  let query = admin
+    .from('checkout_sessions')
+    .update({ status: 'awaiting_payment', last_error: claim })
+    .eq('id', sessao.id);
+
+  if (!sessao.asaas_charge_id && (sessao.status === 'created' || sessao.status === 'failed')) {
+    query = query.in('status', ['created', 'failed']).is('asaas_charge_id', null);
+  } else if (!sessao.asaas_charge_id) {
+    // Claim expirado de processo que morreu gerando a cobrança.
+    query = query.eq('status', 'awaiting_payment').is('asaas_charge_id', null).lt('updated_at', leaseLimite);
+  } else {
+    // Substituição de cobrança estornada/contestada/removida: só assume se
+    // a cobrança antiga continua sendo a mesma e não há claim vigente.
+    query = query
+      .in('status', ['awaiting_payment', 'failed'])
+      .eq('asaas_charge_id', sessao.asaas_charge_id)
+      .or(`last_error.is.null,last_error.not.like.claim:*,updated_at.lt.${leaseLimite}`);
+  }
+
+  const { data, error } = await query.select('id').maybeSingle();
+  if (error) throw error;
+  return data?.id ? claim : null;
+}
+
+/** Recupera assinatura já criada para esta sessão (retry após falha no meio). */
+async function recuperarAssinaturaDaSessao(
+  asaas: { base: string; chave: string },
+  referencia: string,
+): Promise<{ id: string } | null> {
+  const body: { data?: unknown } | null = await fetch(
+    `${asaas.base}/subscriptions?externalReference=${encodeURIComponent(referencia)}&limit=10`,
+    { headers: { access_token: asaas.chave } },
+  ).then((r) => r.json()).catch(() => null);
+  const lista = Array.isArray(body?.data) ? body.data : [];
+  const encontrada = lista.find(
+    (a): a is { id: string; externalReference: string; status?: string } =>
+      typeof a === 'object' && a !== null
+      && (a as { externalReference?: unknown }).externalReference === referencia
+      && (a as { status?: unknown }).status !== 'INACTIVE'
+      && typeof (a as { id?: unknown }).id === 'string',
+  );
+  return encontrada ? { id: encontrada.id } : null;
+}
+
 async function gerarCobranca(admin: any, sessao: any, body: any) {
   if (sessao.status === 'paid') return json({ ok: true, status: 'paid', pagamento: null });
 
@@ -380,9 +450,15 @@ async function gerarCobranca(admin: any, sessao: any, body: any) {
     return json({ error: 'Pagamento indisponível no momento. Fale com o suporte.' }, 503);
   }
 
+  let antigaSubstituivel = false;
   if (sessao.asaas_charge_id) {
     const existente = await detalhesCobranca(asaas.base, asaas.chave, sessao.asaas_charge_id);
-    if (existente && existente.status !== 'REFUNDED' && existente.status !== 'CHARGEBACK_REQUESTED') {
+    if (!existente) {
+      // Não deu para confirmar a cobrança existente: gerar outra aqui é o
+      // caminho para cobrança em dobro. Pede retry.
+      return json({ error: 'Não foi possível confirmar a cobrança existente. Tente novamente em instantes.' }, 503);
+    }
+    if (!cobrancaSubstituivel(existente.status)) {
       return json({
         ok: true,
         status: sessao.status,
@@ -391,6 +467,7 @@ async function gerarCobranca(admin: any, sessao: any, body: any) {
         pagamento: existente,
       });
     }
+    antigaSubstituivel = true;
   }
 
   const pagador = normalizarPagador(body);
@@ -404,155 +481,204 @@ async function gerarCobranca(admin: any, sessao: any, body: any) {
   const vencimento = vencimentoPrevisto();
   const competencia = competenciaAtual();
 
-  const { data: org } = await admin
-    .from('organizations')
-    .select('id, documento, asaas_customer_id, asaas_subscription_id')
-    .eq('id', sessao.organization_id)
-    .maybeSingle();
-
-  const cliente = await garantirCliente(asaas.base, asaas.chave, pagador, org ?? { id: sessao.organization_id });
-  if (!cliente?.id) {
-    const detalhe = cliente?.errors?.[0]?.description;
-    console.error('[public-checkout] falha ao criar cliente Asaas', detalhe);
-    await admin.from('checkout_sessions').update({
-      status: 'failed',
-      last_error: detalhe || 'Falha ao criar o cliente de cobrança',
-    }).eq('id', sessao.id);
-    return json({ error: detalhe || 'Não foi possível gerar a cobrança. Confira os dados informados.' }, 400);
+  // Idempotência: só uma requisição gera a cobrança desta sessão.
+  const claim = await claimSessaoParaCobranca(admin, sessao, antigaSubstituivel);
+  if (!claim) {
+    // Concorrente gerando (ou já gerou): aguarda um pouco e devolve a
+    // cobrança existente em vez de criar outra.
+    for (let i = 0; i < 8; i++) {
+      await sleep(500);
+      const { data: atual } = await admin
+        .from('checkout_sessions').select('*').eq('id', sessao.id).maybeSingle();
+      if (atual?.status === 'paid') return json({ ok: true, status: 'paid', pagamento: null });
+      if (atual?.asaas_charge_id && atual.asaas_charge_id !== sessao.asaas_charge_id) {
+        const pagamento = await detalhesCobranca(asaas.base, asaas.chave, atual.asaas_charge_id);
+        if (pagamento && !cobrancaSubstituivel(pagamento.status)) {
+          return json({ ok: true, status: atual.status, valor: pagamento.valor, vencimento: pagamento.vencimento, pagamento });
+        }
+      }
+      if (atual?.status === 'failed') break;
+    }
+    return json({ error: 'A cobrança deste link está sendo gerada. Aguarde alguns segundos e tente novamente.' }, 409);
   }
 
-  // Cancela cobranças em aberto da mesma competência antes de emitir a nova.
-  await cancelarFaturasEmAberto(admin, asaas, sessao.organization_id, competencia, {
-    motivo: 'Substituída por nova cobrança do link de pagamento.',
-  });
+  const falharClaim = async (detalhe: string) => {
+    await admin.from('checkout_sessions')
+      .update({ status: 'failed', last_error: detalhe })
+      .eq('id', sessao.id)
+      .eq('last_error', claim);
+  };
 
-  // Assinatura recorrente no Asaas (UNDEFINED: quem paga escolhe cartão, PIX ou boleto na página).
-  const assinatura = await createPlatformSubscription(asaas, {
-    customer: cliente.id,
-    billingType: 'UNDEFINED',
-    cycle: sessao.billing_cycle,
-    value: valor,
-    nextDueDate: vencimento,
-    description: `Assinatura ${plano.name} - plano ${sessao.billing_cycle}`,
-    externalReference: `tenant:${sessao.organization_id}:${competencia}`,
-  });
+  try {
+    const { data: org } = await admin
+      .from('organizations')
+      .select('id, documento, asaas_customer_id, asaas_subscription_id')
+      .eq('id', sessao.organization_id)
+      .maybeSingle();
 
-  if (!assinatura.id) {
-    const detalhe = assinatura.error;
-    console.error('[public-checkout] falha ao criar assinatura Asaas', detalhe);
-    await admin.from('checkout_sessions').update({
-      status: 'failed',
-      last_error: detalhe || 'Falha ao criar a assinatura',
-    }).eq('id', sessao.id);
-    return json({ error: detalhe || 'Não foi possível gerar a cobrança. Tente novamente.' }, 400);
-  }
+    const cliente = await garantirCliente(asaas.base, asaas.chave, pagador, org ?? { id: sessao.organization_id });
+    if (!cliente?.id) {
+      const detalhe = cliente?.errors?.[0]?.description;
+      console.error('[public-checkout] falha ao criar cliente Asaas', detalhe);
+      await falharClaim(detalhe || 'Falha ao criar o cliente de cobrança');
+      return json({ error: detalhe || 'Não foi possível gerar a cobrança. Confira os dados informados.' }, 400);
+    }
 
-  const cobranca = await findSubscriptionPayment(asaas, assinatura.id);
-  if (!cobranca?.id) {
-    await cancelPlatformSubscription(asaas, assinatura.id);
-    const detalhe = 'Não foi possível obter a primeira cobrança da assinatura. Tente novamente.';
-    console.error('[public-checkout] primeira cobrança não encontrada para', assinatura.id);
-    await admin.from('checkout_sessions').update({
-      status: 'failed',
-      last_error: detalhe,
-    }).eq('id', sessao.id);
-    return json({ error: detalhe }, 502);
-  }
+    // Cancela cobranças em aberto da mesma competência antes de emitir a nova
+    // (exceto a fatura desta sessão, que será reaproveitada).
+    await cancelarFaturasEmAberto(admin, asaas, sessao.organization_id, competencia, {
+      exceptId: sessao.invoice_id ?? undefined,
+      motivo: 'Substituída por nova cobrança do link de pagamento.',
+    });
 
-  // Substitui a assinatura anterior da empresa (se houver) para não cobrar em dobro.
-  const assinaturaAnterior = org?.asaas_subscription_id ? String(org.asaas_subscription_id) : null;
-  if (assinaturaAnterior && assinaturaAnterior !== assinatura.id) {
-    const rem = await cancelPlatformSubscription(asaas, assinaturaAnterior);
-    if (rem.ok) {
+    // Assinatura recorrente no Asaas (UNDEFINED: quem paga escolhe cartão, PIX ou boleto na página).
+    // externalReference único por sessão: retry após falha no meio recupera
+    // a assinatura já criada em vez de criar uma segunda.
+    const referencia = referenciaAssinaturaCheckout(sessao.organization_id, competencia, sessao.id);
+    let assinatura = await recuperarAssinaturaDaSessao(asaas, referencia);
+    if (!assinatura?.id) {
+      assinatura = await createPlatformSubscription(asaas, {
+        customer: cliente.id,
+        billingType: 'UNDEFINED',
+        cycle: sessao.billing_cycle,
+        value: valor,
+        nextDueDate: vencimento,
+        description: `Assinatura ${plano.name} - plano ${sessao.billing_cycle}`,
+        externalReference: referencia,
+      });
+    }
+
+    if (!assinatura.id) {
+      const detalhe = assinatura.error;
+      console.error('[public-checkout] falha ao criar assinatura Asaas', detalhe);
+      await falharClaim(detalhe || 'Falha ao criar a assinatura');
+      return json({ error: detalhe || 'Não foi possível gerar a cobrança. Tente novamente.' }, 400);
+    }
+
+    const cobranca = await findSubscriptionPayment(asaas, assinatura.id);
+    if (!cobranca?.id) {
+      await cancelPlatformSubscription(asaas, assinatura.id);
+      const detalhe = 'Não foi possível obter a primeira cobrança da assinatura. Tente novamente.';
+      console.error('[public-checkout] primeira cobrança não encontrada para', assinatura.id);
+      await falharClaim(detalhe);
+      return json({ error: detalhe }, 502);
+    }
+
+    // Substitui a assinatura anterior da empresa (se houver) para não cobrar
+    // em dobro. Se não der para remover a anterior, desfaz a nova e falha:
+    // seguir com duas assinaturas ativas cobraria o cliente duas vezes.
+    const assinaturaAnterior = org?.asaas_subscription_id ? String(org.asaas_subscription_id) : null;
+    if (assinaturaAnterior && assinaturaAnterior !== assinatura.id) {
+      const rem = await cancelPlatformSubscription(asaas, assinaturaAnterior);
+      if (!rem.ok) {
+        const desfaz = await cancelPlatformSubscription(asaas, assinatura.id);
+        const detalhe = desfaz.ok
+          ? 'Não foi possível substituir a assinatura anterior. Tente novamente em instantes.'
+          : `Assinaturas duplicadas no Asaas (${assinaturaAnterior} e ${assinatura.id}); suporte precisa remover uma.`;
+        console.error('[public-checkout] assinatura anterior não removida', assinaturaAnterior, rem.status, detalhe);
+        await falharClaim(detalhe);
+        return json({ error: 'Não foi possível gerar a cobrança sem duplicar a assinatura. Fale com o suporte.' }, 502);
+      }
       await admin.from('organizations').update({
         asaas_subscription_id: null,
         asaas_subscription_status: null,
       }).eq('id', sessao.organization_id).eq('asaas_subscription_id', assinaturaAnterior);
-    } else {
-      console.warn('[public-checkout] não foi possível remover assinatura anterior', assinaturaAnterior, rem.status);
     }
-  }
 
-  const faturaPayload = {
-    competencia,
-    valor,
-    vencimento,
-    status: 'pendente',
-    asaas_charge_id: cobranca.id,
-    asaas_subscription_id: assinatura.id,
-    payment_url: cobranca.invoiceUrl ?? null,
-    bank_slip_url: cobranca.bankSlipUrl ?? null,
-    barcode: cobranca.identificationField ?? null,
-    billing_cycle: sessao.billing_cycle,
-    plan_slug: sessao.plan_slug,
-    asaas_environment: asaas.ambiente,
-    failure_reason: null,
-    pago_em: null,
-  };
-
-  // A sessão tem no máximo uma fatura (índice único em checkout_session_id): reaproveita a linha
-  // quando já existe (ex.: tentativa anterior com a cobrança removida/estornada).
-  const { data: faturaExistente } = await admin
-    .from('tenant_invoices')
-    .select('id')
-    .eq('checkout_session_id', sessao.id)
-    .maybeSingle();
-
-  let faturaId: string;
-  if (faturaExistente?.id) {
-    const { error: updateFaturaError } = await admin
-      .from('tenant_invoices')
-      .update(faturaPayload)
-      .eq('id', faturaExistente.id);
-    if (updateFaturaError) throw updateFaturaError;
-    faturaId = faturaExistente.id;
-  } else {
-    const { data: fatura, error: faturaError } = await admin.from('tenant_invoices').insert({
-      organization_id: sessao.organization_id,
-      checkout_session_id: sessao.id,
-      ...faturaPayload,
-    }).select('id').single();
-    if (faturaError) throw faturaError;
-    faturaId = fatura.id;
-  }
-
-  await admin.from('checkout_sessions').update({
-    status: 'awaiting_payment',
-    invoice_id: faturaId,
-    asaas_customer_id: cliente.id,
-    asaas_charge_id: cobranca.id,
-    last_error: null,
-  }).eq('id', sessao.id);
-
-  // Vincula o cliente Asaas à empresa (quando ainda não houver vínculo)
-  await admin.from('organizations').update({
-    asaas_customer_id: cliente.id,
-    asaas_customer_synced_at: new Date().toISOString(),
-    asaas_customer_error: null,
-  }).eq('id', sessao.organization_id).is('asaas_customer_id', null);
-
-  // Forma de pagamento do link público (quem paga escolhe cartão/PIX/boleto na página do Asaas).
-  await admin.from('organizations')
-    .update({ asaas_subscription_billing_type: 'UNDEFINED' })
-    .eq('id', sessao.organization_id);
-
-  const pagamento = await detalhesCobranca(asaas.base, asaas.chave, cobranca.id);
-
-  return json({
-    ok: true,
-    status: 'awaiting_payment',
-    valor,
-    vencimento,
-    pagamento: pagamento ?? {
-      id: cobranca.id,
-      status: cobranca.status ?? null,
+    const faturaPayload = {
+      competencia,
       valor,
       vencimento,
-      invoice_url: cobranca.invoiceUrl ?? null,
+      status: 'pendente',
+      asaas_charge_id: cobranca.id,
+      asaas_subscription_id: assinatura.id,
+      payment_url: cobranca.invoiceUrl ?? null,
       bank_slip_url: cobranca.bankSlipUrl ?? null,
       barcode: cobranca.identificationField ?? null,
-      pix_payload: null,
-      pix_qr_image: null,
-    },
-  });
+      billing_cycle: sessao.billing_cycle,
+      plan_slug: sessao.plan_slug,
+      asaas_environment: asaas.ambiente,
+      failure_reason: null,
+      pago_em: null,
+    };
+
+    // A sessão tem no máximo uma fatura (índice único em checkout_session_id): reaproveita a linha
+    // quando já existe (ex.: tentativa anterior com a cobrança removida/estornada).
+    const { data: faturaExistente, error: faturaExistenteError } = await admin
+      .from('tenant_invoices')
+      .select('id')
+      .eq('checkout_session_id', sessao.id)
+      .maybeSingle();
+    if (faturaExistenteError) throw faturaExistenteError;
+
+    let faturaId: string;
+    if (faturaExistente?.id) {
+      const { error: updateFaturaError } = await admin
+        .from('tenant_invoices')
+        .update(faturaPayload)
+        .eq('id', faturaExistente.id);
+      if (updateFaturaError) throw updateFaturaError;
+      faturaId = faturaExistente.id;
+    } else {
+      const { data: fatura, error: faturaError } = await admin.from('tenant_invoices').insert({
+        organization_id: sessao.organization_id,
+        checkout_session_id: sessao.id,
+        ...faturaPayload,
+      }).select('id').single();
+      if (faturaError) throw faturaError;
+      faturaId = fatura.id;
+    }
+
+    const { data: sessaoAtualizada, error: sessaoError } = await admin.from('checkout_sessions').update({
+      status: 'awaiting_payment',
+      invoice_id: faturaId,
+      asaas_customer_id: cliente.id,
+      asaas_charge_id: cobranca.id,
+      last_error: null,
+    }).eq('id', sessao.id).eq('last_error', claim).select('id').maybeSingle();
+    if (sessaoError) throw sessaoError;
+    if (!sessaoAtualizada?.id) {
+      // Claim perdido (lease expirou e outra requisição assumiu): a outra
+      // cobrança é a válida; esta assinatura não pode ficar cobrando.
+      await cancelPlatformSubscription(asaas, assinatura.id);
+      return json({ error: 'A cobrança deste link já foi gerada. Atualize a página.' }, 409);
+    }
+
+    // Vincula o cliente Asaas à empresa (quando ainda não houver vínculo)
+    await admin.from('organizations').update({
+      asaas_customer_id: cliente.id,
+      asaas_customer_synced_at: new Date().toISOString(),
+      asaas_customer_error: null,
+    }).eq('id', sessao.organization_id).is('asaas_customer_id', null);
+
+    // Forma de pagamento do link público (quem paga escolhe cartão/PIX/boleto na página do Asaas).
+    await admin.from('organizations')
+      .update({ asaas_subscription_billing_type: 'UNDEFINED' })
+      .eq('id', sessao.organization_id);
+
+    const pagamento = await detalhesCobranca(asaas.base, asaas.chave, cobranca.id);
+
+    return json({
+      ok: true,
+      status: 'awaiting_payment',
+      valor,
+      vencimento,
+      pagamento: pagamento ?? {
+        id: cobranca.id,
+        status: cobranca.status ?? null,
+        valor,
+        vencimento,
+        invoice_url: cobranca.invoiceUrl ?? null,
+        bank_slip_url: cobranca.bankSlipUrl ?? null,
+        barcode: cobranca.identificationField ?? null,
+        pix_payload: null,
+        pix_qr_image: null,
+      },
+    });
+  } catch (e) {
+    // Libera o claim para retry imediato; a assinatura já criada no Asaas é
+    // recuperada pelo externalReference da sessão na próxima tentativa.
+    await falharClaim('Falha ao gerar a cobrança. Tente novamente.').catch(() => null);
+    throw e;
+  }
 }

@@ -32,8 +32,9 @@ export async function cancelarFaturasEmAberto(
 
   const { data: faturas, error } = await query;
   if (error) {
-    console.warn('[platform-invoices] falha ao listar faturas em aberto', error.message || error);
-    return 0;
+    // Erro de banco não pode virar "nenhuma fatura em aberto": quem chama
+    // (checkout/webhook) precisa falhar e retentar, não seguir e duplicar.
+    throw new Error(`falha ao listar faturas em aberto: ${error.message || error}`);
   }
 
   let canceladas = 0;
@@ -57,12 +58,16 @@ export async function cancelarFaturasEmAberto(
       }
     }
 
-    await admin
+    const { data: atualizadas, error: updateError } = await admin
       .from('tenant_invoices')
       .update({ status: 'cancelado', failure_reason: opts.motivo })
       .eq('id', fatura.id)
-      .in('status', ['pendente', 'vencido']);
-    canceladas += 1;
+      .in('status', ['pendente', 'vencido'])
+      .select('id');
+    if (updateError) {
+      throw new Error(`falha ao cancelar fatura ${fatura.id}: ${updateError.message || updateError}`);
+    }
+    if (Array.isArray(atualizadas) && atualizadas.length > 0) canceladas += 1;
   }
 
   return canceladas;
