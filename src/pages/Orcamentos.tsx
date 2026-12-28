@@ -160,43 +160,13 @@ export default function Orcamentos() {
     }
     setFormLoading(true);
     try {
-      const { data: osData, error: osErr } = await supabase.from("ordens_servico").insert({
-        cliente_id: orc.cliente_id,
-        tipo_equipamento: "outro" as any,
-        modelo_equipamento: orc.equipamento,
-        descricao_problema: orc.descricao,
-        valor_orcamento: orc.valor,
-        numero: "",
-        // Só assume o usuário logado como técnico se ele realmente executa serviço.
-        tecnico_id: isAdmin || isTecnico ? user.id : null,
-        status: "aprovado" as any,
-        prioridade: "media",
-        organization_id: orgId,
-      }).select("id, organization_id").single();
-      if (osErr) throw osErr;
-
-      // Carry over items
-      const orcItems: OSItem[] = Array.isArray(orc.itens) ? (orc.itens as any) : [];
-      if (orcItems.length > 0) {
-        await supabase.from("itens_os").insert(orcItems.map(it => ({
-          ordem_servico_id: osData.id,
-          tipo: it.tipo,
-          produto_id: it.produto_id || null,
-          item_estoque_id: it.item_estoque_id || null,
-          servico_id: it.servico_id || null,
-          descricao: it.descricao,
-          quantidade: it.quantidade,
-          valor_unitario: it.valor_unitario,
-          valor_total: it.valor_total,
-          // Mantém os descontos do orçamento na OS gerada.
-          desconto_percentual: Number(it.desconto_percentual) || 0,
-          desconto_valor: Number(it.desconto_valor) || 0,
-          desconto_maximo_percentual: Number(it.desconto_maximo_percentual) || 0,
-          organization_id: osData.organization_id || null,
-        })));
-      }
-
-      await supabase.from("orcamentos").update({ status: "convertido", ordem_servico_id: osData.id }).eq("id", orc.id);
+      // RPC transacional: OS + itens + status do orçamento numa transação só,
+      // com trava contra reconversão. Nada de OS sem itens por erro ignorado.
+      const { error } = await (supabase.rpc as unknown as (fn: string, args: Record<string, unknown>) => PromiseLike<{ error: { message: string } | null }>)("converter_orcamento_em_os", {
+        _orcamento_id: orc.id,
+        _tecnico_id: isAdmin || isTecnico ? user.id : null,
+      });
+      if (error) throw error;
       toast.success("Orçamento convertido em OS aprovada!");
       setConvertId(null); setViewingOrc(null); fetchData();
     } catch (err: any) { toast.error("Erro ao converter: " + err.message); } finally { setFormLoading(false); }

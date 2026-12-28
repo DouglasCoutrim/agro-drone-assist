@@ -301,25 +301,16 @@ export default function ContasReceber() {
           receberObs.trim(),
         ].filter(Boolean).join(" | ");
 
-        const { error: finErr } = await (supabase.from("financeiro") as any).insert({
-          organization_id: organization.id,
-          usuario_id: user.id,
-          tipo: "receita",
-          categoria: "Recebimentos",
-          descricao: `Recebimento: ${receberConta.descricao || "Conta a receber"}`,
-          valor,
-          data_transacao: todayLocal(),
-          observacoes: relatorio,
-          origem_conta_receber_id: receberConta.id,
+        // RPC transacional: receita no financeiro + baixa da conta numa
+        // transação só, com a conta travada contra clique simultâneo.
+        const { data: res, error } = await (supabase.rpc as unknown as (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: { saldo?: number } | null; error: { message: string } | null }>)("registrar_recebimento_conta_avulsa", {
+          _conta_id: receberConta.id,
+          _valor: valor,
+          _descricao: `Recebimento: ${receberConta.descricao || "Conta a receber"}`,
+          _observacoes: relatorio,
         });
-        if (finErr) throw finErr;
-
-        const novoRecebido = round2((Number(receberConta.valor_recebido) || 0) + valor);
-        const saldoRestante = round2((Number(receberConta.valor) || 0) - novoRecebido);
-        const { error } = await contasTable()
-          .update({ valor_recebido: novoRecebido, status: saldoRestante <= TOLERANCIA ? "quitado" : "aberto" })
-          .eq("id", receberConta.id);
         if (error) throw error;
+        const saldoRestante = round2(Number(res?.saldo) || 0);
 
         if (saldoRestante > TOLERANCIA) {
           toast.success("Recebimento parcial registrado", { description: `Saldo em aberto: ${formatCurrency(saldoRestante)}.` });
