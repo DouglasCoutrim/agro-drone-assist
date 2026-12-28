@@ -357,6 +357,11 @@ Deno.serve(async (req) => {
           'localizar plano comprado',
         ).data;
         orgUpdate.plan = planSlug;
+        // Pagamento de plano diferente encerra o grandfathering de recursos:
+        // renovação do mesmo plano preserva o snapshot de quem já usava.
+        if (String(organization?.plan || '').toLowerCase() !== planSlug) {
+          orgUpdate.plan_features_snapshot = null;
+        }
         if (plano) {
           orgUpdate.plan_id = plano.id;
           // A fatura paga manda no snapshot: mudança de preço no catálogo não

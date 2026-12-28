@@ -2,6 +2,7 @@
 // O estoque só sai depois que a SEFAZ autoriza (aqui na consulta ou no aviso da Focus).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeaders } from '../_shared/cors.ts';
+import { verificarGateFiscal } from '../_shared/plan-gate.ts';
 import { z } from 'npm:zod@3';
 import { absoluteUrl, dataEmissaoBrasil, focusErrorMessage, focusRequest, focusToken, mapStatus, onlyDigits, withFocusToken } from '../_shared/focus-nfe.ts';
 import { baixarEstoqueDevolucao } from '../_shared/devolucao-estoque.ts';
@@ -49,6 +50,13 @@ Deno.serve(async (req) => {
 
     const parsed = Body.safeParse(await req.json().catch(() => ({})));
     if (!parsed.success) return json({ error: 'Requisição inválida', detalhes: parsed.error.flatten().fieldErrors }, 400);
+
+    // Gate do módulo fiscal na emissão da devolução; consultar segue livre.
+    if (parsed.data.action === 'emitir') {
+      const gate = await verificarGateFiscal(admin, orgId, 'fiscal_nfe');
+      if (!gate.allowed) return json({ error: gate.message }, 403);
+    }
+
 
     const { data: configRaw } = await admin.from('nfe_config').select('*').eq('organization_id', orgId).maybeSingle();
     const config = await withFocusToken(admin, configRaw);

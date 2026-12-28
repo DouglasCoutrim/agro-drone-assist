@@ -1,6 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { validateChargeReferences } from '../_shared/payment-order-scope.ts';
 import { ALLOWED_ORIGIN } from '../_shared/cors.ts';
+import { verificarGatePlano } from '../_shared/plan-gate.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
@@ -51,13 +52,11 @@ Deno.serve(async (req) => {
       return json({ error: 'OS ou orçamento não pertence à sua organização' }, 400);
     }
 
-    // Verificação de plano no servidor: o módulo de cobranças precisa estar no plano da organização.
-    const { data: orgRow } = await admin.from('organizations').select('plan').eq('id', profile.organization_id).maybeSingle();
-    const planSlug = ['bronze', 'prata', 'ouro'].includes(orgRow?.plan) ? orgRow!.plan : 'bronze';
-    const { data: planRow } = await admin.from('subscription_plans').select('features').eq('slug', planSlug).maybeSingle();
-    const planFeatures: string[] = Array.isArray(planRow?.features) ? (planRow!.features as string[]) : [];
-    if (!planFeatures.includes('cobrancas_asaas')) {
-      return json({ error: 'Seu plano não inclui cobranças. Faça upgrade para usar este recurso.' }, 403);
+    // Gate de plano no servidor (mesma regra do front): cobranças a partir do
+    // Profissional; VIP/cortesia ativa e grandfathering nunca são barrados.
+    const gate = await verificarGatePlano(admin, profile.organization_id, 'cobrancas_asaas');
+    if (!gate.allowed) {
+      return json({ error: gate.message }, 403);
     }
 
     // A3: Validar que o cliente_id pertence à organização do usuário

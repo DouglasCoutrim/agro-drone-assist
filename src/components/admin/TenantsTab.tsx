@@ -28,6 +28,7 @@ interface Org {
   monthly_fee: number; next_due_date: string | null; is_vip: boolean; subscription_status: string;
   created_at: string; trial_ends_at: string | null; billing_cycle: string; cycle_discount: number;
   max_users: number; max_os_per_month: number; cortesia_ate: string | null;
+  fiscal_module_active?: boolean | null; plan_features_snapshot?: unknown;
   cortesia_concedida_em: string | null; blocked_at: string | null; blocked_reason: string | null;
   cancel_at_period_end: boolean; canceled_at: string | null;
   asaas_subscription_id: string | null; asaas_subscription_status: string | null; asaas_subscription_billing_type: string | null;
@@ -286,6 +287,19 @@ export default function TenantsTab() {
     }
   };
 
+  const toggleFiscalModule = async (org: Org) => {
+    const ativar = !org.fiscal_module_active;
+    const ok = await updateOrg(
+      org,
+      {
+        fiscal_module_active: ativar,
+        fiscal_module_activated_at: ativar ? new Date().toISOString() : null,
+      },
+      ativar ? 'Módulo fiscal ativado' : 'Módulo fiscal desativado',
+    );
+    if (ok) await logAudit('tenant_fiscal_module_toggled', org.id, { fiscal_module_active: ativar });
+  };
+
   const applyPlanChange = async () => {
     if (!planDialog || !planDialog.planId) return;
     const plan = plans.find((p) => p.id === planDialog.planId);
@@ -306,6 +320,8 @@ export default function TenantsTab() {
         cortesia_ate: null,
         cortesia_concedida_por: null,
         cortesia_concedida_em: null,
+        // Troca explícita de plano encerra o grandfathering: vale a matriz nova.
+        plan_features_snapshot: null,
       },
       `Plano alterado para ${plan.name}`,
     );
@@ -684,6 +700,15 @@ export default function TenantsTab() {
                               aria-label={`VIP de ${o.name}`}
                             />
                             <Label className="hidden text-xs text-muted-foreground sm:inline">VIP</Label>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Switch
+                              checked={!!o.fiscal_module_active}
+                              disabled={busy === o.id}
+                              onCheckedChange={() => toggleFiscalModule(o)}
+                              aria-label={`Módulo fiscal de ${o.name}`}
+                            />
+                            <Label className="hidden text-xs text-muted-foreground sm:inline">Fiscal</Label>
                           </div>
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>

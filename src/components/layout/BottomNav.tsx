@@ -8,6 +8,7 @@ import { sectionsForRoles, canAccessHref } from "./navConfig";
 import { NavModules } from "./NavModules";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useCopilotEnabled } from "@/hooks/useCopilotEnabled";
+import { useFeatureAccess } from "@/hooks/useFeatureAccess";
 
 const STAFF = ["admin", "tecnico"];
 const quickActions: { label: string; href: string; icon: LucideIcon; roles: string[] }[] = [
@@ -27,7 +28,8 @@ export function BottomNav() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const copilotEnabled = useCopilotEnabled();
-  const sections = sectionsForRoles(roles, blocked, { copilot: copilotEnabled });
+  const { features: planFeatures, loading: planFeaturesLoading } = useFeatureAccess();
+  const sections = sectionsForRoles(roles, blocked, { copilot: copilotEnabled, planFeatures: planFeaturesLoading ? undefined : planFeatures });
   const actions = quickActions.filter(a => roles.some(r => a.roles.includes(r)) && canAccessHref(a.href, roles, blocked));
 
   const Tab = ({ to, icon: Icon, label, match }: { to: string; icon: LucideIcon; label: string; match: string[] }) => {
