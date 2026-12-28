@@ -2,6 +2,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeaders } from '../_shared/cors.ts';
 import { verificarGateFiscal } from '../_shared/plan-gate.ts';
+import { verificarAcessoUsuario } from '../_shared/user-access.ts';
 import { z } from 'npm:zod@3';
 import { focusBaseUrl, focusErrorMessage, focusRequest, focusToken, onlyDigits, withFocusToken } from '../_shared/focus-nfe.ts';
 
@@ -71,6 +72,8 @@ Deno.serve(async (req) => {
     if (!parsed.success) return json({ error: 'Requisição inválida', detalhes: parsed.error.flatten().fieldErrors }, 400);
 
     if (parsed.data.action === 'sincronizar' || parsed.data.action === 'buscar_chave') {
+      const acesso = await verificarAcessoUsuario(admin, userId, orgId, { allowedRoles: ['admin'], href: '/estoque/importar-xml' });
+      if (!acesso.allowed) return json({ error: acesso.message }, 403);
       const gate = await verificarGateFiscal(admin, orgId, 'fiscal_recepcao');
       if (!gate.allowed) return json({ error: gate.message }, 403);
     }

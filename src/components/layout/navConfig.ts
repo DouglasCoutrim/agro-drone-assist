@@ -141,9 +141,16 @@ export const permissionItems: NavItem[] = [
   ...extraPermissionItems,
 ];
 
-/** Admins always pass; other users are blocked only for hrefs listed in `blocked`. */
+/**
+ * Acesso a uma tela: admin sempre passa; os demais precisam ter um papel
+ * aceito pelo item do menu E não ter o href bloqueado na árvore da Equipe
+ * (`rotas_bloqueadas`). É a mesma regra do menu e do ProtectedRoute — digitar
+ * a URL não abre tela que o papel não vê no menu.
+ */
 export function canAccessHref(href: string, roles: string[], blocked: string[]): boolean {
   if (roles.includes("admin")) return true;
+  const item = permissionItems.find((i) => i.href === href);
+  if (item && !roles.some((r) => item.roles.includes(r))) return false;
   return !blocked.includes(href);
 }
 

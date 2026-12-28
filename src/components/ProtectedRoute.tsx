@@ -1,5 +1,4 @@
 import { Link, Navigate, useLocation } from 'react-router-dom';
-import { toast } from 'sonner';
 import { canAccessHref, matchNavHref } from '@/components/layout/navConfig';
 import { useAuth } from '@/hooks/useAuth';
 import { usePermissions } from '@/hooks/usePermissions';
@@ -15,8 +14,6 @@ import { planUpgradeMessage } from '../../supabase/functions/_shared/plan-featur
 interface ProtectedRouteProps {
   children: React.ReactNode;
   requiredRole?: 'admin' | 'tecnico' | 'consulta';
-  /** @deprecated Menu access is controlled exclusively by rotas_bloqueadas. */
-  requiredPermission?: 'acesso_os' | 'acesso_estoque' | 'acesso_financeiro';
   allowBlocked?: boolean;
   requiredPlatformAdmin?: boolean;
   /** Recurso do plano exigido (gate da matriz comercial). Sem o recurso, mostra upgrade. */
@@ -71,11 +68,30 @@ export default function ProtectedRoute({ children, requiredRole, allowBlocked, r
     return <Navigate to="/mensalidade-em-atraso" replace />;
   }
 
-  // Menu-item permission check (admins always pass)
+  // Permissão da tela: papel aceito pelo item do menu + árvore de bloqueio
+  // por usuário (rotas_bloqueadas). Admin sempre passa. As colunas legadas
+  // acesso_* não decidem navegação. Sem acesso, tela explicativa (sem loop).
   const navHref = matchNavHref(location.pathname, location.search);
   if (navHref && navHref !== '/dashboard' && !canAccessHref(navHref, roles ?? [], blocked)) {
-    toast.error('Sem acesso a esta tela');
-    return <Navigate to="/dashboard" replace />;
+    return (
+      <MainLayout>
+        <div className="flex flex-col items-center justify-center py-20 space-y-6">
+          <div className="h-20 w-20 rounded-full bg-destructive/10 flex items-center justify-center">
+            <ShieldX className="h-10 w-10 text-destructive" />
+          </div>
+          <div className="text-center space-y-2">
+            <h2 className="text-2xl font-bold">Sem permissão para esta tela</h2>
+            <p className="text-muted-foreground max-w-md">
+              Seu perfil não tem acesso a esta área. Se você precisa dela para trabalhar,
+              peça ao administrador da empresa para liberar na tela Equipe.
+            </p>
+          </div>
+          <Button asChild variant="outline">
+            <Link to="/dashboard">Ir para o Dashboard</Link>
+          </Button>
+        </div>
+      </MainLayout>
+    );
   }
 
   // Role hierarchy check

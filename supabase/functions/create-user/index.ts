@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { corsHeaders } from "../_shared/cors.ts";
+import { verificarAcessoUsuario } from "../_shared/user-access.ts";
 import { z } from "npm:zod@3.25.76";
 
 const CreateUserSchema = z.object({
@@ -88,6 +89,9 @@ serve(async (req) => {
     if (profileLookupError || !callerProfile?.organization_id) {
       return jsonResponse({ error: "Seu usuário não está vinculado a uma empresa." }, 400);
     }
+
+    const acesso = await verificarAcessoUsuario(adminClient, caller.id, callerProfile.organization_id, { allowedRoles: ["admin"], href: "/equipe" });
+    if (!acesso.allowed) return jsonResponse({ error: acesso.message }, 403);
 
     const { data: organization, error: organizationError } = await adminClient
       .from("organizations").select("plan,plan_id,is_vip,max_users").eq("id", callerProfile.organization_id).maybeSingle();
