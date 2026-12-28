@@ -120,7 +120,7 @@ describe('site-config: seções editáveis da Landing', () => {
   });
 
   it('substitui tokens configurados e preserva tokens desconhecidos', () => {
-    expect(applySiteTokens('+ {preco_notas}/mês', { preco_notas: 'R$ 179,90' })).toBe('+ R$ 179,90/mês');
+    expect(applySiteTokens('+ {preco_notas}/mês', { preco_notas: 'R$ 79,90' })).toBe('+ R$ 79,90/mês');
     expect(applySiteTokens('© {ano} LivreOS', { ano: '2027' })).toBe('© 2027 LivreOS');
     expect(applySiteTokens('{desconhecido}', {})).toBe('{desconhecido}');
   });

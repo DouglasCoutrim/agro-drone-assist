@@ -26,6 +26,18 @@ export function amountForCycle(monthlyPrice: number, cycle: unknown): number {
   return Number((Number(monthlyPrice) * CYCLES[c].meses * (1 - CYCLES[c].desconto)).toFixed(2));
 }
 
+/**
+ * Preço mensal de tabela embutido no valor de uma fatura do ciclo.
+ * Usado para preservar o snapshot de quem já era cliente: a fatura paga manda,
+ * não o catálogo vigente no dia do webhook (que pode ter mudado de preço).
+ */
+export function monthlyPriceFromCycleAmount(cycleAmount: number, cycle: unknown): number {
+  const c = normalizeCycle(cycle);
+  const amount = Number(cycleAmount);
+  if (!Number.isFinite(amount) || amount <= 0) return 0;
+  return Number((amount / (CYCLES[c].meses * (1 - CYCLES[c].desconto))).toFixed(2));
+}
+
 /** Data local (UTC no Edge Runtime) em yyyy-mm-dd. */
 export function ymd(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;

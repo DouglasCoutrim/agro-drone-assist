@@ -14,15 +14,15 @@ export type PublicPlanSlug = (typeof PUBLIC_PLAN_SLUGS)[number];
 
 /**
  * Módulo opcional de notas fiscais (add-on).
- * Valor recomendado em `ANALISE_CUSTOS_E_PLANOS.md`: R$ 179,90/mês por CNPJ, incluindo até 100 notas.
+ * Valor decidido por Douglas em 2026-12-28: R$ 79,90/mês por CNPJ, incluindo até 100 notas.
  * O módulo é contratado separadamente — o seletor público apenas soma o valor na simulação e
  * registra a preferência do cliente; a ativação é feita pelo suporte.
  */
 export const NOTAS_FISCAIS_MODULE = {
   slug: 'notas_fiscais',
   name: 'Módulo de notas fiscais',
-  monthly_price: 179.9,
-  priceLabel: 'R$ 179,90/mês por CNPJ',
+  monthly_price: 79.9,
+  priceLabel: 'R$ 79,90/mês por CNPJ',
   note: 'Contratado separadamente em qualquer plano, com até 100 notas fiscais emitidas ou recebidas por mês, para 1 empresa.',
 } as const;
 
@@ -183,7 +183,7 @@ export const PLAN_COMPARISON_ROWS: PlanComparisonRow[] = [
 export const PLAN_COMPARISON_NOTES = [
   '“Não incluído neste plano” indica que o recurso não faz parte do plano selecionado.',
   'No plano Escala, as Ordens de Serviço são para o uso normal da empresa, com limite técnico de 2.000 por mês.',
-  'O módulo de notas fiscais é contratado separadamente por R$ 179,90/mês por CNPJ: até 100 notas fiscais emitidas ou recebidas por mês, para 1 empresa.',
+  `O módulo de notas fiscais é contratado separadamente por ${NOTAS_FISCAIS_MODULE.priceLabel}: até 100 notas fiscais emitidas ou recebidas por mês, para 1 empresa.`,
 ];
 
 export type GlossaryGroupId = 'cadastros' | 'vendas' | 'atendimento' | 'financeiro' | 'gestao';
@@ -319,7 +319,7 @@ export const PUBLIC_FAQ: PublicFaqItem[] = [
   {
     question: 'Como funciona o módulo de notas fiscais?',
     answer:
-      'É contratado separadamente em qualquer plano por R$ 179,90/mês por CNPJ e inclui até 100 notas fiscais emitidas ou recebidas por mês, para 1 empresa. Na página de planos você pode marcar o módulo para ver o valor total antes de decidir.',
+      `É contratado separadamente em qualquer plano por ${NOTAS_FISCAIS_MODULE.priceLabel} e inclui até 100 notas fiscais emitidas ou recebidas por mês, para 1 empresa. Na página de planos você pode marcar o módulo para ver o valor total antes de decidir.`,
   },
   {
     question: 'Posso mudar de plano depois?',
@@ -360,9 +360,9 @@ export interface FallbackPlanNumbers {
 
 /** Usado apenas se a consulta ao banco falhar. Os valores oficiais vêm de `subscription_plans`. */
 export const FALLBACK_PLAN_NUMBERS: Record<PublicPlanSlug, FallbackPlanNumbers> = {
-  bronze: { monthly_price: 79.9, max_users: 2, max_os_per_month: 30 },
-  prata: { monthly_price: 149.9, max_users: 5, max_os_per_month: 100 },
-  ouro: { monthly_price: 299.9, max_users: 50, max_os_per_month: 2000 },
+  bronze: { monthly_price: 49.9, max_users: 2, max_os_per_month: 30 },
+  prata: { monthly_price: 99.9, max_users: 5, max_os_per_month: 100 },
+  ouro: { monthly_price: 199.9, max_users: 50, max_os_per_month: 2000 },
 };
 
 // ---------------------------------------------------------------------------

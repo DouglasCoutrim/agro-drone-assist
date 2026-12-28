@@ -67,7 +67,7 @@ Deno.serve(async (req) => {
     const { data: org } = await admin
       .from('organizations')
       .select(
-        'id, name, status, subscription_status, plan, plan_id, next_due_date, billing_cycle, cancel_at_period_end, canceled_at, asaas_customer_id, asaas_subscription_id, asaas_subscription_billing_type',
+        'id, name, status, subscription_status, plan, plan_id, monthly_fee, next_due_date, billing_cycle, cancel_at_period_end, canceled_at, asaas_customer_id, asaas_subscription_id, asaas_subscription_billing_type',
       )
       .eq('id', profile.organization_id)
       .maybeSingle();
@@ -117,7 +117,9 @@ Deno.serve(async (req) => {
           ? vencimentoAtual
           : ymd(new Date(agora.getTime() + 3 * 86400000));
         const billingType = normalizeBillingType(org.asaas_subscription_billing_type);
-        const valor = amountForCycle(Number(plano.monthly_price), org.billing_cycle);
+        // Reativar mantém o preço snapshot do cliente; catálogo só se não houver snapshot.
+        const precoMensal = Number(org.monthly_fee) > 0 ? Number(org.monthly_fee) : Number(plano.monthly_price);
+        const valor = amountForCycle(precoMensal, org.billing_cycle);
 
         const assinatura = await createPlatformSubscription(asaas, {
           customer: customerId,
