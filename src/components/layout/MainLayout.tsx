@@ -7,6 +7,7 @@ import { useInactivityLogout } from "@/hooks/useInactivityLogout";
 import { NotificadorGlobal } from "@/components/notifications/NotificadorGlobal";
 import { HelpTourRunner } from "@/components/help/HelpTourRunner";
 import { FloatingCopilotButton } from "@/components/ai/FloatingCopilotButton";
+import { KeyboardShortcuts } from "@/components/ux/KeyboardShortcuts";
 
 interface MainLayoutProps {
   children: React.ReactNode;
@@ -52,6 +53,7 @@ export function MainLayout({ children }: MainLayoutProps) {
 
       {/* Global Search Overlay */}
       <GlobalSearch />
+      <KeyboardShortcuts />
 
       {/* Acesso rápido ao assistente da empresa */}
       <FloatingCopilotButton />

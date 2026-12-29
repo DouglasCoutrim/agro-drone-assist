@@ -135,7 +135,7 @@ export default function Patrimonio({ meu = false }: { meu?: boolean }) {
   };
 
   const excluir = async (i: any) => {
-    if (!(await confirm({ title: "Excluir ferramenta?", description: i.nome }))) return;
+    if (!(await confirm({ title: "Excluir ferramenta?", description: `"${i.nome}" e seu histórico de entrega serão apagados permanentemente. Esta ação não pode ser desfeita.`, variant: "destructive", confirmText: "Excluir ferramenta" }))) return;
     const { error } = await supabase.from("patrimonio_ferramentas").delete().eq("id", i.id);
     if (error) return toast.error(getErrorMessage(error));
     refresh();

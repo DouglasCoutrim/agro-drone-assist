@@ -34,6 +34,7 @@ import type { RecordColumn } from "@/lib/record-list.types";
 import { calcularKpisEstoque, type ItemEstoqueKpi } from "@/lib/estoque-kpis";
 import { FieldError, ProgressiveSection, fieldErrorProps } from "@/components/ui/ux-feedback";
 import { validateNonNegativeNumber, validateRequiredText } from "@/lib/ux-feedback";
+import { downloadCsv, searchVariants } from "@/lib/ux20";
 
 const ESTOQUE_CSV_COLUMNS = ["codigo", "descricao", "categoria", "quantidade", "estoque_minimo", "custo_unitario", "preco_venda", "fornecedor", "localizacao"];
 
@@ -259,6 +260,7 @@ export default function Estoque() {
   });
 
   // --- Dados ---
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [itens, setItens] = useState<ItemEstoque[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -273,8 +275,12 @@ export default function Estoque() {
         .eq("organization_id", organization.id);
 
       if (search) {
-        query = query.ilike("descricao", `%${search}%`);
+        const variants = searchVariants(search);
+        const fields = ["descricao", "codigo", "categoria", "fornecedor", "localizacao"];
+        query = query.or(variants.flatMap((v) => fields.map((f) => `${f}.ilike.%${v}%`)).join(","));
       }
+      if (filters.categoria) query = query.ilike("categoria", `%${String(filters.categoria)}%`);
+      if (filters.estoque_baixo === true) query = query.lte("quantidade", 5);
 
       const sortField = sort || "descricao";
       const sortDirection = sortDir || "asc";
@@ -286,7 +292,7 @@ export default function Estoque() {
       setItens((data || []) as ItemEstoque[]);
       setTotal(count || 0);
     } catch (error: any) { toast.error("Erro ao carregar estoque"); } finally { setLoading(false); }
-  }, [organization?.id, page, pageSize, sort, sortDir, search]);
+  }, [organization?.id, page, pageSize, sort, sortDir, search, filters]);
 
   useEffect(() => {
     fetchItens();
@@ -685,6 +691,19 @@ export default function Estoque() {
                 search={search}
                 onSearchChange={setSearch}
                 debounceMs={120}
+                filters={filters}
+                onFilterChange={setFilters}
+                onClearFilters={clearFilters}
+                filterDefs={[
+                  { key: "categoria", label: "Categoria", type: "text" },
+                  { key: "estoque_baixo", label: "Estoque baixo", type: "boolean" },
+                ]}
+                selectedIds={selectedIds}
+                onSelectionChange={setSelectedIds}
+                bulkActions={[{
+                  label: "Exportar selecionados",
+                  onClick: (items) => downloadCsv("estoque-selecionado", ESTOQUE_CSV_COLUMNS, items.map((i) => [i.codigo, i.descricao, i.categoria, i.quantidade, i.estoque_minimo, i.custo_unitario, i.preco_venda, i.fornecedor, i.localizacao])),
+                }]}
                 rowActions={rowActionsProdutos}
                 emptyMessage="Nenhum produto ou peça encontrado"
                 emptyIcon={<Package className="h-8 w-8" />}

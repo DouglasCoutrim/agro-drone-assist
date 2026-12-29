@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { Search, X, FileText, Users, Package, ArrowRight } from "lucide-react";
+import { Search, X, FileText, Users, Package, ArrowRight, Wrench, ShoppingCart } from "lucide-react";
+import { matchesSearch, searchVariants } from "@/lib/ux20";
 import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
 import { useNavigate } from "react-router-dom";
@@ -10,7 +11,7 @@ interface SearchResult {
   id: string;
   title: string;
   subtitle: string;
-  type: "os" | "cliente" | "estoque";
+  type: "os" | "cliente" | "estoque" | "servico" | "venda";
   badge?: string;
   badgeVariant?: "default" | "secondary" | "outline" | "destructive";
 }
@@ -19,6 +20,8 @@ const TYPE_CONFIG = {
   os: { icon: FileText, label: "Ordens de Serviço", color: "text-primary", bg: "bg-primary/10", route: "/ordens-servico" },
   cliente: { icon: Users, label: "Clientes", color: "text-blue-500", bg: "bg-blue-500/10", route: "/clientes" },
   estoque: { icon: Package, label: "Estoque", color: "text-amber-500", bg: "bg-amber-500/10", route: "/estoque" },
+  servico: { icon: Wrench, label: "Serviços", color: "text-emerald-600", bg: "bg-emerald-500/10", route: "/servicos" },
+  venda: { icon: ShoppingCart, label: "Vendas", color: "text-violet-500", bg: "bg-violet-500/10", route: "/vendas" },
 };
 
 export function GlobalSearch() {
@@ -52,58 +55,66 @@ export function GlobalSearch() {
   }, [open]);
 
   const doSearch = useCallback(async (term: string) => {
-    if (term.length < 2) { setResults([]); return; }
+    if (term.trim().length < 2) { setResults([]); return; }
     setLoading(true);
     try {
-      const [osRes, clienteRes, estoqueRes] = await Promise.all([
+      // Busca que acha tudo (item 3): tenta o termo como digitado, sem acento
+      // e só dígitos, para telefone/documento com ou sem máscara casarem.
+      const variants = searchVariants(term);
+      const orFor = (fields: string[]) => variants.flatMap((v) => fields.map((f) => `${f}.ilike.%${v}%`)).join(",");
+      const [osRes, clienteRes, estoqueRes, servicoRes, vendaRes] = await Promise.all([
         supabase.from("ordens_servico")
-          .select("id, numero, status, descricao_problema, clientes(nome)")
-          .or(`numero.ilike.%${term}%,descricao_problema.ilike.%${term}%`)
-          .limit(5),
+          .select("id, numero, status, descricao_problema, modelo_equipamento, numero_serie, clientes(nome, telefone, cpf_cnpj)")
+          .or(orFor(["numero", "descricao_problema", "modelo_equipamento", "numero_serie"]))
+          .limit(8),
         supabase.from("clientes")
-          .select("id, nome, telefone, cpf_cnpj")
-          .or(`nome.ilike.%${term}%,telefone.ilike.%${term}%,cpf_cnpj.ilike.%${term}%`)
-          .limit(5),
+          .select("id, nome, telefone, cpf_cnpj, email, cidade")
+          .or(orFor(["nome", "telefone", "cpf_cnpj", "email", "cidade"]))
+          .limit(8),
         supabase.from("itens_estoque")
-          .select("id, descricao, codigo, quantidade")
-          .or(`descricao.ilike.%${term}%,codigo.ilike.%${term}%`)
+          .select("id, descricao, codigo, quantidade, categoria")
+          .or(orFor(["descricao", "codigo", "categoria"]))
+          .limit(8),
+        supabase.from("servicos")
+          .select("id, descricao, preco")
+          .or(orFor(["descricao"]))
+          .limit(5),
+        supabase.from("vendas")
+          .select("id, numero, cliente_nome, cliente_cpf_cnpj, status_pagamento")
+          .or(orFor(["numero", "cliente_nome", "cliente_cpf_cnpj"]))
           .limit(5),
       ]);
 
       const items: SearchResult[] = [];
+      const seen = new Set<string>();
+      const push = (item: SearchResult, fields: unknown[]) => {
+        const key = `${item.type}:${item.id}`;
+        if (seen.has(key) || !matchesSearch(term, fields)) return;
+        seen.add(key);
+        items.push(item);
+      };
 
-      (osRes.data || []).forEach((os: any) => {
-        items.push({
-          id: os.id,
-          title: `OS ${os.numero}`,
-          subtitle: os.clientes?.nome || os.descricao_problema?.slice(0, 50) || "",
-          type: "os",
-          badge: os.status,
-          badgeVariant: "secondary",
-        });
-      });
+      (osRes.data || []).forEach((os) => push({
+        id: os.id, title: `OS ${os.numero}`,
+        subtitle: os.clientes?.nome || os.modelo_equipamento || os.descricao_problema?.slice(0, 50) || "",
+        type: "os", badge: os.status, badgeVariant: "secondary",
+      }, [os.numero, os.descricao_problema, os.modelo_equipamento, os.numero_serie, os.clientes?.nome, os.clientes?.telefone, os.clientes?.cpf_cnpj]));
+      (clienteRes.data || []).forEach((c) => push({
+        id: c.id, title: c.nome, subtitle: c.telefone || c.cpf_cnpj || c.email || "", type: "cliente",
+      }, [c.nome, c.telefone, c.cpf_cnpj, c.email, c.cidade]));
+      (estoqueRes.data || []).forEach((e) => push({
+        id: e.id, title: e.descricao, subtitle: `Código: ${e.codigo ?? "-"} | Qtd: ${e.quantidade}`,
+        type: "estoque", badge: e.quantidade <= 0 ? "Sem estoque" : undefined, badgeVariant: "destructive",
+      }, [e.descricao, e.codigo, e.categoria]));
+      (servicoRes.data || []).forEach((sv) => push({
+        id: sv.id, title: sv.descricao, subtitle: "Serviço do catálogo", type: "servico",
+      }, [sv.descricao]));
+      (vendaRes.data || []).forEach((v) => push({
+        id: v.id, title: `Venda ${v.numero ?? ""}`.trim(), subtitle: v.cliente_nome || "",
+        type: "venda", badge: v.status_pagamento, badgeVariant: "secondary",
+      }, [v.numero, v.cliente_nome, v.cliente_cpf_cnpj]));
 
-      (clienteRes.data || []).forEach((c: any) => {
-        items.push({
-          id: c.id,
-          title: c.nome,
-          subtitle: c.telefone || c.cpf_cnpj || "",
-          type: "cliente",
-        });
-      });
-
-      (estoqueRes.data || []).forEach((e: any) => {
-        items.push({
-          id: e.id,
-          title: e.descricao,
-          subtitle: `Código: ${e.codigo} | Qtd: ${e.quantidade}`,
-          type: "estoque",
-          badge: e.quantidade <= 0 ? "Sem estoque" : undefined,
-          badgeVariant: "destructive",
-        });
-      });
-
-      setResults(items);
+      setResults(items.slice(0, 25));
     } catch {
       setResults([]);
     } finally {
@@ -119,7 +130,7 @@ export function GlobalSearch() {
 
   const handleResultClick = (result: SearchResult) => {
     const config = TYPE_CONFIG[result.type];
-    navigate(config.route);
+    navigate(`${config.route}?search=${encodeURIComponent(query.trim())}`);
     setOpen(false);
   };
 
@@ -129,6 +140,8 @@ export function GlobalSearch() {
     os: results.filter(r => r.type === "os"),
     cliente: results.filter(r => r.type === "cliente"),
     estoque: results.filter(r => r.type === "estoque"),
+    servico: results.filter(r => r.type === "servico"),
+    venda: results.filter(r => r.type === "venda"),
   };
 
   return (
@@ -147,7 +160,7 @@ export function GlobalSearch() {
             ref={inputRef}
             value={query}
             onChange={e => setQuery(e.target.value)}
-            placeholder="Buscar em todo o sistema: OS, clientes, peças..."
+            placeholder="Buscar OS, cliente, telefone, documento, peça, serviço ou venda..."
             className="w-full pl-11 pr-10 py-4 text-sm bg-transparent outline-none text-foreground placeholder:text-muted-foreground"
           />
           <button
@@ -168,7 +181,8 @@ export function GlobalSearch() {
             <div className="px-4 py-4"><ListSkeleton rows={3} label="Buscando resultados" /></div>
           ) : results.length === 0 ? (
             <div className="px-4 py-6 text-center text-sm text-muted-foreground">
-              Nenhum resultado para "{query}"
+              <p>Nenhum resultado para "{query}".</p>
+              <p className="mt-1 text-xs">Tente parte do nome, o telefone sem máscara, o documento ou o código da peça.</p>
             </div>
           ) : (
             Object.entries(grouped).map(([type, items]) => {

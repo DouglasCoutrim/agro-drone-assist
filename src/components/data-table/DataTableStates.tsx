@@ -55,10 +55,12 @@ export function DataTableEmpty({
       </div>
       <div>
         <p className="font-medium text-foreground">{message}</p>
-        {filtered && <p className="mt-1 text-xs text-muted-foreground">Tente ajustar ou limpar os filtros atuais.</p>}
+        {filtered
+          ? <p className="mt-1 text-xs text-muted-foreground">Nada bate com a busca e os filtros atuais. Limpe para ver todos os registros.</p>
+          : <p className="mt-1 text-xs text-muted-foreground">Ainda não há registros aqui. Use a ação principal da tela para criar o primeiro.</p>}
       </div>
       {action && (
-        <Button onClick={action.onClick} size="sm">
+        <Button onClick={action.onClick} size="sm" className="min-h-11">
           {action.label}
         </Button>
       )}

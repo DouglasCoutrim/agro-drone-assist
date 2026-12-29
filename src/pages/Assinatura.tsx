@@ -9,6 +9,10 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Check, Crown, Sparkles, Zap, Copy, Link2, Loader2, CreditCard, QrCode, type LucideIcon } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useOrganization } from '@/hooks/useOrganization';
+import { useUsageLimits } from '@/hooks/useUsageLimits';
+import { Progress } from '@/components/ui/progress';
+import { Skeleton } from '@/components/ui/skeleton';
+import { usageLabel, usagePercent } from '@/lib/ux20';
 import { usePublicPlans } from '@/hooks/usePublicPlans';
 import { PlanComparison } from '@/components/plans/PlanComparison';
 import {
@@ -37,6 +41,7 @@ const PLAN_ICONS: Record<PublicPlanSlug, LucideIcon> = {
 
 export default function Assinatura() {
   const { organization } = useOrganization();
+  const usage = useUsageLimits();
   const { plans } = usePublicPlans();
   const [cycle, setCycle] = useState<BillingCycle>('mensal');
   const [metodo, setMetodo] = useState<'cartao' | 'pix_boleto'>('cartao');
@@ -194,6 +199,37 @@ export default function Assinatura() {
             <>Plano atual: <Badge variant="outline" className="ml-1 uppercase">{planDisplayName(organization?.plan)}</Badge></>
           }
         />
+
+        <div className="rounded-2xl border bg-card p-4" aria-label="Seu plano e uso">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-semibold">Seu plano: {planDisplayName(organization?.plan)}</p>
+            <Badge variant="outline">{organization?.fiscal_module_active ? 'Módulo fiscal ativo' : 'Sem módulo fiscal'}</Badge>
+          </div>
+          {usage.loading ? (
+            <div className="mt-3 grid gap-3 sm:grid-cols-2" role="status" aria-label="Carregando uso do plano">
+              <Skeleton className="h-14 w-full" /><Skeleton className="h-14 w-full" />
+            </div>
+          ) : (
+            <div className="mt-3 grid gap-4 sm:grid-cols-2">
+              {[
+                { label: 'Ordens de serviço neste mês', used: usage.osUsed, limit: usage.osLimit },
+                { label: 'Pessoas na equipe', used: usage.usersUsed, limit: usage.usersLimit },
+              ].map((item) => {
+                const pct = usagePercent(item.used, item.limit);
+                return (
+                  <div key={item.label}>
+                    <div className="flex items-center justify-between gap-2 text-sm">
+                      <span className="text-muted-foreground">{item.label}</span>
+                      <strong>{usageLabel(item.used, item.limit)}</strong>
+                    </div>
+                    {pct !== null && <Progress value={pct} className="mt-2" aria-label={`${item.label}: ${pct}% do limite`} />}
+                    {pct !== null && pct >= 80 && <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">Perto do limite. Considere o próximo plano para não travar a operação.</p>}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
 
         {situacao && (
           <div

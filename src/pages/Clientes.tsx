@@ -28,6 +28,8 @@ import { useUrlState } from "@/hooks/useUrlState";
 import type { RecordColumn } from "@/lib/record-list.types";
 import { FieldError, ProgressiveSection, fieldErrorProps } from "@/components/ui/ux-feedback";
 import { validateCep, validateDocument, validateEmail, validatePhone, validateRequiredText, type FieldErrors } from "@/lib/ux-feedback";
+import { downloadCsv, searchVariants } from "@/lib/ux20";
+import { useAutosaveDraft, useUnsavedWarning } from "@/hooks/useUx20";
 
 const CLIENTES_CSV_COLUMNS = ["nome", "telefone", "email", "cpf_cnpj", "endereco", "cidade", "estado", "cep", "observacoes"];
 
@@ -101,6 +103,7 @@ export default function Clientes() {
     numero: "", complemento: "", bairro: "", codigo_municipio: "", indicador_ie: 9, inscricao_estadual: "",
   });
 
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const isFormDirty = useMemo(
     () => !!editingCliente || Object.values(formData).some(value => String(value || "").trim() !== ""),
     [editingCliente, formData]
@@ -145,8 +148,14 @@ export default function Clientes() {
         .eq("organization_id", organization.id);
 
       if (search) {
-        query = query.ilike("nome", `%${search}%`);
+        const variants = searchVariants(search);
+        const fields = ["nome", "telefone", "cpf_cnpj", "email", "cidade"];
+        query = query.or(variants.flatMap((v) => fields.map((f) => `${f}.ilike.%${v}%`)).join(","));
       }
+      if (filters.estado) query = query.eq("estado", String(filters.estado).toUpperCase());
+      if (filters.cidade) query = query.ilike("cidade", `%${String(filters.cidade)}%`);
+      if (filters.com_documento === true) query = query.not("cpf_cnpj", "is", null).neq("cpf_cnpj", "");
+      if (filters.com_documento === false) query = query.or("cpf_cnpj.is.null,cpf_cnpj.eq.");
 
       const sortField = sort || "nome";
       const sortDirection = sortDir || "asc";
@@ -162,7 +171,7 @@ export default function Clientes() {
     } finally {
       setLoading(false);
     }
-  }, [organization?.id, page, pageSize, sort, sortDir, search]);
+  }, [organization?.id, page, pageSize, sort, sortDir, search, filters]);
 
   useEffect(() => {
     fetchClientes();
@@ -204,6 +213,9 @@ export default function Clientes() {
     }
   };
 
+  const draft = useAutosaveDraft(`livreos:rascunho-cliente:${organization?.id ?? "sem-org"}`, formData, dialogOpen && !editingCliente);
+  useUnsavedWarning(dialogOpen && isFormDirty && !formLoading);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setTouched({ nome: true, telefone: true, email: true, cpf_cnpj: true, cep: true, codigo_municipio: true, inscricao_estadual: true });
@@ -222,7 +234,7 @@ export default function Clientes() {
         if (error) throw error;
         toast.success("Cliente criado!");
       }
-      setDialogOpen(false); resetForm(); fetchClientes(); fetchStats();
+      draft.clear(); setDialogOpen(false); resetForm(); fetchClientes(); fetchStats();
     } catch (error: any) { toast.error(getErrorMessage(error)); } finally { setFormLoading(false); }
   };
 
@@ -364,7 +376,7 @@ export default function Clientes() {
                 <DialogContent className="max-w-lg">
                   <DialogHeader className="shrink-0">
                     <DialogTitle>{editingCliente ? "Editar Cliente" : "Novo Cliente"}</DialogTitle>
-                    <DialogDescription>Preencha os dados do cliente</DialogDescription>
+                    <DialogDescription>Preencha os dados do cliente{draft.savedAt && !editingCliente ? " · rascunho salvo neste aparelho" : ""}</DialogDescription>
                   </DialogHeader>
                   <div className="flex-1 overflow-y-auto p-4 pb-24">
                     <form id="cliente-form" onSubmit={handleSubmit} className="space-y-5">
@@ -428,8 +440,8 @@ export default function Clientes() {
                   </div>
                   <DialogFooter>
                       <Button type="button" variant="outline" onClick={requestCloseDialog}>Cancelar</Button>
-                      <Button type="submit" form="cliente-form" className="gradient-primary" disabled={formLoading}>
-                        {formLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{editingCliente ? "Salvar cliente" : "Criar cliente"}
+                      <Button type="submit" form="cliente-form" className="gradient-primary" loading={formLoading}>
+                        {editingCliente ? "Salvar cliente" : "Criar cliente"}
                       </Button>
                   </DialogFooter>
                 </DialogContent>
@@ -476,6 +488,17 @@ export default function Clientes() {
                 filters={filters}
                 onFilterChange={setFilters}
                 onClearFilters={clearFilters}
+                filterDefs={[
+                  { key: "cidade", label: "Cidade", type: "text" },
+                  { key: "estado", label: "UF", type: "text" },
+                  { key: "com_documento", label: "Com CPF/CNPJ", type: "boolean" },
+                ]}
+                selectedIds={selectedIds}
+                onSelectionChange={setSelectedIds}
+                bulkActions={[{
+                  label: "Exportar selecionados",
+                  onClick: (items) => downloadCsv("clientes-selecionados", CLIENTES_CSV_COLUMNS, items.map((c) => [c.nome, c.telefone, c.email, c.cpf_cnpj, c.endereco, c.cidade, c.estado, c.cep, c.observacoes])),
+                }]}
                 rowActions={rowActions}
                 mobilePrimaryAction={{ label: "Novo cliente", onClick: () => setDialogOpen(true) }}
                 mobileCard={(cliente) => (
