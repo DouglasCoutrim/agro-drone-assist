@@ -11,6 +11,7 @@ import {
 import { Download, Upload, FileDown, FileSpreadsheet, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { normalizarCabecalhoCsv, parseValorTolerante } from "../../supabase/functions/_shared/postel";
 
 type ImportableTable = "clientes" | "itens_estoque" | "servicos";
 
@@ -99,7 +100,14 @@ export function CsvImportExport({
     Papa.parse<Record<string, string>>(file, {
       header: true,
       skipEmptyLines: true,
-      transformHeader: (h) => h.trim(),
+      transformHeader: (h) => normalizarCabecalhoCsv(h, templateColumns, {
+        nome_completo: "nome", cliente: "nome", razao_social: "nome",
+        celular: "telefone", whatsapp: "telefone", fone: "telefone",
+        documento: "cpf_cnpj", cpf: "cpf_cnpj", cnpj: "cpf_cnpj",
+        "e-mail": "email", endereco_completo: "endereco", uf: "estado",
+        produto: "descricao", item: "descricao", servico: "descricao",
+        preco_de_venda: "preco_venda", valor: "preco", quantidade_em_estoque: "quantidade",
+      }) ?? h.trim(),
       complete: async (results) => {
         try {
           const rows = results.data
@@ -180,10 +188,8 @@ export function CsvImportExport({
 // ---------- Helpers de transformação ----------
 
 /** Converte "1.234,56" / "150,00" / "150" / "" em número. */
-export function parseNumberBR(v: any): number {
-  if (v === null || v === undefined || v === "") return 0;
-  const s = String(v).trim().replace(/\s/g, "").replace(/\./g, "").replace(",", ".");
-  const n = Number(s);
+export function parseNumberBR(v: unknown): number {
+  const n = parseValorTolerante(v);
   return Number.isFinite(n) ? n : 0;
 }
 

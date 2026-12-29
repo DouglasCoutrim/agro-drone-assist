@@ -2,6 +2,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
 import { ALLOWED_ORIGIN } from '../_shared/cors.ts';
 import { gerarTokenCheckout, hashTokenCheckout } from '../_shared/checkout-token.ts';
 import { Compensation } from '../_shared/compensation.ts';
+import { normalizarCep, normalizarDocumento, normalizarEmail, normalizarEnum, normalizarTelefoneBR, normalizarTexto, parseBooleanoTolerante } from '../_shared/postel.ts';
 
 const corsHeadersRestricted = {
   'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
@@ -19,7 +20,6 @@ const json = (body: Record<string, unknown>, status = 200) =>
   });
 
 const clean = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
-const onlyDigits = (value: unknown) => clean(value).replace(/\D/g, '');
 const text = (value: unknown, max = 120) => clean(value).slice(0, max);
 
 function isValidCpf(digits: string): boolean {
@@ -85,27 +85,27 @@ Deno.serve(async (req) => {
 
   try {
     const body = await req.json();
-    const email = text(body.email, 180).toLowerCase();
+    const email = normalizarEmail(body.email).slice(0, 180);
     const password = typeof body.password === 'string' ? body.password : '';
-    const nome = text(body.nome);
-    const empresa = text(body.empresa, 160);
-    const documento = onlyDigits(body.cnpj ?? body.documento);
-    const celular = onlyDigits(body.celular);
-    const telefone = onlyDigits(body.telefone);
-    const cep = onlyDigits(body.cep);
+    const nome = normalizarTexto(body.nome).slice(0, 120);
+    const empresa = normalizarTexto(body.empresa).slice(0, 160);
+    const documento = normalizarDocumento(body.cnpj ?? body.documento);
+    const celular = normalizarTelefoneBR(body.celular);
+    const telefone = normalizarTelefoneBR(body.telefone);
+    const cep = normalizarCep(body.cep);
     const endereco = text(body.endereco, 160);
     const numero = text(body.numero, 20);
     const complemento = text(body.complemento, 80);
     const bairro = text(body.bairro, 80);
     const cidade = text(body.cidade, 80);
-    const marketingOptIn = body.marketing_opt_in === true || body.marketing_opt_in === 'true' || body.marketing_opt_in === 1;
+    const marketingOptIn = parseBooleanoTolerante(body.marketing_opt_in);
     const plan_slug = body.plan_slug;
     const cycle = body.cycle;
     const add_notas_fiscais = body.add_notas_fiscais;
     const captchaToken = body.captchaToken;
 
-    const billingCycle = VALID_BILLING_CYCLES.includes(String(cycle)) ? String(cycle) : 'mensal';
-    const addNotasFiscais = add_notas_fiscais === true || add_notas_fiscais === 'true' || add_notas_fiscais === 1;
+    const billingCycle = normalizarEnum(cycle, VALID_BILLING_CYCLES, 'mensal', { monthly: 'mensal', semestral: 'semestral', semiannual: 'semestral', anual: 'anual', annual: 'anual', yearly: 'anual' });
+    const addNotasFiscais = parseBooleanoTolerante(add_notas_fiscais);
 
     if (!email || !password || !nome || !empresa) {
       return json({ ok: false, error: 'Dados obrigatórios ausentes.' });
@@ -132,10 +132,9 @@ Deno.serve(async (req) => {
       return json({ ok: false, error: 'Preencha o endereço completo (rua, número, bairro e cidade).' });
     }
 
-    const requestedSlug = (plan_slug || 'bronze').toLowerCase();
-    if (!VALID_PLAN_SLUGS.includes(requestedSlug)) {
-      return json({ ok: false, error: 'Plano inválido. Escolha Essencial, Profissional ou Escala.' }, 400);
-    }
+    const requestedSlug = normalizarEnum(plan_slug, VALID_PLAN_SLUGS, 'bronze', {
+      essencial: 'bronze', profissional: 'prata', escala: 'ouro',
+    });
 
     // Rate limiting por IP e email
     const ip = req.headers.get('x-forwarded-for') || req.headers.get('x-real-ip') || 'unknown';

@@ -1,6 +1,7 @@
 // CPF/CNPJ formatting and validation
+import { normalizarCep, normalizarDataISO, normalizarDocumento, normalizarTelefoneBR } from '../../supabase/functions/_shared/postel';
 export function formatCpfCnpj(value: string): string {
-  const digits = value.replace(/\D/g, '');
+  const digits = normalizarDocumento(value);
   if (digits.length <= 11) {
     // CPF: 000.000.000-00
     return digits
@@ -18,7 +19,7 @@ export function formatCpfCnpj(value: string): string {
 }
 
 export function formatPhone(value: string): string {
-  const digits = value.replace(/\D/g, '').slice(0, 11);
+  const digits = normalizarTelefoneBR(value);
   if (digits.length <= 10) {
     return digits
       .replace(/(\d{2})(\d)/, '($1) $2')
@@ -30,7 +31,7 @@ export function formatPhone(value: string): string {
 }
 
 export function formatCep(value: string): string {
-  const digits = value.replace(/\D/g, '').slice(0, 8);
+  const digits = normalizarCep(value);
   return digits.replace(/(\d{5})(\d{1,3})$/, '$1-$2');
 }
 
@@ -79,8 +80,7 @@ export function formatCurrency(value: number | null): string {
 /** Extrai a parte de data (yyyy-mm-dd) de uma string ISO sem aplicar conversão de fuso. */
 export function toDateOnly(value: string | null | undefined): string | null {
   if (!value) return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
-  return match ? `${match[1]}-${match[2]}-${match[3]}` : null;
+  return normalizarDataISO(value);
 }
 
 /** Data de hoje no fuso local, no formato yyyy-mm-dd (pronta para <input type="date">). */
@@ -98,7 +98,7 @@ export function todayDateInput(base: Date = new Date()): string {
  */
 export function parseDate(value: string): Date {
   const apenasData = toDateOnly(value);
-  if (apenasData && value.length === 10) {
+  if (apenasData && !/[T ]\d{2}:/.test(value)) {
     const [ano, mes, dia] = apenasData.split('-').map(Number);
     return new Date(ano, mes - 1, dia);
   }
@@ -115,8 +115,9 @@ export function dateOnlyToIso(value: string): string {
 /** Formata a data no padrão brasileiro. Datas puras ("yyyy-mm-dd") não passam por conversão de fuso. */
 export function formatDate(date: string | null | undefined): string {
   if (!date) return '-';
-  if (date.length === 10 && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
-    const [ano, mes, dia] = date.split('-');
+  const apenasData = normalizarDataISO(date);
+  if (apenasData && !/[T ]\d{2}:/.test(date)) {
+    const [ano, mes, dia] = apenasData.split('-');
     return `${dia}/${mes}/${ano}`;
   }
   return new Date(date).toLocaleDateString('pt-BR');
