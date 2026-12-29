@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogSection, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Users, Search, Plus, Phone, Mail, MapPin, User, Building, Edit, Trash2, Loader2, AlertTriangle, Eye } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -343,19 +343,20 @@ export default function Clientes() {
                 <DialogTrigger asChild>
                   <Button data-tour="clientes-novo" size="sm" className="gradient-primary"><Plus className="mr-1.5 h-3.5 w-3.5" />Novo Cliente</Button>
                 </DialogTrigger>
-                <DialogContent className="max-w-lg max-h-[90vh] flex flex-col">
+                <DialogContent className="max-w-lg">
                   <DialogHeader className="shrink-0">
                     <DialogTitle>{editingCliente ? "Editar Cliente" : "Novo Cliente"}</DialogTitle>
                     <DialogDescription>Preencha os dados do cliente</DialogDescription>
                   </DialogHeader>
                   <div className="flex-1 overflow-y-auto p-4 pb-24">
-                    <form id="cliente-form" onSubmit={handleSubmit} className="space-y-4">
+                    <form id="cliente-form" onSubmit={handleSubmit} className="space-y-5">
+                      <DialogSection title="Dados do cliente" className="space-y-4">
                       <div className="space-y-2">
-                        <Label>Nome *</Label>
+                        <Label required>Nome</Label>
                         <Input value={formData.nome} onChange={(e) => setFormData({ ...formData, nome: e.target.value })} placeholder="Nome completo ou razão social" required />
                       </div>
                       <div className="space-y-2">
-                        <Label>Telefone *</Label>
+                        <Label required>Telefone</Label>
                         <Input value={formData.telefone} onChange={(e) => setFormData({ ...formData, telefone: formatPhone(e.target.value) })} placeholder="(00) 00000-0000" required />
                       </div>
                       <div className="space-y-2">
@@ -367,7 +368,8 @@ export default function Clientes() {
                         <Input value={formData.cpf_cnpj} onChange={(e) => { const val = formatCpfCnpj(e.target.value); setFormData({ ...formData, cpf_cnpj: val }); checkDuplicate(val); }} placeholder="000.000.000-00 ou 00.000.000/0000-00" />
                         {duplicateWarning && <p className="text-xs text-warning">{duplicateWarning}</p>}
                       </div>
-                      <Separator className="my-2" />
+                      </DialogSection>
+                      <DialogSection title="Endereço" className="space-y-4">
                       <div className="space-y-2">
                         <Label>CEP</Label>
                         <div className="flex gap-2">
@@ -391,22 +393,21 @@ export default function Clientes() {
                         <div className="space-y-2"><Label>Estado</Label><Select value={formData.estado} onValueChange={(v) => setFormData({ ...formData, estado: v })}><SelectTrigger><SelectValue placeholder="UF" /></SelectTrigger><SelectContent>{UF_LIST.map(uf => <SelectItem key={uf} value={uf}>{uf}</SelectItem>)}</SelectContent></Select></div>
                       </div>
                       <div className="space-y-2"><Label>Código IBGE do município</Label><Input value={formData.codigo_municipio} onChange={(e) => setFormData({ ...formData, codigo_municipio: e.target.value.replace(/\D/g, "").slice(0, 7) })} placeholder="Preenchido pelo CEP (7 dígitos)" inputMode="numeric" maxLength={7} /></div>
-                      <Separator className="my-2" />
-                      <p className="text-xs font-semibold text-muted-foreground uppercase">Dados para nota fiscal</p>
+                      </DialogSection>
+                      <DialogSection title="Dados para nota fiscal" className="space-y-4">
                       <div className="grid grid-cols-2 gap-4">
                         <div className="space-y-2"><Label>Contribuinte de ICMS?</Label><Select value={String(formData.indicador_ie)} onValueChange={(v) => setFormData({ ...formData, indicador_ie: Number(v) })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="9">Não contribuinte</SelectItem><SelectItem value="1">Contribuinte (com IE)</SelectItem><SelectItem value="2">Contribuinte isento</SelectItem></SelectContent></Select></div>
                         <div className="space-y-2"><Label>Inscrição estadual</Label><Input value={formData.inscricao_estadual} onChange={(e) => setFormData({ ...formData, inscricao_estadual: e.target.value })} disabled={formData.indicador_ie !== 1} /></div>
                       </div>
                       <div className="space-y-2"><Label>Observações</Label><Textarea value={formData.observacoes} onChange={(e) => setFormData({ ...formData, observacoes: e.target.value })} rows={3} placeholder="Observações gerais..." /></div>
+                      </DialogSection>
                     </form>
                   </div>
-                  <DialogFooter className="shrink-0 border-t bg-background">
-                    <div className="flex justify-end gap-2 w-full p-4">
+                  <DialogFooter>
                       <Button type="button" variant="outline" onClick={requestCloseDialog}>Cancelar</Button>
                       <Button type="submit" form="cliente-form" className="gradient-primary" disabled={formLoading}>
-                        {formLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{editingCliente ? "Salvar" : "Criar"}
+                        {formLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{editingCliente ? "Salvar cliente" : "Criar cliente"}
                       </Button>
-                    </div>
                   </DialogFooter>
                 </DialogContent>
               </Dialog>
@@ -493,7 +494,7 @@ export default function Clientes() {
 
         {/* View Client Dialog */}
         <Dialog open={!!viewingCliente} onOpenChange={(open) => { if (!open) setViewingCliente(null); }}>
-          <DialogContent className="max-w-lg max-h-[90vh] flex flex-col">
+          <DialogContent className="max-w-lg">
             <DialogHeader className="shrink-0"><DialogTitle className="text-base">Detalhes do Cliente</DialogTitle></DialogHeader>
             <div className="flex-1 overflow-y-auto p-4 pb-24">
               {viewingCliente && (
@@ -518,7 +519,7 @@ export default function Clientes() {
                 </div>
               )}
             </div>
-            <DialogFooter className="shrink-0 border-t bg-background">
+            <DialogFooter>
               <div className="flex justify-end gap-2 w-full p-4">
                 <Button variant="outline" onClick={() => setViewingCliente(null)}>Fechar</Button>
               </div>

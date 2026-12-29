@@ -308,7 +308,7 @@ export default function Servicos() {
                   Novo Serviço
                 </Button>
               </DialogTrigger>
-              <DialogContent className="max-w-md max-h-[90vh] flex flex-col">
+              <DialogContent className="max-w-md">
                 <DialogHeader className="shrink-0">
                   <DialogTitle className="text-base">
                     {editing ? "Editar Serviço" : "Novo Serviço"}
@@ -406,7 +406,7 @@ export default function Servicos() {
                     </div>
                   </form>
                 </div>
-                <DialogFooter className="shrink-0 border-t bg-background">
+                <DialogFooter>
                   <div className="flex justify-end gap-2 w-full p-4">
                     <Button
                       type="button"

@@ -2190,7 +2190,7 @@ export default function OrdensServico() {
               </div>
               )}
               {viewingOS && viewingOS.status !== "entregue" && viewingOS.status !== "cancelada" && podeAvancarOS(viewingOS) && (
-                <DialogFooter className="shrink-0 border-t bg-background">
+                <DialogFooter>
                   <div className="p-4">
                     <Button className="w-full gradient-primary" onClick={() => handleAdvanceStatus(viewingOS)}>
                       Avançar para {getStatusLabel(getNextStatus(viewingOS.status) || "")}
@@ -2205,7 +2205,7 @@ export default function OrdensServico() {
 
         {/* Terms Dialog */}
         <Dialog open={termsDialogOpen} onOpenChange={(open) => { setTermsDialogOpen(open); if (!open) setLastCreatedOS(null); }}>
-          <DialogContent className="max-w-md max-h-[90vh] flex flex-col">
+          <DialogContent className="max-w-md">
             <DialogHeader className="shrink-0">
               <DialogTitle className="flex items-center gap-2"><MessageCircle className="h-5 w-5 text-primary" />OS Criada!</DialogTitle>
               <DialogDescription>Enviar termos via WhatsApp?</DialogDescription>
@@ -2220,7 +2220,7 @@ export default function OrdensServico() {
                 )}
               </div>
             </div>
-            <DialogFooter className="shrink-0 border-t bg-background">
+            <DialogFooter>
               <div className="flex gap-2 justify-end w-full p-4">
                 <Button variant="outline" size="sm" onClick={() => { setTermsDialogOpen(false); setLastCreatedOS(null); }}>Pular</Button>
                 <Button size="sm" onClick={handleSendTermsWhatsApp} className="bg-[hsl(142,72%,37%)] hover:bg-[hsl(142,72%,32%)] text-white">

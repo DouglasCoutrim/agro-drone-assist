@@ -259,7 +259,7 @@ export default function ConfiguracaoOS() {
 
       {/* Dialog: criar/editar tipo de equipamento */}
       <Dialog open={typeDialogOpen} onOpenChange={setTypeDialogOpen}>
-        <DialogContent className="max-w-lg max-h-[90vh] flex flex-col">
+        <DialogContent className="max-w-lg">
           <DialogHeader className="shrink-0">
             <DialogTitle>{editingTipo ? "Editar tipo de equipamento" : "Novo tipo de equipamento"}</DialogTitle>
             <DialogDescription>
@@ -310,7 +310,7 @@ export default function ConfiguracaoOS() {
               </div>
             </div>
           </div>
-          <DialogFooter className="shrink-0 border-t bg-background">
+          <DialogFooter>
             <div className="flex justify-end gap-2 w-full p-4">
               <Button variant="outline" onClick={() => setTypeDialogOpen(false)}>Cancelar</Button>
               <Button className="gradient-primary" onClick={handleSaveTipo} disabled={typeSaving}>
@@ -324,7 +324,7 @@ export default function ConfiguracaoOS() {
 
       {/* Dialog: itens de checklist do tipo */}
       <Dialog open={!!itemsDialogTipoId} onOpenChange={(open) => { if (!open) { setItemsDialogTipoId(null); setEditingItem(null); } }}>
-        <DialogContent className="max-w-xl max-h-[90vh] flex flex-col">
+        <DialogContent className="max-w-xl">
           <DialogHeader className="shrink-0">
             <DialogTitle className="flex items-center gap-2">
               <ListChecks className="h-5 w-5 text-primary" />
@@ -442,7 +442,7 @@ export default function ConfiguracaoOS() {
               </div>
             </div>
           </div>
-          <DialogFooter className="shrink-0 border-t bg-background">
+          <DialogFooter>
             <div className="flex justify-end gap-2 w-full p-4">
               <Button variant="outline" onClick={() => { setItemsDialogTipoId(null); setEditingItem(null); }}>Fechar</Button>
             </div>

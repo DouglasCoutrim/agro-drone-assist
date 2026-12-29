@@ -253,7 +253,7 @@ export default function Financeiro() {
                   <DialogTrigger asChild>
                     <Button data-tour="financeiro-nova" size="sm" className="gradient-primary shadow-soft"><Plus className="mr-1.5 h-3.5 w-3.5" />Nova Transação</Button>
                   </DialogTrigger>
-                  <DialogContent className="max-w-lg max-h-[90vh] flex flex-col">
+                  <DialogContent className="max-w-lg">
                     <DialogHeader className="shrink-0">
                       <DialogTitle className="text-base">{editingTransacao ? 'Editar Transação' : 'Nova Transação'}</DialogTitle>
                       <DialogDescription className="text-xs">Registre uma nova transação financeira</DialogDescription>
@@ -284,7 +284,7 @@ export default function Financeiro() {
                         </div>
                       </form>
                     </div>
-                    <DialogFooter className="shrink-0 border-t bg-background">
+                    <DialogFooter>
                       <div className="flex justify-end gap-2 w-full p-4">
                         <Button type="button" variant="outline" size="sm" onClick={() => setDialogOpen(false)}>Cancelar</Button>
                         <Button type="submit" form="transacao-form" size="sm" className="gradient-primary" disabled={formLoading}>
@@ -491,7 +491,7 @@ export default function Financeiro() {
 
         {/* View Transaction Dialog */}
         <Dialog open={!!viewingTransacao} onOpenChange={(open) => { if (!open) setViewingTransacao(null); }}>
-          <DialogContent className="max-w-lg max-h-[90vh] flex flex-col">
+          <DialogContent className="max-w-lg">
             <DialogHeader className="shrink-0"><DialogTitle className="text-base">Detalhes da Transação</DialogTitle></DialogHeader>
             {viewingTransacao && (
               <>
@@ -508,7 +508,7 @@ export default function Financeiro() {
                   </div>
                 </div>
                 <Separator />
-                <DialogFooter className="shrink-0 border-t bg-background">
+                <DialogFooter>
                   <div className="flex gap-2 justify-end w-full p-4">
                     <Button variant="outline" size="sm" onClick={() => { handleEdit(viewingTransacao); setViewingTransacao(null); }}>
                       <Edit className="mr-1.5 h-3.5 w-3.5" />Editar

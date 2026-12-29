@@ -743,7 +743,7 @@ export default function Estoque() {
 
         {/* New/Edit Item Dialog */}
         <Dialog open={dialogOpen} onOpenChange={(open) => { if (!open) { setDialogOpen(false); resetForm(); } }}>
-          <DialogContent className="max-w-md max-h-[90vh] flex flex-col">
+          <DialogContent className="max-w-md">
             <DialogHeader className="shrink-0">
               <DialogTitle>{editingItem ? "Editar Item" : "Novo Item"}</DialogTitle>
               <DialogDescription>Preencha os dados do item de estoque</DialogDescription>
@@ -881,7 +881,7 @@ export default function Estoque() {
               </div>
               </form>
             </div>
-            <DialogFooter className="shrink-0 border-t bg-background">
+            <DialogFooter>
               <div className="flex justify-end gap-2 w-full p-4">
                 <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>Cancelar</Button>
                 <Button type="submit" form="estoque-item-form" className="bg-primary-600 hover:bg-primary-700 text-white" disabled={formLoading}>
@@ -895,7 +895,7 @@ export default function Estoque() {
 
         {/* View Item Dialog */}
         <Dialog open={!!viewingItem} onOpenChange={(open) => { if (!open) setViewingItem(null); }}>
-          <DialogContent className="max-w-md max-h-[85vh] flex flex-col">
+          <DialogContent className="max-w-md">
             <DialogHeader className="shrink-0">
               <DialogTitle>Detalhes do Item</DialogTitle>
             </DialogHeader>
@@ -920,7 +920,7 @@ export default function Estoque() {
                   </div>
                 </div>
                 <Separator />
-                <DialogFooter className="shrink-0 border-t bg-background">
+                <DialogFooter>
                   <div className="flex justify-end gap-2 w-full p-4">
                     <Button variant="outline" onClick={() => { handleEdit(viewingItem); setViewingItem(null); }}>
                       <Edit className="mr-2 h-4 w-4" />Editar
