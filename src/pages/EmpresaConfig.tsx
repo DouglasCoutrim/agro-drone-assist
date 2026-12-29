@@ -19,6 +19,7 @@ import { AiAgentConfigCard } from "@/components/ai/AiAgentConfigCard";
 import { validarConfigOperacional } from "@/lib/relatorios";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageSkeleton } from "@/components/ui/content-skeleton";
+import { useTabParam } from "@/hooks/useTabParam";
 
 const emptyForm = {
   nome_empresa: "",
@@ -50,6 +51,7 @@ export default function EmpresaConfig() {
   const [form, setForm] = useState(emptyForm);
   const [logoUploading, setLogoUploading] = useState(false);
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
+  const [aba, setAba] = useTabParam(["dados","termos","comissao","fiscal","pagamentos","copiloto"], "dados");
 
   const uploadLogo = async (file: File): Promise<string | null> => {
     if (!organization?.id) return null;
@@ -196,8 +198,8 @@ export default function EmpresaConfig() {
           subtitle="Dados da empresa, termos, comissão, nota fiscal e pagamentos, cada um na sua aba"
         />
 
-        <Tabs defaultValue="dados" className="space-y-6">
-          <TabsList className="flex h-auto flex-wrap justify-start">
+        <Tabs value={aba} onValueChange={setAba} className="space-y-6">
+          <TabsList className="flex h-auto flex-wrap justify-start" aria-label="Seções da empresa">
             <TabsTrigger value="dados">Dados da empresa</TabsTrigger>
             <TabsTrigger value="termos">Termos de serviço</TabsTrigger>
             <TabsTrigger value="comissao">Comissão</TabsTrigger>
@@ -205,7 +207,7 @@ export default function EmpresaConfig() {
             <TabsTrigger value="pagamentos">Pagamentos</TabsTrigger>
             <TabsTrigger value="copiloto">Copiloto</TabsTrigger>
           </TabsList>
-          <TabsContent value="dados" className="mt-0">
+          <TabsContent value="dados" forceMount className="mt-0 data-[state=inactive]:hidden">
         <Card className="shadow-soft max-w-2xl">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -390,7 +392,7 @@ export default function EmpresaConfig() {
         </Card>
 
           </TabsContent>
-          <TabsContent value="termos" className="mt-0">
+          <TabsContent value="termos" forceMount className="mt-0 data-[state=inactive]:hidden">
         {/* Termos de Serviço */}
         <Card className="shadow-soft max-w-2xl">
           <CardHeader>
@@ -432,18 +434,18 @@ export default function EmpresaConfig() {
         </Card>
 
           </TabsContent>
-          <TabsContent value="comissao" className="mt-0">
+          <TabsContent value="comissao" forceMount className="mt-0 data-[state=inactive]:hidden">
         <CommissionConfigCard />
           </TabsContent>
-          <TabsContent value="fiscal" className="mt-0">
+          <TabsContent value="fiscal" forceMount className="mt-0 data-[state=inactive]:hidden">
         <NfeConfigCard />
           </TabsContent>
-          <TabsContent value="pagamentos" className="mt-0">
+          <TabsContent value="pagamentos" forceMount className="mt-0 data-[state=inactive]:hidden">
         <div className="max-w-2xl">
           <IntegracoesFinanceiras />
         </div>
           </TabsContent>
-          <TabsContent value="copiloto" className="mt-0">
+          <TabsContent value="copiloto" forceMount className="mt-0 data-[state=inactive]:hidden">
         <AiAgentConfigCard />
           </TabsContent>
         </Tabs>

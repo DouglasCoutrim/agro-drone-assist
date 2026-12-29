@@ -704,7 +704,7 @@ export default function Vendas() {
       <div className="space-y-6">
         <PageHeader
           dataTour="vendas-page"
-          eyebrow="Vendas e Notas"
+          eyebrow="Vendas"
           title="Vendas"
           actions={<Button data-tour="vendas-nova" className="gradient-primary shadow-soft" onClick={handleOpenNewVenda}><Plus className="h-4 w-4 mr-2" />Nova Venda</Button>}
         />

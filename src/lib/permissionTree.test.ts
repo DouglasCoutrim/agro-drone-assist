@@ -4,7 +4,7 @@ import { canAccessHref, matchNavHref, sectionsForRoles } from "@/components/layo
 
 describe("permissões em árvore", () => {
   it("módulo marcado com um subitem desmarcado bloqueia só esse subitem", () => {
-    const estoque = ["/estoque", "/meu-estoque", "/estoque/importar-xml", "/compras", "/demonstracoes"];
+    const estoque = ["/estoque", "/meu-estoque", "/compras", "/fornecedores", "/transportadoras", "/demonstracoes"];
     let blocked = toggleHrefs([], estoque, true);
     blocked = toggleHrefs(blocked, ["/compras"], false);
     expect(blocked).toEqual(["/compras"]);
@@ -13,7 +13,7 @@ describe("permissões em árvore", () => {
     expect(items).not.toContain("/compras");
   });
   it("desmarcar o módulo bloqueia todos os itens e esconde o módulo", () => {
-    const blocked = toggleHrefs([], ["/estoque", "/meu-estoque", "/estoque/importar-xml", "/compras", "/demonstracoes"], false);
+    const blocked = toggleHrefs([], ["/estoque", "/meu-estoque", "/compras", "/fornecedores", "/transportadoras", "/demonstracoes"], false);
     expect(sectionsForRoles(["tecnico"], blocked).some((s) => s.title === "Estoque")).toBe(false);
   });
   it("administrador sempre tem acesso", () => {
@@ -92,13 +92,13 @@ describe("menu: acordeão, item ativo e atalhos", () => {
 
   it("acordeão: grupo da rota sempre aberto e no máximo um manual", () => {
     const secoes = sectionsForRoles(["admin"]);
-    expect(openSectionTitles(secoes, "/clientes", null)).toEqual(["Cadastros"]);
-    expect(openSectionTitles(secoes, "/clientes", "Financeiro")).toEqual(["Cadastros", "Financeiro"]);
-    expect(openSectionTitles(secoes, "/clientes", "GrupoInexistente")).toEqual(["Cadastros"]);
+    expect(openSectionTitles(secoes, "/clientes", null)).toEqual(["Oficina"]);
+    expect(openSectionTitles(secoes, "/clientes", "Financeiro")).toEqual(["Oficina", "Financeiro"]);
+    expect(openSectionTitles(secoes, "/clientes", "GrupoInexistente")).toEqual(["Oficina"]);
     // Abrir outro grupo fecha o manual anterior; clicar no manual fecha; o da rota não fecha.
-    expect(toggleManualSection("Financeiro", "Estoque", "Cadastros")).toBe("Estoque");
-    expect(toggleManualSection("Financeiro", "Financeiro", "Cadastros")).toBeNull();
-    expect(toggleManualSection("Financeiro", "Cadastros", "Cadastros")).toBe("Financeiro");
+    expect(toggleManualSection("Financeiro", "Estoque", "Oficina")).toBe("Estoque");
+    expect(toggleManualSection("Financeiro", "Financeiro", "Oficina")).toBeNull();
+    expect(toggleManualSection("Financeiro", "Oficina", "Oficina")).toBe("Financeiro");
   });
 
   it("atalhos respeitam papel e telas bloqueadas", () => {
@@ -114,6 +114,19 @@ describe("menu: acordeão, item ativo e atalhos", () => {
     expect(isMobileTabActive("/ordens-servico", "/ordens-servico/123")).toBe(true);
     expect(isMobileTabActive("/pdv", "/vendas")).toBe(true);
     expect(isMobileTabActive("/clientes", "/financeiro")).toBe(false);
+  });
+
+  it("menu por assunto: notas fiscais e financeiro num lugar só, sem tela sumindo", () => {
+    const secoes = sectionsForRoles(["admin"], [], { copilot: true });
+    expect(secoes.map((s) => s.title)).toEqual(["Início", "Oficina", "Vendas", "Notas Fiscais", "Estoque", "Financeiro", "Configurações", "Ajuda"]);
+    const notas = secoes.find((s) => s.title === "Notas Fiscais")!.items.map((i) => i.href);
+    expect(notas).toEqual(["/fiscal/notas", "/fiscal/nfe/venda", "/fiscal/nfse", "/estoque/importar-xml", "/fiscal/nfe/devolucao-venda", "/fiscal/nfe/devolucao-compra"]);
+    const fin = secoes.find((s) => s.title === "Financeiro")!.items.map((i) => i.href);
+    expect(fin).toContain("/contas-receber");
+    expect(fin).toContain("/cobrancas");
+    const todos = secoes.flatMap((s) => s.items.map((i) => i.href));
+    expect(new Set(todos).size).toBe(todos.length);
+    expect(todos).toHaveLength(39);
   });
 
   it("Assinatura aparece no menu só para admin", () => {

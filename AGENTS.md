@@ -367,11 +367,10 @@ automaticamente ao salvar.
   `BottomNav.tsx` e `NavModules.tsx` apenas renderizam o que vem de lá, e a tela de
   permissões (`PermissionTree.tsx`) monta a árvore de checkboxes a partir do mesmo
   arquivo.
-- As nove áreas são: Início, Atendimento, Cadastros, Estoque, Inventário, Vendas e Notas,
-  Financeiro, Configurações e Ajuda.
-- **Estoque** reúne só o material de revenda (Produtos e Peças, Meu Estoque, Importar XML,
-  Pedidos de Compra). **Inventário** reúne o que não é revenda (Ferramentas e Equipamentos
-  e Itens para Demonstração).
+- As oito áreas são: Início, Oficina, Vendas, Notas Fiscais, Estoque, Financeiro,
+  Configurações e Ajuda. Cada assunto mora num lugar só: emitir, importar XML e devolver
+  nota fica em **Notas Fiscais**; dinheiro fica em **Financeiro**; material, fornecedor,
+  transportadora, ferramenta e demonstração ficam em **Estoque**.
 - **Tirar um item do menu não remove a rota.** As rotas continuam todas em `src/App.tsx`.
   Consequências de tirar um item: ele deixa de ser destacado no menu, sai da árvore de
   permissões da Equipe (bloqueios antigos daquele href ficam inertes no banco) e
