@@ -15,7 +15,8 @@ import { Tables } from "@/integrations/supabase/types";
 import { useViaCep } from "@/hooks/useViaCep";
 import { UF_LIST } from "@/lib/constants";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { formatCpfCnpj, formatPhone, getErrorMessage } from "@/lib/formatters";
+import { formatCpfCnpj, formatCep, formatPhone, getErrorMessage } from "@/lib/formatters";
+import { normalizarEmail, normalizarTexto } from "../../supabase/functions/_shared/postel";
 import { documentoExibicao, telefoneExibicao } from "@/lib/ux-indicadores";
 import { useOrganization } from "@/hooks/useOrganization";
 import { useConfirm } from "@/hooks/useConfirm";
@@ -323,18 +324,18 @@ export default function Clientes() {
                 filename="clientes"
                 onImported={() => { fetchClientes(); fetchStats(); }}
                 transformRow={(row) => {
-                  const nome = (row.nome || "").trim();
-                  const telefone = (row.telefone || "").trim();
+                  const nome = normalizarTexto(row.nome);
+                  const telefone = formatPhone(row.telefone || "");
                   if (!nome || !telefone) return null;
                   return {
                     nome,
                     telefone,
-                    email: emptyToNull(row.email),
-                    cpf_cnpj: emptyToNull(row.cpf_cnpj),
+                    email: emptyToNull(normalizarEmail(row.email)),
+                    cpf_cnpj: emptyToNull(row.cpf_cnpj ? formatCpfCnpj(row.cpf_cnpj) : ""),
                     endereco: emptyToNull(row.endereco),
-                    cidade: emptyToNull(row.cidade),
-                    estado: emptyToNull(row.estado),
-                    cep: emptyToNull(row.cep),
+                    cidade: emptyToNull(normalizarTexto(row.cidade)),
+                    estado: emptyToNull(normalizarTexto(row.estado).toUpperCase()),
+                    cep: emptyToNull(row.cep ? formatCep(row.cep) : ""),
                     observacoes: emptyToNull(row.observacoes),
                   };
                 }}
