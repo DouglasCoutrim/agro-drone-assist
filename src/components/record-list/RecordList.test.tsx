@@ -44,6 +44,10 @@ const renderRecordList = (props: Partial<RecordListProps<Item>>) => {
       onSearchChange={props.onSearchChange ?? vi.fn()}
       debounceMs={props.debounceMs ?? 0}
       rowActions={props.rowActions ?? []}
+      filters={props.filters}
+      onFilterChange={props.onFilterChange}
+      onClearFilters={props.onClearFilters}
+      filterDefs={props.filterDefs}
       mobileCard={props.mobileCard}
       mobilePrimaryAction={props.mobilePrimaryAction}
       emptyMessage="Nenhum registro encontrado"
@@ -157,5 +161,21 @@ describe("RecordList", () => {
     }
     fireEvent.click(screen.getAllByRole("button", { name: "Editar" })[0]);
     expect(onEdit).toHaveBeenCalledWith(items[0]);
+  });
+
+  it("renderiza filtro booleano e de seleção sem tela branca (SelectItem sem valor vazio)", () => {
+    // Regressão 2026-12-29: "Todos" com value="" fazia o Radix lançar erro
+    // na renderização e a tela de Clientes/Estoque abria branca no celular.
+    renderRecordList({
+      filters: {},
+      onFilterChange: vi.fn(),
+      onClearFilters: vi.fn(),
+      filterDefs: [
+        { key: "com_documento", label: "Com CPF/CNPJ", type: "boolean" },
+        { key: "status", label: "Status", type: "select", options: [{ value: "ativo", label: "Ativo" }] },
+      ],
+    });
+    expect(screen.getByText("Item A")).toBeInTheDocument();
+    expect(screen.getByText("Com CPF/CNPJ")).toBeInTheDocument();
   });
 });
