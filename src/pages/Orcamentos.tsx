@@ -15,7 +15,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle
 } from "@/components/ui/alert-dialog";
-import { Plus, FileText, Loader2, Edit, Trash2, Eye, ArrowRight, Search, Send, Download, AlertCircle, CheckCircle, Pencil } from "lucide-react";
+import { Plus, FileText, Loader2, Edit, Trash2, Eye, ArrowRight, Search, Send, Download, AlertCircle, Pencil } from "lucide-react";
 import { CatalogAutocomplete } from "@/components/ui/catalog-autocomplete";
 import { OSItemsSection, OSItem } from "@/components/os/OSItemsSection";
 import { supabase } from "@/integrations/supabase/client";
@@ -29,7 +29,7 @@ import { generateOrcamentoConsolidadoPDF, groupsFromStoredItems, isGroupedOrcame
 import { formatCurrency, formatDate, todayDateInput } from "@/lib/formatters";
 import { PayButton } from "@/components/PayButton";
 import { useConfirm } from "@/hooks/useConfirm";
-import { PremiumCard, PremiumCardHeader, PremiumCardContent } from "@/components/premium/PremiumCard";
+import { PremiumCard, PremiumCardContent } from "@/components/premium/PremiumCard";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { KpiCard } from "@/components/premium/KpiCard";
 import { PremiumTable } from "@/components/premium/PremiumTable";
@@ -377,52 +377,32 @@ export default function Orcamentos() {
         <PainelOrdenavel tela="orcamentos">
 
         {/* Stats */}
-        <div data-bloco="indicadores" data-rotulo="Indicadores" className="grid gap-4 md:grid-cols-3">
-          <KpiCard
-            label="Total de Orçamentos"
-            value={orcamentos.length}
-            icon={FileText}
-            color="blue"
-            delay={0}
-          />
+        <div data-bloco="indicadores" data-rotulo="Indicadores" className="grid gap-4 sm:max-w-xs">
           <KpiCard
             label="Pendentes"
             value={orcamentos.filter(o => o.status === "pendente").length}
+            trend="aguardando retorno do cliente"
             icon={AlertCircle}
             color="yellow"
             delay={100}
           />
-          <KpiCard
-            label="Convertidos em OS"
-            value={orcamentos.filter(o => o.status === "convertido").length}
-            icon={CheckCircle}
-            color="green"
-            delay={200}
-          />
-        </div>
-
-        {/* Search */}
-        <div data-bloco="busca" data-rotulo="Buscar orçamentos">
-        <PremiumCard padding="sm" hover={false} bordered={true} delay={100}>
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              placeholder="Filtrar por cliente, equipamento..." aria-label="Filtrar orçamentos nesta lista"
-              className="pl-10"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
-          </div>
-        </PremiumCard>
         </div>
 
         {/* List */}
         <div data-bloco="lista" data-rotulo="Lista de orçamentos">
         <PremiumCard bordered={true} delay={200}>
-          <PremiumCardHeader
-            title="Lista de Orçamentos"
-            subtitle={`${filteredOrcamentos.length} orçamento${filteredOrcamentos.length !== 1 ? 's' : ''} encontrado${filteredOrcamentos.length !== 1 ? 's' : ''}`}
-          />
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-4">
+            <p className="text-sm text-muted-foreground">{filteredOrcamentos.length} orçamento{filteredOrcamentos.length !== 1 ? 's' : ''} encontrado{filteredOrcamentos.length !== 1 ? 's' : ''}</p>
+            <div className="relative w-full max-w-xs">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                placeholder="Filtrar por cliente, equipamento..." aria-label="Filtrar orçamentos nesta lista"
+                className="pl-10 h-9 text-xs"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+              />
+            </div>
+          </div>
           <PremiumCardContent>
             {loading ? (
               <div className="p-4"><ListSkeleton label="Carregando orçamentos" /></div>

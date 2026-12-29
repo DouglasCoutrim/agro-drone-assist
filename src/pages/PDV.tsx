@@ -89,7 +89,7 @@ export default function PDV() {
   const [resultados, setResultados] = useState<any[]>([]);
   const [linhas, setLinhas] = useState<Linha[]>([]);
   const [cliente, setCliente] = useState<any | null>(null);
-  const [forma, setForma] = useState("dinheiro");
+  const [forma, setForma] = useState("pix");
   const [recebido, setRecebido] = useState(0);
   // Usado só no crédito: 1x = à vista no cartão; acima disso vira parcelamento na NF-e.
   const [parcelas, setParcelas] = useState(1);
@@ -317,7 +317,7 @@ export default function PDV() {
     <div className="p-4 md:p-6 space-y-4 max-w-6xl mx-auto pb-24 bg-slate-100 min-h-screen">
       <div className="flex items-center justify-between gap-2">
         <div data-tour="pdv-topo" className="flex items-center gap-2"><Calculator className="h-6 w-6 text-primary" /><h1 className="text-2xl font-bold">PDV — Nova venda</h1></div>
-        <Button variant="outline" className="gap-2" onClick={() => navigate("/dashboard")} title="Voltar ao Dashboard">
+        <Button variant="ghost" className="gap-2" onClick={() => navigate("/dashboard")} title="Voltar ao Dashboard">
           <ArrowLeft className="h-4 w-4" />
           Sair do PDV
         </Button>
@@ -332,7 +332,7 @@ export default function PDV() {
         <li className="ml-auto">
           <AlertDialog>
             <AlertDialogTrigger asChild>
-              <Button type="button" variant="outline" className="gap-2" disabled={saving || (linhas.length === 0 && !cliente)}>
+              <Button type="button" variant="ghost" className="gap-2" disabled={saving || (linhas.length === 0 && !cliente)}>
                 <Trash2 className="h-4 w-4" />Limpar venda
               </Button>
             </AlertDialogTrigger>
@@ -351,7 +351,7 @@ export default function PDV() {
       </ol>
       <div className="grid gap-4 lg:grid-cols-3">
         <section data-tour="pdv-itens" className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-sm p-4 space-y-2">
-          <h2 className="text-sm font-semibold">1. Itens da venda</h2>
+          <h2 className="text-sm font-semibold">Itens da venda</h2>
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -463,7 +463,7 @@ export default function PDV() {
           <div><Label>Cliente (opcional)</Label>
             <SmartSelect placeholder="Consumidor" options={clientes.map((c) => ({ id: c.id, label: c.nome, sublabel: c.cpf_cnpj || "" }))} value={cliente?.id} onSelect={(o) => setCliente(clientes.find((c) => c.id === o.id) || null)} onClear={() => setCliente(null)} />
           </div>
-          <div><Label>2. Pagamento</Label>
+          <div><Label>Pagamento</Label>
             <Select value={forma} onValueChange={setForma}><SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>{FORMAS.map((f) => <SelectItem key={f.value} value={f.value}>{f.label}</SelectItem>)}</SelectContent></Select>
           </div>
@@ -497,7 +497,7 @@ export default function PDV() {
             {troco > 0 && <div className="flex justify-between rounded-md bg-primary/10 px-2 py-1 font-semibold"><span>Troco</span><span>{formatCurrency(troco)}</span></div>}
           </div>
           <div className="space-y-2">
-            <Label>3. Documento</Label>
+            <Label>Documento</Label>
             <p className="text-xs text-muted-foreground">
               Nota fiscal é o documento com valor fiscal e precisa de cliente cadastrado.
               Recibo é só um comprovante da venda, <strong>sem nota fiscal</strong> e sem valor fiscal.
@@ -511,7 +511,7 @@ export default function PDV() {
           ) : null}
           <div className="grid grid-cols-1 gap-2">
             <Button
-              variant={cliente ? "default" : "outline"}
+              variant="outline"
               className="w-full gap-2"
               size="lg"
               disabled={saving || linhas.length === 0 || !cliente}
@@ -521,7 +521,7 @@ export default function PDV() {
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
               Emitir Nota Fiscal
             </Button>
-            <Button data-tour="pdv-finalizar" variant={cliente ? "outline" : "default"} className="w-full gap-2" size="lg" disabled={saving || linhas.length === 0} onClick={() => finalizar(false)}>
+            <Button data-tour="pdv-finalizar" className="w-full gap-2 gradient-primary shadow-soft" size="lg" disabled={saving || linhas.length === 0} onClick={() => finalizar(false)}>
               <Receipt className="h-4 w-4" />
               Finalizar com recibo (sem nota fiscal)
             </Button>

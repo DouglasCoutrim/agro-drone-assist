@@ -7,7 +7,8 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { AlertTriangle, Download, FileText, Loader2, RefreshCw, Search } from "lucide-react";
+import { AlertTriangle, Download, FileText, Loader2, Plus, RefreshCw, Search } from "lucide-react";
+import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/hooks/useOrganization";
 import { formatCurrency, todayDateInput } from "@/lib/formatters";
@@ -98,7 +99,13 @@ export default function NotasFiscais() {
   return (
     <MainLayout>
       <div className="space-y-4 py-6">
-        <FiscalHeader titulo="Notas Fiscais" operacao="Todas as notas emitidas" />
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <FiscalHeader titulo="Notas Fiscais" operacao="Todas as notas emitidas" />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="ghost" size="sm" asChild><Link to="/fiscal/nfse">Nova NFS-e</Link></Button>
+            <Button size="sm" className="gradient-primary shadow-soft" asChild><Link to="/fiscal/nfe/venda"><Plus className="mr-1.5 h-3.5 w-3.5" />Emitir NF-e de venda</Link></Button>
+          </div>
+        </div>
 
         <PainelOrdenavel tela="notas-fiscais">
 
@@ -129,10 +136,10 @@ export default function NotasFiscais() {
         </div>
 
         <div className="flex flex-wrap gap-2" aria-label="Resumo de notas que exigem atenção">
-          <Button type="button" size="sm" variant={status === "erro" ? "destructive" : "outline"} onClick={() => setStatus(status === "erro" ? "todos" : "erro")}>
+          <Button type="button" size="sm" variant={status === "erro" ? "destructive" : "ghost"} onClick={() => setStatus(status === "erro" ? "todos" : "erro")}>
             <AlertTriangle className="mr-1.5 h-4 w-4" />Com erro: {contadores.comErro}
           </Button>
-          <Button type="button" size="sm" variant={status === "processando" ? "default" : "outline"} onClick={() => setStatus(status === "processando" ? "todos" : "processando")}>
+          <Button type="button" size="sm" variant={status === "processando" ? "secondary" : "ghost"} onClick={() => setStatus(status === "processando" ? "todos" : "processando")}>
             <Loader2 className="mr-1.5 h-4 w-4" />Processando: {contadores.processando}
           </Button>
           <span className="self-center text-sm text-muted-foreground">{lista.length} nota(s) na lista</span>
@@ -160,7 +167,7 @@ export default function NotasFiscais() {
                       <td className="p-3">
                         <div className="flex flex-wrap justify-end gap-1" onClick={(e) => e.stopPropagation()}>
                           {n.xml_url && <Button size="sm" variant="ghost" className="h-8 px-2 text-xs" asChild><a href={n.xml_url} target="_blank" rel="noreferrer"><Download className="mr-1.5 h-[18px] w-[18px]" />XML</a></Button>}
-                          {n.pdf_url && <Button size="sm" variant="ghost" className="h-8 px-2 text-xs" asChild><a href={n.pdf_url} target="_blank" rel="noreferrer"><FileText className="mr-1 h-4 w-4" /><FileText className="mr-1 h-4 w-4" />Baixar DANFE</a></Button>}
+                          {n.pdf_url && <Button size="sm" variant="ghost" className="h-8 px-2 text-xs" asChild><a href={n.pdf_url} target="_blank" rel="noreferrer"><FileText className="mr-1 h-4 w-4" />Baixar DANFE</a></Button>}
                           {(n.status === "processando" || notaComErro(n)) && (
                             <Button size="sm" variant="ghost" className="h-8 px-2 text-xs" disabled={atualizandoId === n.id} onClick={() => atualizarStatus(n)}>
                               {atualizandoId === n.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-1 h-4 w-4" />}Atualizar status

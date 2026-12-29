@@ -531,7 +531,7 @@ export function RelatorioPersonalizado() {
 
                 <div className="flex items-center gap-3 flex-wrap">
                   <Button
-                    className="gradient-primary shadow-medium"
+                    variant="outline"
                     onClick={handleGerar}
                     disabled={gerando}
                   >

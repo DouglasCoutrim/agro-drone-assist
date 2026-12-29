@@ -51,7 +51,9 @@ const renderRecordList = (props: Partial<RecordListProps<Item>>) => {
       mobileCard={props.mobileCard}
       mobilePrimaryAction={props.mobilePrimaryAction}
       emptyMessage="Nenhum registro encontrado"
-      title="Teste"
+      searchPlaceholder={props.searchPlaceholder}
+      hideSearch={props.hideSearch}
+      title={"title" in props ? props.title : "Teste"}
     />
     </ConfirmProvider>
   );
@@ -95,6 +97,23 @@ describe("RecordList", () => {
     const input = screen.getByPlaceholderText(/filtrar/i);
     fireEvent.change(input, { target: { value: "Item A" } });
     expect(onSearchChange).toHaveBeenCalledWith("Item A");
+  });
+
+  it("usa o placeholder de busca da tela quando informado", () => {
+    renderRecordList({ searchPlaceholder: "Filtrar por cliente..." });
+    expect(screen.getByPlaceholderText("Filtrar por cliente...")).toBeInTheDocument();
+  });
+
+  it("esconde a busca da lista quando a tela já tem busca única (hideSearch)", () => {
+    renderRecordList({ hideSearch: true });
+    expect(screen.queryByPlaceholderText(/filtrar/i)).not.toBeInTheDocument();
+    expect(screen.getByText("Item A")).toBeInTheDocument();
+  });
+
+  it("sem título repetido, mostra só a contagem quieta", () => {
+    renderRecordList({ title: undefined });
+    expect(screen.queryByRole("heading", { name: /teste/i })).not.toBeInTheDocument();
+    expect(screen.getByText("3 registros")).toBeInTheDocument();
   });
 
   it("chama onSortChange ao clicar no cabeçalho ordenável", () => {

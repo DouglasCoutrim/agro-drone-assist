@@ -594,55 +594,51 @@ export default function Estoque() {
           subtitle="Produtos e peças para venda — itens de uso interno e ferramentas ficam no Inventário"
           actions={
             <>
-              <Button data-tour="estoque-fotos" variant="outline" onClick={buscarFotosLote} disabled={loteLoading}>
+              <Button data-tour="estoque-fotos" variant="ghost" onClick={buscarFotosLote} disabled={loteLoading}>
                 {loteLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ImageIcon className="mr-2 h-4 w-4" />}Buscar fotos
               </Button>
-              <Button data-tour="estoque-xml" variant="outline" onClick={() => { window.location.href = "/estoque/importar-xml"; }}>
+              <Button data-tour="estoque-xml" variant="ghost" onClick={() => { window.location.href = "/estoque/importar-xml"; }}>
                 Importar XML (NF-e)
               </Button>
-              <Button data-tour="estoque-novo" className="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white font-semibold" onClick={handleOpenNewDialog}>
+              <span data-tour="estoque-csv">
+                <CsvImportExport
+                  tableName="itens_estoque"
+                  organizationId={organization?.id}
+                  exportColumns={ESTOQUE_CSV_COLUMNS}
+                  templateColumns={ESTOQUE_CSV_COLUMNS}
+                  filename="estoque"
+                  onImported={recarregar}
+                  transformRow={(row) => {
+                    const codigo = (row.codigo || "").trim();
+                    const descricao = (row.descricao || "").trim();
+                    if (!codigo || !descricao) return null;
+                    return {
+                      codigo,
+                      descricao,
+                      categoria: (row.categoria || "").trim() || "Geral",
+                      quantidade: parseNumberBR(row.quantidade),
+                      estoque_minimo: parseNumberBR(row.estoque_minimo),
+                      custo_unitario: parseNumberBR(row.custo_unitario),
+                      preco_venda: parseNumberBR(row.preco_venda),
+                      fornecedor: emptyToNull(row.fornecedor),
+                      localizacao: emptyToNull(row.localizacao),
+                      };
+                    }}
+                />
+              </span>
+              <Button data-tour="estoque-novo" className="gradient-primary shadow-soft" onClick={handleOpenNewDialog}>
                 <Plus className="mr-2 h-4 w-4" />Novo Item
               </Button>
             </>
           }
         />
 
-        {/* CSV Import/Export */}
-        <div data-tour="estoque-csv" className="flex items-center gap-2">
-          <CsvImportExport
-            tableName="itens_estoque"
-            organizationId={organization?.id}
-            exportColumns={ESTOQUE_CSV_COLUMNS}
-            templateColumns={ESTOQUE_CSV_COLUMNS}
-            filename="estoque"
-            onImported={recarregar}
-            transformRow={(row) => {
-              const codigo = (row.codigo || "").trim();
-              const descricao = (row.descricao || "").trim();
-              if (!codigo || !descricao) return null;
-              return {
-                codigo,
-                descricao,
-                categoria: (row.categoria || "").trim() || "Geral",
-                quantidade: parseNumberBR(row.quantidade),
-                estoque_minimo: parseNumberBR(row.estoque_minimo),
-                custo_unitario: parseNumberBR(row.custo_unitario),
-                preco_venda: parseNumberBR(row.preco_venda),
-                fornecedor: emptyToNull(row.fornecedor),
-                localizacao: emptyToNull(row.localizacao),
-              };
-            }}
-          />
-        </div>
-
         <PainelOrdenavel tela="estoque">
 
         {/* KPI Grid */}
-        <div data-bloco="indicadores" data-rotulo="Indicadores" data-tour="estoque-indicadores" className="grid gap-4 grid-cols-1 sm:grid-cols-2 md:grid-cols-4">
-          <KpiCard label="Produtos e Peças" value={kpis?.totalProdutos ?? 0} loading={kpisLoading} icon={Package} color="blue" delay={0} />
-          <KpiCard label="Estoque Baixo" value={itensEstoqueBaixo.length} loading={kpisLoading} trend={itensEstoqueBaixo.length > 0 ? "itens críticos" : "tudo ok"} icon={AlertTriangle} color="yellow" delay={100} />
+        <div data-bloco="indicadores" data-rotulo="Indicadores" data-tour="estoque-indicadores" className="grid gap-4 grid-cols-1 sm:grid-cols-2">
+          <KpiCard label="Estoque Baixo" value={itensEstoqueBaixo.length} loading={kpisLoading} trend={itensEstoqueBaixo.length > 0 ? "itens críticos — repor" : "tudo ok"} icon={AlertTriangle} color="yellow" delay={100} />
           <KpiCard label="Valor em Estoque (Custo)" value={new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(kpis?.valorTotalCusto ?? 0)} loading={kpisLoading} icon={TrendingUp} color="green" delay={200} />
-          <KpiCard label="Itens no Inventário" value={kpis?.totalInventario ?? 0} loading={kpisLoading} icon={Package} color="purple" delay={300} />
         </div>
 
         {/* Busca */}
@@ -661,19 +657,13 @@ export default function Estoque() {
         {/* Estoque de Produtos e Peças */}
         <div data-bloco="estoque" data-rotulo="Estoque de Produtos e Peças">
         <PremiumCard delay={100}>
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h2 className="text-lg font-semibold text-gray-900">Estoque de Produtos e Peças</h2>
-              <p className="text-xs text-muted-foreground">Itens de revenda — aparecem em OS, orçamentos, PDV e vendas.</p>
-            </div>
-            {loading && <Loader2 className="h-5 w-5 animate-spin text-primary" />}
-          </div>
-
           {(() => {
             const RecordListProduto = RecordList<ItemEstoque>;
             return (
               <RecordListProduto
-                title="Estoque de Produtos e Peças"
+                title="Produtos e Peças"
+                subtitle="Itens de revenda — aparecem em OS, orçamentos, PDV e vendas."
+                hideSearch
                 items={todosProdutos}
                 total={todosProdutos.length}
                 loading={loading}
@@ -721,19 +711,13 @@ export default function Estoque() {
         {/* Inventário (uso interno e ferramentas) */}
         <div data-bloco="inventario" data-rotulo="Inventário da empresa">
         <PremiumCard delay={150}>
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h2 className="text-lg font-semibold text-gray-900">Inventário</h2>
-              <p className="text-xs text-muted-foreground">Itens de uso interno e ferramentas da empresa — não entram em vendas.</p>
-            </div>
-            {loading && <Loader2 className="h-5 w-5 animate-spin text-primary" />}
-          </div>
-
           {(() => {
             const RecordListInventario = RecordList<ItemEstoque>;
             return (
               <RecordListInventario
                 title="Inventário"
+                subtitle="Itens de uso interno e ferramentas da empresa — não entram em vendas."
+                hideSearch
                 items={todosInventario}
                 total={todosInventario.length}
                 loading={loading}

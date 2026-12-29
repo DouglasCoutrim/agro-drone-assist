@@ -26,15 +26,18 @@ interface DataTableToolbarProps {
 export function DataTableToolbar({ title, count, description, children, actions, className }: DataTableToolbarProps) {
   return (
     <div className={cn("border-b border-border/80 px-4 py-4 sm:px-5", className)}>
-      {(title || actions || description) && (
+      {(title || actions || description || typeof count === "number") && (
         <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            {title && (
+            {title ? (
               <h2 className="text-base font-semibold tracking-tight text-foreground sm:text-lg">
                 {title}
                 {typeof count === "number" && <span className="ml-2 text-xs font-normal text-muted-foreground sm:text-sm">{count} registros</span>}
               </h2>
-            )}
+            ) : typeof count === "number" ? (
+              // Sem título (a tela já tem o dela no cabeçalho): só a contagem, quieta.
+              <p className="text-xs text-muted-foreground sm:text-sm">{count} registros</p>
+            ) : null}
             {description && <p className="mt-1 text-xs text-muted-foreground">{description}</p>}
           </div>
           {actions && <div className="shrink-0">{actions}</div>}

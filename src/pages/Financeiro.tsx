@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
-import { DollarSign, TrendingUp, TrendingDown, Plus, Wallet, Receipt, Loader2, Edit, Trash2, Search, MessageCircle, ClipboardList, CreditCard, Pencil } from "lucide-react";
+import { TrendingUp, Plus, Wallet, Receipt, Loader2, Edit, Trash2, Search, MessageCircle, ClipboardList, CreditCard, Pencil } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Tables, Enums } from "@/integrations/supabase/types";
@@ -18,7 +18,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useConfirm } from "@/hooks/useConfirm";
 import { useOrganization } from "@/hooks/useOrganization";
 import { formatCurrency, formatDate, parseDate, todayDateInput } from "@/lib/formatters";
-import { somarReceitas, somarDespesas, somarComissoes } from "@/lib/financeiro-helpers";
+import { somarReceitas, somarDespesas } from "@/lib/financeiro-helpers";
 import { CobrancaClienteDialog } from "@/components/financeiro/CobrancaClienteDialog";
 import { cancelarRecebimentoFinanceiro, fetchOsComValores, registrarRecebimentoOS, OsCobranca } from "@/lib/os-billing";
 import { PremiumCard } from "@/components/premium/PremiumCard";
@@ -188,13 +188,12 @@ export default function Financeiro() {
   };
 
 
-  const { receitaMensal, despesaMensal, comissoesMensal, lucroLiquido } = useMemo(() => {
+  const { receitaMensal, lucroLiquido } = useMemo(() => {
     const startOfMonth = new Date(); startOfMonth.setDate(1); startOfMonth.setHours(0,0,0,0);
     const thisMonth = transacoes.filter(t => parseDate(t.data_transacao) >= startOfMonth);
     const r = somarReceitas(thisMonth);
     const d = somarDespesas(thisMonth);
-    const c = somarComissoes(thisMonth);
-    return { receitaMensal: r, despesaMensal: d, comissoesMensal: c, lucroLiquido: r - d };
+    return { receitaMensal: r, lucroLiquido: r - d };
   }, [transacoes]);
 
   const getTipoConfig = (tipo: string) => {
@@ -254,11 +253,10 @@ export default function Financeiro() {
       <div className="space-y-4" data-tour="financeiro-page">
         {/* Header */}
         <PageHeader
-          eyebrow="Financeiro"
           title="Financeiro"
           actions={
             <div className="flex gap-2 w-full sm:w-auto">
-                <Button data-tour="financeiro-cobrar" size="sm" variant="outline" className="flex-1 sm:flex-none" onClick={() => abrirCobranca()}>
+                <Button data-tour="financeiro-cobrar" size="sm" variant="ghost" className="flex-1 sm:flex-none" onClick={() => abrirCobranca()}>
                   <MessageCircle className="mr-1.5 h-3.5 w-3.5" />Cobrar Cliente
                 </Button>
                 <Dialog open={dialogOpen} onOpenChange={(open) => { setDialogOpen(open); if (!open) resetForm(); }}>
@@ -313,7 +311,7 @@ export default function Financeiro() {
         <PainelOrdenavel tela="financeiro">
 
         {/* KPI Cards */}
-        <div data-bloco="indicadores" data-rotulo="Indicadores" className="grid gap-3 grid-cols-2 lg:grid-cols-5">
+        <div data-bloco="indicadores" data-rotulo="Indicadores" className="grid gap-3 grid-cols-2 lg:grid-cols-3">
           <KpiCard
             label="Receita do Mês"
             value={formatCurrency(receitaMensal)}
@@ -324,30 +322,12 @@ export default function Financeiro() {
             loading={loading}
           />
           <KpiCard
-            label="Despesas do Mês"
-            value={formatCurrency(despesaMensal)}
-            trend="neste mês"
-            icon={TrendingDown}
-            color="red"
-            delay={100}
-            loading={loading}
-          />
-          <KpiCard
             label="Lucro Líquido"
             value={formatCurrency(lucroLiquido)}
             trend="neste mês"
             icon={Wallet}
             color={lucroLiquido >= 0 ? "green" : "red"}
             delay={200}
-            loading={loading}
-          />
-          <KpiCard
-            label="Comissões do Mês"
-            value={formatCurrency(comissoesMensal)}
-            trend="neste mês"
-            icon={DollarSign}
-            color="yellow"
-            delay={300}
             loading={loading}
           />
           <KpiCard
@@ -407,25 +387,17 @@ export default function Financeiro() {
           </div>
         )}
 
-        {/* Search */}
-        <div data-bloco="busca" data-rotulo="Buscar transações">
-        <PremiumCard delay={200}>
-          <div className="p-4 border-b border-border">
-            <div className="relative max-w-xs">
-              <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input placeholder="Filtrar por descrição, categoria..." aria-label="Filtrar lançamentos nesta lista" className="pl-9 h-9 text-xs bg-muted/30 border-border/50" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
-            </div>
-          </div>
-        </PremiumCard>
-        </div>
-
         {/* Transações Table */}
         <div data-bloco="transacoes" data-rotulo="Transações recentes">
         <PremiumCard delay={300}>
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               <Receipt className="h-4 w-4 text-primary" />
               <span className="font-semibold">Transações Recentes</span>
+            </div>
+            <div className="relative w-full max-w-xs">
+              <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input placeholder="Filtrar por descrição, categoria..." aria-label="Filtrar lançamentos nesta lista" className="pl-9 h-9 text-xs bg-muted/30 border-border/50" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
             </div>
           </div>
           <div className="p-0">

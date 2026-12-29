@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogSection, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Users, Search, Plus, Phone, Mail, MapPin, User, Building, Edit, Trash2, Loader2, AlertTriangle, Eye, Pencil } from "lucide-react";
+import { Users, Search, Plus, Phone, Mail, MapPin, User, Building, Edit, Trash2, Loader2, Eye, Pencil } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Tables } from "@/integrations/supabase/types";
@@ -345,7 +345,7 @@ export default function Clientes() {
           actions={
             <div data-tour="clientes-csv" className="flex items-center gap-2">
               <CsvImportExport
-                label="Importar / Exportar CSV"
+                label="CSV"
                 tableName="clientes"
                 organizationId={organization?.id}
                 exportColumns={CLIENTES_CSV_COLUMNS}
@@ -453,10 +453,8 @@ export default function Clientes() {
         <PainelOrdenavel tela="clientes">
 
         {/* KPIs */}
-        <div data-bloco="indicadores" data-rotulo="Indicadores" className="grid gap-3 grid-cols-3 sm:grid-cols-4">
-          <KpiCard label="Total Clientes" value={totalClientes} icon={Users} color="blue" delay={0} loading={statsLoading} />
-          <KpiCard label="Com CPF/CNPJ" value={withDocCount} icon={Building} color="green" delay={100} loading={statsLoading} />
-          <KpiCard label="Taxa Documentos" value={`${totalClientes > 0 ? Math.round((withDocCount / totalClientes) * 100) : 0}%`} icon={AlertTriangle} color="orange" delay={300} loading={statsLoading} />
+        <div data-bloco="indicadores" data-rotulo="Indicadores" className="grid gap-3 sm:max-w-xs">
+          <KpiCard label="Sem CPF/CNPJ" value={Math.max(totalClientes - withDocCount, 0)} trend="toque para filtrar e completar o cadastro" color="orange" loading={statsLoading} onClick={() => setFilters({ ...filters, com_documento: false })} />
         </div>
 
         {/* Search + Table */}
@@ -466,8 +464,7 @@ export default function Clientes() {
             const RecordListCliente = RecordList<Cliente>;
             return (
               <RecordListCliente
-                title="Clientes"
-                subtitle="Cadastro e gestão de clientes"
+                searchPlaceholder="Filtrar por nome, telefone ou CPF/CNPJ..."
                 items={clientes}
                 total={total}
                 loading={loading}

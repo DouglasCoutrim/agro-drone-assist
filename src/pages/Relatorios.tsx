@@ -209,13 +209,10 @@ export default function Relatorios() {
         ) : (
           <>
             {/* KPI Cards */}
-            <div className="grid gap-3 grid-cols-2 md:grid-cols-3 lg:grid-cols-6">
+            <div className="grid gap-3 grid-cols-1 sm:grid-cols-3">
               <Card className="shadow-soft"><CardContent className="p-3 text-center"><p className="text-xl font-bold text-primary">{stats.osAbertas}</p><p className="text-[11px] text-muted-foreground">OS Abertas</p></CardContent></Card>
-              <Card className="shadow-soft"><CardContent className="p-3 text-center"><p className="text-xl font-bold text-success">{stats.osConcluidas}</p><p className="text-[11px] text-muted-foreground">OS Concluídas</p></CardContent></Card>
               <Card className="shadow-soft"><CardContent className="p-3 text-center"><p className="text-xl font-bold text-success">{fmt(stats.faturamento)}</p><p className="text-[11px] text-muted-foreground">Faturamento</p></CardContent></Card>
               <Card className="shadow-soft"><CardContent className="p-3 text-center"><p className="text-xl font-bold text-destructive">{fmt(stats.despesas)}</p><p className="text-[11px] text-muted-foreground">Despesas</p></CardContent></Card>
-              <Card className="shadow-soft"><CardContent className="p-3 text-center"><p className="text-xl font-bold">{stats.totalClientes}</p><p className="text-[11px] text-muted-foreground">Clientes</p></CardContent></Card>
-              <Card className="shadow-soft"><CardContent className="p-3 text-center"><p className="text-xl font-bold">{stats.totalItensEstoque}</p><p className="text-[11px] text-muted-foreground">Itens Estoque</p></CardContent></Card>
             </div>
 
             {/* Charts Row */}

@@ -92,6 +92,10 @@ export interface RecordListProps<T> {
   // Busca textual
   search: string;
   onSearchChange: (value: string) => void;
+  /** Texto do campo de busca da lista (ex.: "Filtrar por cliente..."). */
+  searchPlaceholder?: string;
+  /** Esconde a busca da lista quando a tela já tem uma busca única acima. */
+  hideSearch?: boolean;
 
   // Filtros estruturados (opcionais: listagens sem filtros podem omitir)
   filters?: Record<string, string | number | boolean | null>;

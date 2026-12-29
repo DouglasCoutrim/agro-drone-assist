@@ -5,7 +5,7 @@ import {
   BarChart, Bar, PieChart, Pie, Cell,
 } from "recharts";
 import {
-  DollarSign, TrendingUp, Users, CheckCircle, ShoppingCart, Wallet, AlertTriangle,
+  DollarSign, TrendingUp, CheckCircle, ShoppingCart, Wallet, AlertTriangle,
   Package, Plus, BarChart3, FileText, ClipboardList, ArrowRight,
   Wrench, Search, ArrowUp, ArrowDown, SlidersHorizontal, CalendarDays, RefreshCw, PieChart as PieIcon, ChevronRight, Zap,
 } from "lucide-react";
@@ -113,7 +113,7 @@ const Index = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { organization, loading: orgLoading } = useOrganization();
-  const [periodo, setPeriodo] = useState<Periodo>("365");
+  const [periodo, setPeriodo] = useState<Periodo>("30");
   const [dados, setDados] = useState<Dados | null>(null);
   const [loading, setLoading] = useState(true);
   const [osId, setOsId] = useState<string | null>(null);
@@ -271,7 +271,6 @@ const Index = () => {
     { label: "Receita Total", value: formatCurrency(dados.receita), delta: variacao(dados.receita, dados.anterior.receita), bars: dados.barras.receita, icon: DollarSign, href: "/financeiro", tone: "primary" },
     { label: "Lucro Operacional", value: formatCurrency(lucro), delta: variacao(lucro, dados.anterior.lucro), bars: dados.barras.receita, icon: BarChart3, href: "/financeiro", tone: "primary" },
     { label: "Ordens em Andamento", value: String(dados.osTotal - dados.osConcluidas), delta: variacao(dados.osTotal, dados.anterior.os), bars: dados.barras.os, icon: Wrench, href: "/ordens-servico", tone: "warning" },
-    { label: "Clientes Ativos", value: String(dados.clientesTotal), delta: variacao(dados.clientesNovos, dados.anterior.clientes), bars: dados.barras.clientes, icon: Users, href: "/clientes", tone: "primary" },
   ] : [];
   const serieAcumulada = (() => {
     if (!dados?.serie.length) return [];
@@ -312,6 +311,11 @@ const Index = () => {
           </Select>
         </div>
 
+        <div className="flex gap-2 lg:hidden">
+          <Button className="h-11 flex-1 gap-2 rounded-xl" onClick={() => navigate("/ordens-servico")}><Wrench className="h-4 w-4" />Nova OS</Button>
+          <Button variant="ghost" className="h-11 gap-2 rounded-xl" onClick={() => navigate("/pdv")}><ShoppingCart className="h-4 w-4" />Nova venda</Button>
+        </div>
+
         <div className="hidden flex-col gap-4 lg:flex xl:flex-row xl:items-end xl:justify-between">
           <PageHeader
             title="Visão geral"
@@ -322,9 +326,9 @@ const Index = () => {
               <SelectTrigger className="h-11 w-[170px] rounded-xl bg-card shadow-sm" aria-label="Período"><CalendarDays className="mr-2 h-4 w-4" /><SelectValue /></SelectTrigger>
               <SelectContent>{PERIODOS.map(p => <SelectItem key={p.id} value={p.id}>{p.id === "hoje" ? "Hoje" : `Últimos ${p.label}`}</SelectItem>)}</SelectContent>
             </Select>
-            <Button variant="outline" size="icon" className="h-11 w-11 rounded-xl bg-card" aria-label="Atualizar" onClick={() => organization?.id && carregar(organization.id)}><RefreshCw className="h-4 w-4" /></Button>
+            <Button variant="ghost" size="icon" className="h-11 w-11 rounded-xl" aria-label="Atualizar" onClick={() => organization?.id && carregar(organization.id)}><RefreshCw className="h-4 w-4" /></Button>
             <Button className="h-11 gap-2 rounded-xl" onClick={() => navigate("/ordens-servico")}><Wrench className="h-4 w-4" />Nova OS</Button>
-            <Button variant="outline" className="h-11 gap-2 rounded-xl bg-card" onClick={() => navigate("/pdv")}><ShoppingCart className="h-4 w-4" />Nova venda</Button>
+            <Button variant="ghost" className="h-11 gap-2 rounded-xl" onClick={() => navigate("/pdv")}><ShoppingCart className="h-4 w-4" />Nova venda</Button>
           </div>
         </div>
 
@@ -377,7 +381,7 @@ const Index = () => {
             </section>
 
             {/* Indicadores */}
-            <div data-bloco="indicadores" data-rotulo="Indicadores" data-tour="dashboard-kpis" className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-5">
+            <div data-bloco="indicadores" data-rotulo="Indicadores" data-tour="dashboard-kpis" className="grid grid-cols-2 gap-3 lg:grid-cols-3 lg:gap-5">
               {kpis.map((k, idx) => (
                 <button key={k.label} data-tour={`dashboard-kpi-${idx}`} onClick={() => navigate(k.href)}
                   className="group relative overflow-hidden rounded-2xl border border-border bg-card p-3 pb-12 text-left shadow-sm transition-shadow hover:shadow-md sm:p-5 sm:pb-14">
@@ -417,10 +421,6 @@ const Index = () => {
               <section className="relative overflow-hidden rounded-2xl p-5 text-sidebar-accent-foreground shadow-md lg:hidden" style={{ background: "var(--gradient-brand)" }}>
                 <div className="relative z-10 flex items-center justify-between gap-2">
                   <p className="flex items-center gap-2 text-lg font-semibold"><BarChart3 className="h-5 w-5" />Faturamento</p>
-                  <Select value={periodo} onValueChange={(v) => setPeriodo(v as Periodo)}>
-                    <SelectTrigger className="h-8 w-auto gap-1 rounded-full border-0 bg-sidebar-accent/70 px-3 text-xs text-sidebar-accent-foreground" aria-label="Período"><SelectValue /></SelectTrigger>
-                    <SelectContent align="end">{PERIODOS.map(p => <SelectItem key={p.id} value={p.id}>{p.id === "hoje" ? "Hoje" : `Últimos ${p.label}`}</SelectItem>)}</SelectContent>
-                  </Select>
                 </div>
                 <p className="relative z-10 mt-3 text-[2rem] font-bold leading-none tracking-tight">{formatCurrency(dados.receita)}</p>
                 <p className="relative z-10 mt-2 flex max-w-[55%] items-center gap-1 text-xs opacity-90">
@@ -448,11 +448,6 @@ const Index = () => {
                   <div className="flex items-center gap-3">
                     <BarChart3 className="h-6 w-6 text-foreground" />
                     <div><h2 className="text-lg font-bold">Faturamento e Evolução</h2><p className="text-sm text-muted-foreground">Receita {periodo === "hoje" ? "de hoje" : `dos últimos ${periodoLabel}`}</p></div>
-                  </div>
-                  <div className="flex gap-1 rounded-full border border-border p-1">
-                    {PERIODOS.filter(p => p.id !== "hoje").map(p => (
-                      <Button key={p.id} size="sm" variant={periodo === p.id ? "default" : "ghost"} className="h-8 rounded-full" onClick={() => setPeriodo(p.id)}>{p.label}</Button>
-                    ))}
                   </div>
                 </div>
                 <div className="h-72">
@@ -490,14 +485,12 @@ const Index = () => {
                       </PieChart>
                     </ResponsiveContainer>
                     <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                      <span className="text-base font-bold sm:text-xl">{compacto(dados.receita)}</span>
-                      <span className="text-xs text-muted-foreground">Total</span>
+                      <span className="text-base font-bold sm:text-xl">{compacto(lucro)}</span>
+                      <span className="text-xs text-muted-foreground">Resultado</span>
                     </div>
                   </div>
                   <ul className="space-y-3 text-sm">
-                    <li><span className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-primary" />Entradas</span><span className="block font-bold">{formatCurrency(dados.receita)}</span></li>
                     <li><span className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-destructive" />Saídas</span><span className="block font-bold">{formatCurrency(dados.despesas)}</span></li>
-                    <li className="rounded-xl bg-primary/10 p-2.5"><span className="text-xs text-muted-foreground">Resultado</span><span className={cn("block text-base font-bold", lucro < 0 ? "text-destructive" : "text-primary")}>{formatCurrency(lucro)}</span></li>
                   </ul>
                 </div>
                 <div className="mt-4 flex items-center justify-between rounded-xl bg-primary/10 px-3 py-2 text-sm font-medium text-primary">

@@ -237,7 +237,7 @@ export function FechamentoDia() {
             </div>
           ) : (
             <div className="mt-4">
-              <Button className="gradient-primary shadow-medium" onClick={abrirDialogo}>
+              <Button variant="outline" onClick={abrirDialogo}>
                 <CheckCircle2 className="mr-2 h-4 w-4" />Fechar o dia
               </Button>
             </div>
