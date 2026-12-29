@@ -25,6 +25,7 @@ import { todayLocal, nowLocalISO } from "@/lib/date-utils";
 import { fetchOsComValores } from "@/lib/os-billing";
 import { somarReceitas, somarDespesas } from "@/lib/financeiro-helpers";
 import { osEmAtraso } from "@/lib/os-prazo";
+import { variacaoPercentual } from "@/lib/ux-indicadores";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { EstadoErro } from "@/components/listagem/EstadoErro";
@@ -79,11 +80,8 @@ interface Dados {
   barras: { receita: number[]; os: number[]; clientes: number[] };
 }
 
-/** Variação percentual entre o período atual e o anterior (null quando não há base). */
-function variacao(atual: number, anterior: number): number | null {
-  if (!anterior) return atual > 0 ? 100 : null;
-  return ((atual - anterior) / Math.abs(anterior)) * 100;
-}
+/** Variação percentual honesta: sem base anterior, não há percentual. */
+const variacao = variacaoPercentual;
 
 /** Divide uma série em 5 grupos somados, para as barrinhas dos indicadores. */
 function cincoBarras(valores: number[]): number[] {
@@ -346,9 +344,9 @@ const Index = () => {
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="text-[12px] font-semibold leading-tight text-foreground sm:text-[15px]">{k.label}</p>
-                      <p className="mt-1 truncate text-[17px] font-bold tracking-tight text-foreground sm:text-[26px]">{k.value}</p>
+                      <p title={k.value} className="mt-1 whitespace-nowrap text-[15px] font-bold tabular-nums tracking-tight text-foreground min-[420px]:text-[17px] sm:text-[22px] xl:text-[26px]">{k.value}</p>
                       <span className={cn("mt-1 flex items-center gap-0.5 text-[12px] font-bold sm:text-[13px]", k.delta != null && k.delta < 0 ? "text-destructive" : "text-primary")}>
-                        {k.delta == null ? <span className="font-medium text-muted-foreground">—</span> : (
+                        {k.delta == null ? <span className="font-medium text-muted-foreground">sem base anterior</span> : (
                           <>{k.delta < 0 ? <ArrowDown className="h-3.5 w-3.5" /> : <ArrowUp className="h-3.5 w-3.5" />}{Math.abs(k.delta).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%<span className="ml-1 hidden font-normal text-muted-foreground sm:inline">vs período anterior</span></>
                         )}
                       </span>

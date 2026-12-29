@@ -16,6 +16,7 @@ import { useViaCep } from "@/hooks/useViaCep";
 import { UF_LIST } from "@/lib/constants";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { formatCpfCnpj, formatPhone, getErrorMessage } from "@/lib/formatters";
+import { documentoExibicao, telefoneExibicao } from "@/lib/ux-indicadores";
 import { useOrganization } from "@/hooks/useOrganization";
 import { useConfirm } from "@/hooks/useConfirm";
 import { CsvImportExport, emptyToNull } from "@/components/CsvImportExport";
@@ -59,7 +60,7 @@ const COLUNAS: RecordColumn<Cliente>[] = [
   {
     key: "telefone",
     label: "Telefone",
-    render: (c) => <span className="text-sm">{c.telefone}</span>,
+    render: (c) => <span className="whitespace-nowrap text-sm">{telefoneExibicao(c.telefone)}</span>,
   },
   {
     key: "cidade",
@@ -70,7 +71,7 @@ const COLUNAS: RecordColumn<Cliente>[] = [
   {
     key: "documento",
     label: "CPF/CNPJ",
-    render: (c) => <span className="text-sm font-mono text-muted-foreground">{c.cpf_cnpj || "-"}</span>,
+    render: (c) => <span className="whitespace-nowrap text-sm font-mono text-muted-foreground">{documentoExibicao(c.cpf_cnpj)}</span>,
   },
   {
     key: "actions",
@@ -153,9 +154,29 @@ export default function Clientes() {
 
   const { fetchCep, loading: cepLoading } = useViaCep();
 
-  // Stats para KpiCard
-  const totalClientes = clientes.length;
-  const withDocCount = clientes.filter(c => c.cpf_cnpj).length;
+  // Stats para KpiCard: totais reais da empresa, não os da página/busca.
+  const [stats, setStats] = useState({ total: 0, comDocumento: 0 });
+  const [statsLoading, setStatsLoading] = useState(true);
+  const fetchStats = useCallback(async () => {
+    if (!organization?.id) return;
+    setStatsLoading(true);
+    try {
+      const [totalRes, docRes] = await Promise.all([
+        supabase.from("clientes").select("id", { count: "exact", head: true }).eq("organization_id", organization.id),
+        supabase.from("clientes").select("id", { count: "exact", head: true }).eq("organization_id", organization.id).not("cpf_cnpj", "is", null).neq("cpf_cnpj", ""),
+      ]);
+      if (totalRes.error) throw totalRes.error;
+      if (docRes.error) throw docRes.error;
+      setStats({ total: totalRes.count || 0, comDocumento: docRes.count || 0 });
+    } catch {
+      toast.error("Erro ao carregar os indicadores de clientes");
+    } finally {
+      setStatsLoading(false);
+    }
+  }, [organization?.id]);
+  useEffect(() => { fetchStats(); }, [fetchStats]);
+  const totalClientes = stats.total;
+  const withDocCount = stats.comDocumento;
 
   const checkDuplicate = async (cpfCnpj: string) => {
     if (!cpfCnpj || cpfCnpj.replace(/\D/g, "").length < 11) { setDuplicateWarning(null); return; }
@@ -185,7 +206,7 @@ export default function Clientes() {
         if (error) throw error;
         toast.success("Cliente criado!");
       }
-      setDialogOpen(false); resetForm(); fetchClientes();
+      setDialogOpen(false); resetForm(); fetchClientes(); fetchStats();
     } catch (error: any) { toast.error(getErrorMessage(error)); } finally { setFormLoading(false); }
   };
 
@@ -224,7 +245,7 @@ export default function Clientes() {
       const { error } = await supabase.from("clientes").delete().eq("id", cliente.id);
       if (error) throw error;
       toast.success("Cliente e dados vinculados excluídos.");
-      fetchClientes();
+      fetchClientes(); fetchStats();
     } catch (error: any) { toast.error(getErrorMessage(error)); }
   };
 
@@ -294,12 +315,13 @@ export default function Clientes() {
           actions={
             <div data-tour="clientes-csv" className="flex items-center gap-2">
               <CsvImportExport
+                label="Importar / Exportar CSV"
                 tableName="clientes"
                 organizationId={organization?.id}
                 exportColumns={CLIENTES_CSV_COLUMNS}
                 templateColumns={CLIENTES_CSV_COLUMNS}
                 filename="clientes"
-                onImported={fetchClientes}
+                onImported={() => { fetchClientes(); fetchStats(); }}
                 transformRow={(row) => {
                   const nome = (row.nome || "").trim();
                   const telefone = (row.telefone || "").trim();
@@ -396,9 +418,9 @@ export default function Clientes() {
 
         {/* KPIs */}
         <div data-bloco="indicadores" data-rotulo="Indicadores" className="grid gap-3 grid-cols-3 sm:grid-cols-4">
-          <KpiCard label="Total Clientes" value={totalClientes} icon={Users} color="blue" delay={0} />
-          <KpiCard label="Com CPF/CNPJ" value={withDocCount} icon={Building} color="green" delay={100} />
-          <KpiCard label="Taxa Documentos" value={`${totalClientes > 0 ? Math.round((withDocCount / totalClientes) * 100) : 0}%`} icon={AlertTriangle} color="orange" delay={300} />
+          <KpiCard label="Total Clientes" value={totalClientes} icon={Users} color="blue" delay={0} loading={statsLoading} />
+          <KpiCard label="Com CPF/CNPJ" value={withDocCount} icon={Building} color="green" delay={100} loading={statsLoading} />
+          <KpiCard label="Taxa Documentos" value={`${totalClientes > 0 ? Math.round((withDocCount / totalClientes) * 100) : 0}%`} icon={AlertTriangle} color="orange" delay={300} loading={statsLoading} />
         </div>
 
         {/* Search + Table */}
@@ -454,9 +476,9 @@ export default function Clientes() {
                 <div className="space-y-3">
                   <div className="grid grid-cols-2 gap-3">
                     <div className="col-span-2"><p className="text-[10px] text-muted-foreground uppercase">Nome</p><p className="font-medium">{viewingCliente.nome}</p></div>
-                    <div><p className="text-[10px] text-muted-foreground uppercase">Telefone</p><p className="text-sm">{viewingCliente.telefone}</p></div>
+                    <div><p className="text-[10px] text-muted-foreground uppercase">Telefone</p><p className="text-sm">{telefoneExibicao(viewingCliente.telefone)}</p></div>
                     <div><p className="text-[10px] text-muted-foreground uppercase">E-mail</p><p className="text-sm">{viewingCliente.email || "-"}</p></div>
-                    <div><p className="text-[10px] text-muted-foreground uppercase">CPF/CNPJ</p><p className="text-sm">{viewingCliente.cpf_cnpj || "-"}</p></div>
+                    <div><p className="text-[10px] text-muted-foreground uppercase">CPF/CNPJ</p><p className="text-sm">{documentoExibicao(viewingCliente.cpf_cnpj)}</p></div>
                     <div><p className="text-[10px] text-muted-foreground uppercase">CEP</p><p className="text-sm">{viewingCliente.cep || "-"}</p></div>
                     <div className="col-span-2"><p className="text-[10px] text-muted-foreground uppercase">Endereço</p><p className="text-sm">{viewingCliente.endereco || "-"}</p></div>
                     <div><p className="text-[10px] text-muted-foreground uppercase">Cidade</p><p className="text-sm">{viewingCliente.cidade || "-"}</p></div>

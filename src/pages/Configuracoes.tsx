@@ -17,6 +17,7 @@ import { SEGMENTOS } from "@/lib/equipment-segments";
 import { useOrgSegments } from "@/hooks/useOrgSegments";
 import { Checkbox } from "@/components/ui/checkbox";
 import { PushNotificationsCard } from "@/components/PushNotificationsCard";
+import { formatPhone } from "@/lib/formatters";
 
 type Profile = Tables<"profiles">;
 export default function Configuracoes() {
@@ -73,6 +74,11 @@ export default function Configuracoes() {
     } catch (error: any) { toast.error('Erro ao atualizar perfil: ' + error.message); } finally { setSaving(false); }
   };
 
+  const perfilAlterado = !!profile && (
+    profileForm.nome !== profile.nome
+    || profileForm.telefone !== (profile.telefone || "")
+  );
+
   const getRoleBadge = (r?: string) => {
     switch (r) {
       case 'admin': return <Badge className="bg-primary text-primary-foreground">Administrador</Badge>;
@@ -125,11 +131,16 @@ export default function Configuracoes() {
                   <div className="grid gap-4 md:grid-cols-2">
                     <div className="space-y-2"><label className="text-sm font-medium">Nome</label><Input value={profileForm.nome} onChange={(e) => setProfileForm({ ...profileForm, nome: e.target.value })} /></div>
                     <div className="space-y-2"><label className="text-sm font-medium">E-mail</label><Input value={profileForm.email} disabled className="bg-muted" /></div>
-                    <div className="space-y-2"><label className="text-sm font-medium">Telefone</label><Input value={profileForm.telefone} onChange={(e) => setProfileForm({ ...profileForm, telefone: e.target.value })} placeholder="(00) 00000-0000" /></div>
+                    <div className="space-y-2"><label className="text-sm font-medium">Telefone</label><Input value={profileForm.telefone} onChange={(e) => setProfileForm({ ...profileForm, telefone: formatPhone(e.target.value) })} placeholder="(00) 00000-0000" inputMode="tel" /></div>
                   </div>
-                  <Button className="gradient-primary shadow-medium" onClick={handleSaveProfile} disabled={saving}>
-                    {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Salvar Alterações
-                  </Button>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Button className="gradient-primary shadow-medium" onClick={handleSaveProfile} disabled={saving || !perfilAlterado}>
+                      {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Salvar Alterações
+                    </Button>
+                    <span className="text-sm text-muted-foreground" role="status">
+                      {perfilAlterado ? "Você tem alterações pendentes." : "Nenhuma alteração pendente."}
+                    </span>
+                  </div>
                 </>
               )}
             </CardContent>
