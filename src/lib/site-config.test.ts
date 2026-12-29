@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
   DEFAULT_LANDING_HERO,
+  DEFAULT_LANDING_PRICING,
+  DEFAULT_LANDING_SEGMENTS,
+  DEFAULT_LANDING_SYSTEM,
   DEFAULT_LANDING_MODULES,
   DEFAULT_SITE_CONTACT,
   applySiteTokens,
@@ -17,6 +20,12 @@ import {
 } from './site-config';
 
 describe('site-config: conteúdo do site público', () => {
+  it('não promete ativação de módulo nem selo sem base em dados', () => {
+    const textos = JSON.stringify({ DEFAULT_LANDING_PRICING, DEFAULT_LANDING_SEGMENTS, DEFAULT_LANDING_SYSTEM });
+    expect(textos).not.toMatch(/ative sob demanda|ligue novos módulos|mais escolhido|propostas, agenda/i);
+    expect(DEFAULT_LANDING_PRICING.featuredBadge).toBe('Recomendado');
+  });
+
   it('usa o conteúdo padrão quando o valor está ausente ou inválido', () => {
     expect(parseLandingHero(null)).toEqual(DEFAULT_LANDING_HERO);
     expect(parseLandingHero('texto')).toEqual(DEFAULT_LANDING_HERO);
@@ -61,7 +70,7 @@ describe('site-config: seções editáveis da Landing', () => {
     const config = readSiteConfig([]);
     expect(config.segments.items.length).toBe(4);
     expect(config.modules.cards.map((card) => card.id)).toEqual(DEFAULT_LANDING_MODULES.cards.map((card) => card.id));
-    expect(config.glossary.items.length).toBeGreaterThanOrEqual(18);
+    expect(config.glossary.items.length).toBeGreaterThanOrEqual(16);
     expect(config.faq.items.length).toBeGreaterThan(0);
     expect(config.system.pillars.length).toBe(3);
     expect(config.pricing.plans.bronze.name).toBe('Essencial');

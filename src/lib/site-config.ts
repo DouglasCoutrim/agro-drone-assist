@@ -268,8 +268,8 @@ export const DEFAULT_LANDING_SEGMENTS: LandingSegmentsConfig = {
   subtitle: 'Da loja ao campo, o LivreOS se adapta ao jeito da sua empresa.',
   items: [
     { title: 'Lojas e comércio', text: 'Venda, estoque, clientes e caixa com menos retrabalho.' },
-    { title: 'Empresas agropecuárias', text: 'Produtos, pedidos e relacionamento com o produtor organizados.' },
-    { title: 'Prestadores de serviço', text: 'Propostas, agenda, atendimento e financeiro em um só fluxo.' },
+    { title: 'Empresas agropecuárias', text: 'Produtos, compras e relacionamento com o produtor organizados.' },
+    { title: 'Prestadores de serviço', text: 'Orçamentos, atendimento e financeiro em um só fluxo.' },
     { title: 'Assistências técnicas', text: 'Ordens de serviço, peças e histórico de cada equipamento.' },
   ],
 };
@@ -331,8 +331,8 @@ export const DEFAULT_LANDING_SYSTEM: LandingSystemConfig = {
       text: 'Cadastre produto, cliente ou serviço uma vez. Todos os módulos enxergam a mesma informação, sem duplicar cadastros.',
     },
     {
-      title: 'Ative sob demanda',
-      text: 'Comece com o que a operação precisa hoje e ligue novos módulos quando fizer sentido. Sem trocar de sistema para crescer.',
+      title: 'Cresça sem trocar de sistema',
+      text: 'Comece no plano que cabe hoje e suba de plano ou contrate o módulo fiscal quando a operação pedir. Seus dados continuam no mesmo lugar.',
     },
     {
       title: 'Acesso controlado',
@@ -360,7 +360,7 @@ export const DEFAULT_LANDING_PRICING: LandingPricingConfig = {
     'Todos os planos começam com 7 dias grátis, sem cartão de crédito. Cada plano mostra exatamente o que inclui — e o que não inclui.',
   cycleHint:
     'Escolha o ciclo de pagamento e marque o módulo de notas fiscais em qualquer plano para ver o valor atualizado.',
-  featuredBadge: 'Mais escolhido',
+  featuredBadge: 'Recomendado',
   youCanLabel: 'Você pode',
   addonTitle: 'Incluir módulo de notas fiscais',
   addonText: '+ {preco_notas}/mês por CNPJ · até 100 notas fiscais por mês · contratado separadamente',
