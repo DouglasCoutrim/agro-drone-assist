@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { corsHeaders } from "../_shared/cors.ts";
 import { loadPlatformAsaasConfig } from "../_shared/platform-asaas.ts";
+import { verificarAcessoUsuario } from "../_shared/user-access.ts";
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -124,6 +125,21 @@ serve(async (req) => {
   // Accept action/params from body OR query string (backward compat)
   const action = body.action || url.searchParams.get('action');
   const getParam = (k: string) => body[k] ?? url.searchParams.get(k);
+
+  // Escrita de cobrança do tenant exige empresa ativa (bloqueada/cancelada/
+  // trial vencido não opera). Leitura e platform admin seguem livres, e o
+  // checkout de regularização é outra função (create-subscription-checkout).
+  const ACOES_ESCRITA = ['create_customer', 'create_payment', 'delete_payment'];
+  if (!isPlatformAdmin && orgId && ACOES_ESCRITA.includes(action)) {
+    const acesso = await verificarAcessoUsuario(serviceClient, userId, orgId, {
+      allowedRoles: ['admin', 'tecnico'], href: '/cobrancas',
+    });
+    if (!acesso.allowed) {
+      return new Response(JSON.stringify({ error: acesso.message }), {
+        status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+  }
 
   try {
     if (action === 'create_customer') {

@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { corsHeaders } from "../_shared/cors.ts";
 import { copilotHabilitado } from "../_shared/copilot-gate.ts";
+import { verificarAcessoUsuario } from "../_shared/user-access.ts";
 import {
   getAction,
   validateArgs,
@@ -40,6 +41,13 @@ serve(async (req) => {
     if (!copilotHabilitado(agentSettings)) {
       return json({ error: "O LivreOS Copiloto não está habilitado nesta empresa." }, 403);
     }
+
+    // Executar ação do Copiloto é escrita operacional: empresa bloqueada,
+    // cancelada ou com trial vencido não executa, mesmo com ação confirmada.
+    const acesso = await verificarAcessoUsuario(admin, user.id, orgId, {
+      allowedRoles: ["admin", "tecnico", "consulta"],
+    });
+    if (!acesso.allowed) return json({ error: acesso.message }, 403);
 
     const body = await req.json();
     const { action_id, action_name } = body;
