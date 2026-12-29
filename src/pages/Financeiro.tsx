@@ -242,8 +242,8 @@ export default function Financeiro() {
       <div className="space-y-4" data-tour="financeiro-page">
         {/* Header */}
         <PageHeader
+          eyebrow="Financeiro"
           title="Financeiro"
-          subtitle="Controle de receitas, despesas e cobranças"
           actions={
             <div className="flex gap-2 w-full sm:w-auto">
                 <Button data-tour="financeiro-cobrar" size="sm" variant="outline" className="flex-1 sm:flex-none" onClick={() => abrirCobranca()}>

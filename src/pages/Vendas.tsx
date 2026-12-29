@@ -705,8 +705,8 @@ export default function Vendas() {
       <div className="space-y-6">
         <PageHeader
           dataTour="vendas-page"
+          eyebrow="Vendas e Notas"
           title="Vendas"
-          subtitle="Gerencie vendas, emissão de notas e comissões"
           actions={activeTab === "vendas" ? <Button data-tour="vendas-nova" onClick={handleOpenNewVenda}><Plus className="h-4 w-4 mr-2" />Nova Venda</Button> : undefined}
         />
 

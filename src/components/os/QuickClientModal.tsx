@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { AppDialog } from "@/components/ui/app-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -99,17 +99,20 @@ export function QuickClientModal({ open, onOpenChange, onClientCreated }: Props)
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent
-        className="max-w-lg max-h-[90vh] overflow-y-auto"
-        onInteractOutside={(e) => e.preventDefault()}
-        onEscapeKeyDown={(e) => e.preventDefault()}
-      >
-        <DialogHeader>
-          <DialogTitle>Cadastro Rápido de Cliente</DialogTitle>
-          <DialogDescription>Preencha os dados essenciais do cliente</DialogDescription>
-        </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-4">
+    <AppDialog
+      open={open}
+      onOpenChange={handleOpenChange}
+      title="Cadastro rápido de cliente"
+      description="Preencha os dados essenciais do cliente"
+      preventOutsideClose
+      secondaryAction={<Button type="button" variant="outline" onClick={requestClose}>Cancelar</Button>}
+      primaryAction={(
+        <Button type="submit" form="quick-client-form" className="gradient-primary" disabled={saving}>
+          {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Criar cliente
+        </Button>
+      )}
+    >
+        <form id="quick-client-form" onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
             <div className="col-span-2 space-y-2">
               <Label required>Nome</Label>
@@ -152,14 +155,7 @@ export function QuickClientModal({ open, onOpenChange, onClientCreated }: Props)
               </Select>
             </div>
           </div>
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={requestClose}>Cancelar</Button>
-            <Button type="submit" className="gradient-primary" disabled={saving}>
-              {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Criar Cliente
-            </Button>
-          </div>
         </form>
-      </DialogContent>
-    </Dialog>
+    </AppDialog>
   );
 }

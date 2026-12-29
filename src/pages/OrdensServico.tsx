@@ -1355,8 +1355,7 @@ export default function OrdensServico() {
         <PageHeader
           eyebrow="Atendimento"
           title="Ordens de Serviço"
-          subtitle="Gestão completa de reparos e manutenção"
-          actions={
+                    actions={
             <>
               <Button data-tour="os-agrupar" size="sm" variant="outline" onClick={() => setAgruparOpen(true)}>
                 <FileText className="mr-1.5 h-3.5 w-3.5" />Orçamento de OS

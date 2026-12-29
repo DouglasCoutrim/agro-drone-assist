@@ -3,6 +3,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { ds } from "@/lib/design-tokens";
 
 const Dialog = DialogPrimitive.Root;
 
@@ -59,12 +60,12 @@ const DialogContent = React.forwardRef<
 DialogContent.displayName = DialogPrimitive.Content.displayName;
 
 const DialogHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
-  <div className={cn("flex shrink-0 flex-col space-y-1 border-b border-border pb-3 pr-10 text-left", className)} {...props} />
+  <div className={cn(ds.dialogHeader, "flex shrink-0 flex-col space-y-1 pr-10", className)} {...props} />
 );
 DialogHeader.displayName = "DialogHeader";
 
 const DialogFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
-  <div className={cn("flex shrink-0 flex-col-reverse gap-2 border-t border-border pt-3 sm:flex-row sm:items-center sm:justify-end [&>*]:min-h-11 sm:[&>*]:min-h-10", className)} {...props} />
+  <div className={cn(ds.dialogFooter, "flex shrink-0 flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end [&>*]:min-h-11 sm:[&>*]:min-h-10", className)} {...props} />
 );
 DialogFooter.displayName = "DialogFooter";
 
@@ -74,7 +75,7 @@ const DialogTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Title
     ref={ref}
-    className={cn("text-[17px] font-bold leading-tight tracking-tight text-foreground", className)}
+    className={cn(ds.dialogTitle, className)}
     {...props}
   />
 ));
