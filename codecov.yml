@@ -1,0 +1,19 @@
+# Codecov — configuração PREPARADA (2026-12-29), sem envio ativo.
+# Nada é enviado sem aprovação de Douglas e sem token configurado no CI.
+# Quando for ligado: gerar cobertura local/CI (vitest --coverage, exige
+# @vitest/coverage-v8) e subir o relatório com o uploader oficial.
+codecov:
+  require_ci_to_pass: false
+coverage:
+  status:
+    project:
+      default:
+        target: auto
+        threshold: 1%
+    patch:
+      default:
+        target: 80%
+ignore:
+  - "src/components/ui/**"
+  - "e2e/**"
+  - "e2e-tests/**"
