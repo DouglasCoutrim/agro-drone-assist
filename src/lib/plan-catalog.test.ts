@@ -57,6 +57,15 @@ describe('plan-catalog: nomes e conteúdo da matriz 2027', () => {
     expect(allLists).not.toMatch(/OS ilimitadas|API REST|white[- ]?label|Mercado Livre|24 horas|WhatsApp/i);
   });
 
+  it('não promete recurso que o sistema ainda não entrega', () => {
+    const catalogo = JSON.stringify({ PLAN_CATALOG, PLAN_COMPARISON_ROWS, FEATURE_GLOSSARY, PUBLIC_FAQ });
+    expect(catalogo).not.toMatch(
+      /tags e organização|agenda e rotas|propostas comerciais|pedidos de venda|prioridade de análise|suporte prioritário|relatórios avançados|quando (o módulo|o fluxo) estiver|quando liberados/i,
+    );
+    const suporte = PLAN_COMPARISON_ROWS.find((row) => row.feature === 'Suporte');
+    expect(suporte).toMatchObject({ bronze: 'Incluído', prata: 'Incluído', ouro: 'Incluído' });
+  });
+
   it('traz a oferta exata do módulo de notas fiscais e o valor mensal', () => {
     expect(NOTAS_FISCAIS_INFO.offer).toBe('Até 100 notas fiscais emitidas ou recebidas por mês, para 1 empresa.');
     expect(NOTAS_FISCAIS_INFO.types.length).toBeGreaterThanOrEqual(4);
@@ -102,7 +111,6 @@ describe('plan-catalog: comparação e glossário', () => {
     expect(features).toContain('Quantidade de Ordens de Serviço');
     expect(features).toContain('Financeiro');
     expect(features).toContain('Contas a receber');
-    expect(features).toContain('Agenda e rotas');
     expect(features).toContain('Sistema com a marca da empresa');
     expect(features).toContain('Notas fiscais');
 
@@ -117,8 +125,8 @@ describe('plan-catalog: comparação e glossário', () => {
 
   it('glossário explica todos os recursos listados na matriz', () => {
     const terms = FEATURE_GLOSSARY.map((item) => item.term);
-    expect(FEATURE_GLOSSARY.length).toBeGreaterThanOrEqual(18);
-    for (const expected of ['Clientes', 'Ordens de Serviço', 'Financeiro', 'Cobranças', 'Anexos', 'Checklists', 'Tags', 'Notas fiscais']) {
+    expect(FEATURE_GLOSSARY.length).toBeGreaterThanOrEqual(16);
+    for (const expected of ['Clientes', 'Ordens de Serviço', 'Financeiro', 'Cobranças', 'Anexos', 'Checklists', 'Notas fiscais']) {
       expect(terms).toContain(expected);
     }
     for (const item of FEATURE_GLOSSARY) {

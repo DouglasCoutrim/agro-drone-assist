@@ -52,7 +52,7 @@ export const PLAN_CATALOG: Record<PublicPlanSlug, PlanCatalogEntry> = {
       'Registrar até 30 Ordens de Serviço por mês',
     ],
     notIncludedLabel: 'Não inclui',
-    notIncluded: ['Contas a receber completas', 'Módulo de notas fiscais', 'Integrações', 'Suporte prioritário'],
+    notIncluded: ['Contas a receber completas', 'Cobranças', 'Módulo de notas fiscais', 'Integrações'],
     ctaLabel: 'Começar teste grátis',
   },
   prata: {
@@ -68,7 +68,7 @@ export const PLAN_CATALOG: Record<PublicPlanSlug, PlanCatalogEntry> = {
       'Criar cobranças',
       'Consultar relatórios financeiros',
       'Anexar fotos e arquivos aos atendimentos',
-      'Usar checklists e etiquetas',
+      'Usar checklists de atendimento',
       'Organizar o histórico dos atendimentos',
     ],
     notIncludedLabel: 'Não inclui automaticamente',
@@ -83,11 +83,11 @@ export const PLAN_CATALOG: Record<PublicPlanSlug, PlanCatalogEntry> = {
       'Fazer tudo do Profissional',
       'Ter 50 pessoas da equipe com acesso',
       'Registrar Ordens de Serviço no uso normal da empresa',
-      'Acompanhar relatórios avançados',
-      'Usar propostas e pedidos de venda quando liberados',
-      'Utilizar integrações dentro do limite informado',
-      'Receber prioridade na análise de chamados',
-      'Contratar módulos adicionais conforme sua necessidade',
+      'Controlar contas a receber e a pagar',
+      'Criar cobranças para clientes',
+      'Consultar relatórios financeiros e operacionais',
+      'Anexar fotos e arquivos aos atendimentos',
+      'Usar checklists de atendimento',
     ],
     notIncludedLabel: 'Contratado separadamente',
     notIncluded: [
@@ -119,7 +119,7 @@ export const PLAN_COMPARISON_ROWS: PlanComparisonRow[] = [
   { feature: 'Clientes cadastrados', bronze: 'Incluído', prata: 'Incluído', ouro: 'Incluído' },
   { feature: 'Produtos e serviços', bronze: 'Incluído', prata: 'Incluído', ouro: 'Incluído' },
   { feature: 'Estoque e peças', bronze: 'Incluído', prata: 'Incluído', ouro: 'Incluído' },
-  { feature: 'Vendas e pedidos', bronze: 'Incluído', prata: 'Incluído', ouro: 'Incluído' },
+  { feature: 'Vendas', bronze: 'Incluído', prata: 'Incluído', ouro: 'Incluído' },
   { feature: 'Orçamentos', bronze: 'Incluído', prata: 'Incluído', ouro: 'Incluído' },
   { feature: 'Ordens de Serviço', bronze: 'Incluído', prata: 'Incluído', ouro: 'Incluído' },
   {
@@ -133,45 +133,20 @@ export const PLAN_COMPARISON_ROWS: PlanComparisonRow[] = [
   {
     feature: 'Contas a pagar',
     bronze: NOT_INCLUDED_CELL,
-    prata: 'Incluído quando disponível no plano publicado',
-    ouro: 'Incluído quando disponível no plano publicado',
+    prata: 'Incluído',
+    ouro: 'Incluído',
   },
   { feature: 'Cobranças', bronze: NOT_INCLUDED_CELL, prata: 'Incluído', ouro: 'Incluído' },
-  { feature: 'Relatórios', bronze: 'Básicos', prata: 'Financeiros e operacionais', ouro: 'Avançados' },
+  { feature: 'Relatórios', bronze: 'Básicos', prata: 'Financeiros e operacionais', ouro: 'Financeiros e operacionais' },
   { feature: 'Anexos em atendimentos', bronze: NOT_INCLUDED_CELL, prata: 'Incluído', ouro: 'Incluído' },
   { feature: 'Checklists de atendimento', bronze: NOT_INCLUDED_CELL, prata: 'Incluído', ouro: 'Incluído' },
-  { feature: 'Tags e organização', bronze: NOT_INCLUDED_CELL, prata: 'Incluído', ouro: 'Incluído' },
-  {
-    feature: 'Agenda e rotas',
-    bronze: NOT_INCLUDED_CELL,
-    prata: NOT_INCLUDED_CELL,
-    ouro: 'Quando o módulo estiver liberado e estável',
-  },
-  {
-    feature: 'Propostas comerciais',
-    bronze: NOT_INCLUDED_CELL,
-    prata: NOT_INCLUDED_CELL,
-    ouro: 'Incluído quando o fluxo estiver publicado',
-  },
-  {
-    feature: 'Pedidos de venda',
-    bronze: NOT_INCLUDED_CELL,
-    prata: NOT_INCLUDED_CELL,
-    ouro: 'Incluído quando o fluxo estiver publicado',
-  },
-  {
-    feature: 'Integração com outros sistemas',
-    bronze: NOT_INCLUDED_CELL,
-    prata: NOT_INCLUDED_CELL,
-    ouro: 'Limite documentado',
-  },
   {
     feature: 'Sistema com a marca da empresa',
     bronze: NOT_INCLUDED_CELL,
     prata: NOT_INCLUDED_CELL,
     ouro: 'Contratado separadamente',
   },
-  { feature: 'Suporte', bronze: 'Padrão', prata: 'Padrão', ouro: 'Prioridade de análise' },
+  { feature: 'Suporte', bronze: 'Incluído', prata: 'Incluído', ouro: 'Incluído' },
   {
     feature: 'Notas fiscais',
     bronze: MODULO_FISCAL_CELL,
@@ -182,6 +157,7 @@ export const PLAN_COMPARISON_ROWS: PlanComparisonRow[] = [
 
 export const PLAN_COMPARISON_NOTES = [
   '“Não incluído neste plano” indica que o recurso não faz parte do plano selecionado.',
+  'Recursos futuros não fazem parte dos planos acima. WhatsApp oficial e sistema com a marca da empresa, quando oferecidos, são contratados separadamente.',
   'No plano Escala, as Ordens de Serviço são para o uso normal da empresa, com limite técnico de 2.000 por mês.',
   `O módulo de notas fiscais é contratado separadamente por ${NOTAS_FISCAIS_MODULE.priceLabel}: até 100 notas fiscais emitidas ou recebidas por mês, para 1 empresa.`,
 ];
@@ -212,21 +188,11 @@ export const FEATURE_GLOSSARY: GlossaryItem[] = [
     description: 'Acompanhe os produtos disponíveis, entradas, saídas, reposição e peças utilizadas em vendas ou atendimentos.',
   },
   {
-    term: 'Vendas e pedidos',
+    term: 'Vendas',
     group: 'vendas',
     description: 'Registre o que foi vendido, para quem foi vendido, quais produtos ou serviços foram incluídos e qual é o valor total.',
   },
   { term: 'Orçamentos', group: 'vendas', description: 'Prepare uma proposta de preço antes de confirmar a venda ou o serviço.' },
-  {
-    term: 'Propostas comerciais',
-    group: 'vendas',
-    description: 'Crie uma proposta mais completa para enviar ao cliente, com itens, valores e condições.',
-  },
-  {
-    term: 'Pedidos de venda',
-    group: 'vendas',
-    description: 'Transforme uma negociação aprovada em um pedido para acompanhar confirmação, faturamento e entrega.',
-  },
   {
     term: 'Ordens de Serviço',
     group: 'atendimento',
@@ -239,16 +205,6 @@ export const FEATURE_GLOSSARY: GlossaryItem[] = [
     description: 'Guarde fotos, comprovantes, laudos e outros arquivos relacionados a um cliente, venda ou atendimento.',
   },
   { term: 'Checklists', group: 'atendimento', description: 'Use uma lista de conferência para garantir que nenhuma etapa de um atendimento seja esquecida.' },
-  {
-    term: 'Tags',
-    group: 'atendimento',
-    description: 'Use etiquetas como “urgente”, “garantia”, “aguardando peça” ou “retorno” para encontrar registros mais rápido.',
-  },
-  {
-    term: 'Agenda e rotas',
-    group: 'atendimento',
-    description: 'Organize compromissos e deslocamentos da equipe quando o módulo estiver liberado para o plano contratado.',
-  },
   { term: 'Financeiro', group: 'financeiro', description: 'Acompanhe o dinheiro que a empresa precisa receber, pagar e movimentar.' },
   { term: 'Contas a receber', group: 'financeiro', description: 'Veja valores que seus clientes ainda precisam pagar, vencimentos e recebimentos.' },
   { term: 'Contas a pagar', group: 'financeiro', description: 'Registre despesas e compromissos que a empresa precisa pagar.' },
@@ -261,6 +217,16 @@ export const FEATURE_GLOSSARY: GlossaryItem[] = [
     term: 'Relatórios',
     group: 'gestao',
     description: 'Consulte informações sobre vendas, serviços, estoque, recebimentos e resultados da empresa.',
+  },
+  {
+    term: 'Pedidos de compra',
+    group: 'gestao',
+    description: 'Registre compras de fornecedores, acompanhe cotações e receba os itens no estoque.',
+  },
+  {
+    term: 'Comissões',
+    group: 'gestao',
+    description: 'Acompanhe comissões de vendas e atendimentos da equipe, com valores por responsável.',
   },
   {
     term: 'Notas fiscais',
@@ -334,7 +300,7 @@ export const PUBLIC_FAQ: PublicFaqItem[] = [
   {
     question: 'Como peço ajuda?',
     answer:
-      'Pelo menu Suporte, dentro do sistema. No plano Escala, os chamados têm prioridade de análise.',
+      'Pelo menu Suporte, dentro do sistema. Você abre um chamado e acompanha a resposta por lá.',
   },
   {
     question: 'Consigo exportar os dados da empresa?',
