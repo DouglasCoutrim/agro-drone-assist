@@ -1,13 +1,14 @@
 import { describe, expect, it, mock } from 'bun:test';
 import { readFileSync } from 'node:fs';
+import { segredoCronAutorizado } from '../_shared/overdue-tenants.ts';
 
 // Execute the actual Deno handler with isolated auth/database doubles.
 const source = readFileSync(new URL('./index.ts', import.meta.url), 'utf8')
   .replace(/^import .*createClient.*;\r?\n/m, '')
   .replace(/^import \{[\s\S]*?\} from '..\/_shared\/overdue-tenants\.ts';\r?\n/m, '');
 
-function setup({ secret, user = null, authError = null, member = null, roleError = null }: {
-  secret?: string; user?: { id: string } | null; authError?: unknown;
+function setup({ secret, cronSecret, user = null, authError = null, member = null, roleError = null }: {
+  secret?: string; cronSecret?: string; user?: { id: string } | null; authError?: unknown;
   member?: { user_id: string } | null; roleError?: unknown;
 } = {}) {
   const tables: string[] = [];
@@ -23,7 +24,7 @@ function setup({ secret, user = null, authError = null, member = null, roleError
   };
   let handler!: (req: Request) => Promise<Response>;
   const deno = {
-    env: { get: (name: string) => name === 'WEBHOOK_SECRET' ? secret : 'test-config' },
+    env: { get: (name: string) => name === 'WEBHOOK_SECRET' ? secret : name === 'OVERDUE_CRON_SECRET' ? cronSecret : 'test-config' },
     serve: (fn: typeof handler) => { handler = fn; },
   };
   // Only the import is replaced; all authorization and business code stays intact.
@@ -31,8 +32,9 @@ function setup({ secret, user = null, authError = null, member = null, roleError
   new Function(
     'Deno', 'createClient',
     'deveBloquearPorInadimplencia', 'deveBloquearTrialVencido', 'deveEfetivarCancelamento',
+    'segredoCronAutorizado',
     transpiled,
-  )(deno, () => ({ from, auth: { getUser } }), () => false, () => false, () => false);
+  )(deno, () => ({ from, auth: { getUser } }), () => false, () => false, () => false, segredoCronAutorizado);
   const call = (headers: Record<string, string> = { authorization: 'Bearer test-token' }) =>
     handler(new Request('https://example.test/check', { method: 'POST', headers }));
   return { call, tables, getUser };
@@ -70,6 +72,14 @@ describe('tenant-blocking authorization', () => {
     expect((await s.call()).status).toBe(401);
     expect((await s.call({ authorization: 'Bearer test-token', 'x-webhook-secret': 'wrong' })).status).toBe(401);
     expect(s.tables).toEqual([]);
+  });
+  it('authorizes the dedicated cron secret without the payment webhook secret', async () => {
+    const s = setup({ secret: 'payment-webhook-secret', cronSecret: 'dedicated-cron-secret' });
+    const ok = await s.call({ authorization: 'Bearer test-token', 'x-webhook-secret': 'dedicated-cron-secret' });
+    expect(ok.status).toBe(200);
+    const wrong = await s.call({ authorization: 'Bearer test-token', 'x-webhook-secret': 'wrong' });
+    expect(wrong.status).toBe(401);
+    expect(s.getUser).not.toHaveBeenCalled();
   });
   it('preserves secret-authorized scheduled calls', async () => {
     const s = setup({ secret: 'test-scheduler-secret' });

@@ -44,8 +44,11 @@ versionadas e bloqueio também no servidor.
 
 ## Deploy
 
-1. Criar os três segredos no Vault e garantir `WEBHOOK_SECRET` igual nas
-   Edge Functions.
+1. Criar o segredo dedicado `OVERDUE_CRON_SECRET` nas Edge Functions e os
+   três segredos no Vault, com `livreos_webhook_secret` guardando o valor do
+   `OVERDUE_CRON_SECRET`. Não usar nem trocar o `WEBHOOK_SECRET`: ele é dos
+   webhooks de pagamento (Asaas/Mercado Pago), o valor atual não é
+   recuperável no painel e a função só o aceita por compatibilidade.
 2. Migration `20261228130000_rotina_bloqueio_pg_cron.sql`.
 3. Edge Functions: `check-overdue-tenants`, `asaas`, `ai-agent-action`,
    `nfe-token`, `generate-monthly-invoices` (com `_shared` atual).

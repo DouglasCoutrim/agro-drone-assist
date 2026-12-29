@@ -2,7 +2,9 @@
 // trial vencido e cancelamento ao fim do período pago.
 // Agendamento versionado: migration 20261228130000_rotina_bloqueio_pg_cron.sql
 // (pg_cron + pg_net chamando esta função com o segredo do Vault).
-// Cron exige webhook secret; sem secret, exige usuário validado e platform admin.
+// Cron exige segredo dedicado (OVERDUE_CRON_SECRET, guardado no Vault como
+// livreos_webhook_secret) ou, por compatibilidade, o WEBHOOK_SECRET dos
+// webhooks de pagamento. Sem nenhum dos dois, exige platform admin.
 // Mantém verify_jwt=true no config.toml para as chamadas agendadas.
 // Idempotente: update condicional ao status lido e auditoria só quando uma
 // linha muda — rodar duas vezes não duplica bloqueio nem auditoria.
@@ -11,6 +13,7 @@ import {
   deveBloquearPorInadimplencia,
   deveBloquearTrialVencido,
   deveEfetivarCancelamento,
+  segredoCronAutorizado,
   type OrgBloqueio,
 } from '../_shared/overdue-tenants.ts';
 
@@ -32,18 +35,24 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: corsHeadersRestricted });
   }
 
-  // Verificar webhook secret para autorização adicional
-  const secret = Deno.env.get('WEBHOOK_SECRET');
+  // Segredo dedicado do cron autoriza sozinho; WEBHOOK_SECRET continua
+  // aceito por compatibilidade (não trocar: é o dos webhooks de pagamento).
   const provided = req.headers.get('x-webhook-secret') || '';
-  if (secret && provided !== secret) {
+  const autorizacao = segredoCronAutorizado(
+    provided,
+    Deno.env.get('OVERDUE_CRON_SECRET'),
+    Deno.env.get('WEBHOOK_SECRET'),
+  );
+  if (autorizacao === 'recusado') {
     return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: corsHeadersRestricted });
   }
 
   try {
     const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
-    // A ausência do secret nunca pode liberar usuários comuns ou JWTs forjados.
-    // Com secret configurado, a chamada agendada já foi autorizada acima.
-    if (!secret) {
+    // Sem nenhum segredo configurado, a ausência nunca pode liberar usuários
+    // comuns ou JWTs forjados: exige platform admin. Com segredo válido, a
+    // chamada agendada já foi autorizada acima.
+    if (autorizacao === 'sem-segredo') {
       const userClient = createClient(
         Deno.env.get('SUPABASE_URL')!,
         Deno.env.get('SUPABASE_ANON_KEY')!,

@@ -3,6 +3,7 @@ import {
   deveBloquearPorInadimplencia,
   deveBloquearTrialVencido,
   deveEfetivarCancelamento,
+  segredoCronAutorizado,
 } from "../../supabase/functions/_shared/overdue-tenants";
 import { orgAccessDecision, userAccessDecision } from "../../supabase/functions/_shared/user-access";
 
@@ -145,5 +146,29 @@ describe("gate de empresa bloqueada no servidor", () => {
       agora,
     );
     expect(c.allowed).toBe(true);
+  });
+});
+
+describe("segredo dedicado do cron de bloqueio", () => {
+  it("segredo dedicado correto autoriza, mesmo sem WEBHOOK_SECRET conhecido", () => {
+    expect(segredoCronAutorizado("cron-secreto", "cron-secreto", "webhook-pagamento")).toBe("autorizado");
+    expect(segredoCronAutorizado("cron-secreto", "cron-secreto", undefined)).toBe("autorizado");
+  });
+
+  it("segredo errado ou ausente é recusado quando há segredo configurado", () => {
+    expect(segredoCronAutorizado("errado", "cron-secreto", "webhook-pagamento")).toBe("recusado");
+    expect(segredoCronAutorizado("", "cron-secreto", undefined)).toBe("recusado");
+    expect(segredoCronAutorizado("cron-secret", "cron-secreto", undefined)).toBe("recusado");
+    expect(segredoCronAutorizado("cron-secreto-extra", "cron-secreto", undefined)).toBe("recusado");
+  });
+
+  it("WEBHOOK_SECRET continua autorizando por compatibilidade", () => {
+    expect(segredoCronAutorizado("webhook-pagamento", "cron-secreto", "webhook-pagamento")).toBe("autorizado");
+    expect(segredoCronAutorizado("webhook-pagamento", undefined, "webhook-pagamento")).toBe("autorizado");
+  });
+
+  it("nenhum segredo configurado exige platform admin (sem-segredo)", () => {
+    expect(segredoCronAutorizado("qualquer", undefined, undefined)).toBe("sem-segredo");
+    expect(segredoCronAutorizado("", "", "")).toBe("sem-segredo");
   });
 });

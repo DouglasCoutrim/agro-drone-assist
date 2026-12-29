@@ -42,6 +42,41 @@ export function deveBloquearPorInadimplencia(
   return !competenciasEmAberto.every((c) => competenciasPagas.has(c));
 }
 
+/**
+ * Autorização da chamada agendada pelo header `x-webhook-secret`.
+ *
+ * O segredo dedicado `OVERDUE_CRON_SECRET` é o caminho normal: o valor do
+ * `WEBHOOK_SECRET` não é recuperável no painel e trocá-lo quebraria os
+ * webhooks de pagamento (Asaas/Mercado Pago) que usam o mesmo segredo. Por
+ * isso o dedicado autoriza sozinho e o `WEBHOOK_SECRET` continua aceito só
+ * por compatibilidade. Sem nenhum dos dois configurado, quem chama precisa
+ * ser platform admin (decisão de quem executa, fora desta função).
+ * Comparação em tempo constante e sem registrar segredo em log/erro.
+ */
+export function segredoCronAutorizado(
+  provided: string,
+  dedicatedSecret: string | undefined,
+  webhookSecret: string | undefined,
+): 'autorizado' | 'recusado' | 'sem-segredo' {
+  const configured = [dedicatedSecret, webhookSecret].filter(
+    (s): s is string => typeof s === 'string' && s.length > 0,
+  );
+  if (configured.length === 0) return 'sem-segredo';
+  const encoder = new TextEncoder();
+  const providedBytes = encoder.encode(provided);
+  let authorized = false;
+  for (const secret of configured) {
+    const secretBytes = encoder.encode(secret);
+    let diff = providedBytes.length ^ secretBytes.length;
+    const length = Math.max(providedBytes.length, secretBytes.length);
+    for (let i = 0; i < length; i++) {
+      diff |= (providedBytes[i] ?? 0) ^ (secretBytes[i] ?? 0);
+    }
+    if (diff === 0) authorized = true;
+  }
+  return authorized ? 'autorizado' : 'recusado';
+}
+
 /** Trial vencido vira bloqueado (uma vez: status já bloqueado não repete). */
 export function deveBloquearTrialVencido(org: OrgBloqueio, agora: Date, hoje: string): boolean {
   if (org.status !== 'trial' || !org.trial_ends_at) return false;
