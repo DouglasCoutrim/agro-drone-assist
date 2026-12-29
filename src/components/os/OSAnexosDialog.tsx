@@ -9,6 +9,7 @@ import { Camera, Image as ImageIcon, X, Loader2, Trash2, Lock } from "lucide-rea
 import { Link } from "react-router-dom";
 import { useFeatureAccess } from "@/hooks/useFeatureAccess";
 import { planUpgradeMessage } from "../../../supabase/functions/_shared/plan-features";
+import { useConfirm } from "@/hooks/useConfirm";
 
 interface Anexo {
   id: string;
@@ -41,6 +42,7 @@ export function OSAnexosDialog({
   isPlatformAdmin,
   onAnexosChange,
 }: OSAnexosDialogProps) {
+  const confirm = useConfirm();
   const [anexos, setAnexos] = useState<Anexo[]>([]);
   const [urlsAssinadas, setUrlsAssinadas] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
@@ -233,7 +235,13 @@ export function OSAnexosDialog({
   };
 
   const handleDeleteAnexo = async (anexoId: string) => {
-    const ok = window.confirm("Tem certeza que deseja excluir este anexo?");
+    const alvoNome = anexos.find((a) => a.id === anexoId)?.nome_arquivo || "este anexo";
+    const ok = await confirm({
+      title: "Excluir anexo?",
+      description: `"${alvoNome}" será apagado permanentemente desta OS. Esta ação não pode ser desfeita.`,
+      variant: "destructive",
+      confirmText: "Excluir anexo",
+    });
     if (!ok) return;
 
     try {

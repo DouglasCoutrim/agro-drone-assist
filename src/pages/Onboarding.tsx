@@ -36,7 +36,16 @@ export default function Onboarding() {
   const [planoSelecionado, setPlanoSelecionado] = useState<PublicPlanSlug>('bronze');
   const [ciclo, setCiclo] = useState<BillingCycle>('mensal');
   const [notasFiscais, setNotasFiscais] = useState(false);
-  const [etapa, setEtapa] = useState<'boas-vindas' | 'dados' | 'plano' | 'pagamento' | 'concluido'>('boas-vindas');
+  const [etapa, setEtapa] = useState<'boas-vindas' | 'perfil' | 'dados' | 'plano' | 'pagamento' | 'concluido'>('boas-vindas');
+  const [segmento, setSegmento] = useState(() => { try { return localStorage.getItem('livreos:segmento') ?? ''; } catch { return ''; } });
+  const [perfil, setPerfil] = useState(() => { try { return localStorage.getItem('livreos:perfil') ?? ''; } catch { return ''; } });
+  const salvarPerfil = () => {
+    try {
+      if (segmento) localStorage.setItem('livreos:segmento', segmento);
+      if (perfil) localStorage.setItem('livreos:perfil', perfil);
+    } catch { /* segue sem persistir */ }
+    setEtapa('dados');
+  };
 
   useEffect(() => {
     // Recupera dados do cadastro se vieram por query params
@@ -161,12 +170,49 @@ export default function Onboarding() {
                 </ul>
               </div>
               <div className="flex flex-col sm:flex-row gap-3 pt-4">
-                <Button variant="outline" onClick={() => setEtapa('dados')} className="flex-1">
+                <Button variant="outline" onClick={() => setEtapa('perfil')} className="flex-1">
                   Configurar agora
                 </Button>
                 <Button onClick={() => setEtapa('concluido')} className="flex-1">
                   Pular e acessar painel
                 </Button>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {etapa === 'perfil' && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Quem é você?</CardTitle>
+              <CardDescription>Duas perguntas rápidas para adaptar a experiência. Pode pular, nada aqui trava o uso.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-5">
+              <div>
+                <Label>O que sua empresa conserta ou vende?</Label>
+                <div className="mt-2 grid grid-cols-2 gap-2" role="group" aria-label="Segmento da empresa">
+                  {['Celulares', 'Eletrônicos', 'Informática', 'Drones agrícolas', 'Eletrodomésticos', 'Máquinas e motores', 'Bikes e scooters', 'Outro'].map((opcao) => (
+                    <button key={opcao} type="button" aria-pressed={segmento === opcao} onClick={() => setSegmento(opcao)}
+                      className={`min-h-11 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors ${segmento === opcao ? 'border-primary bg-primary text-primary-foreground' : 'border-border text-muted-foreground hover:border-primary/40'}`}>
+                      {opcao}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <Label>Como você trabalha hoje?</Label>
+                <div className="mt-2 grid gap-2" role="group" aria-label="Perfil de trabalho">
+                  {['Trabalho sozinho', 'Tenho técnicos na bancada', 'Tenho loja com balcão e equipe'].map((opcao) => (
+                    <button key={opcao} type="button" aria-pressed={perfil === opcao} onClick={() => setPerfil(opcao)}
+                      className={`min-h-11 rounded-lg border px-3 py-2 text-left text-sm font-semibold transition-colors ${perfil === opcao ? 'border-primary bg-primary text-primary-foreground' : 'border-border text-muted-foreground hover:border-primary/40'}`}>
+                      {opcao}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-3 pt-2">
+                <Button variant="outline" onClick={() => setEtapa('dados')} className="flex-1">Pular</Button>
+                <Button onClick={salvarPerfil} className="flex-1">Continuar</Button>
               </div>
             </CardContent>
           </Card>
@@ -190,7 +236,7 @@ export default function Onboarding() {
                 </div>
               </div>
               <div className="flex flex-col sm:flex-row gap-3 pt-4">
-                <Button variant="outline" onClick={() => setEtapa('boas-vindas')} className="flex-1">
+                <Button variant="outline" onClick={() => setEtapa('perfil')} className="flex-1">
                   Voltar
                 </Button>
                 <Button onClick={() => setEtapa('plano')} className="flex-1">

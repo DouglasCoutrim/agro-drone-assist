@@ -24,6 +24,7 @@ import { CsvImportExport, parseNumberBR, emptyToNull } from "@/components/CsvImp
 import { RecordList } from "@/components/record-list";
 import { useUrlState } from "@/hooks/useUrlState";
 import type { RecordColumn } from "@/lib/record-list.types";
+import { downloadCsv, searchVariants } from "@/lib/ux20";
 
 type Servico = Tables<"servicos">;
 
@@ -111,6 +112,7 @@ export default function Servicos() {
   });
 
   // --- Dados ---
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [servicos, setServicos] = useState<Servico[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -124,10 +126,12 @@ export default function Servicos() {
         .select("*", { count: "exact" })
         .eq("organization_id", organization.id);
 
-      // Busca textual
       if (search) {
-        query = query.ilike("descricao", `%${search}%`);
+        const variants = searchVariants(search);
+        query = query.or(variants.map((v) => `descricao.ilike.%${v}%`).join(","));
       }
+      if (typeof filters.preco_min === "number") query = query.gte("preco", filters.preco_min);
+      if (typeof filters.preco_max === "number") query = query.lte("preco", filters.preco_max);
 
       // Ordenação
       const sortField = sort || "descricao";
@@ -457,6 +461,16 @@ export default function Servicos() {
           filters={filters}
           onFilterChange={setFilters}
           onClearFilters={clearFilters}
+          filterDefs={[
+            { key: "preco_min", label: "Preço mínimo", type: "number" },
+            { key: "preco_max", label: "Preço máximo", type: "number" },
+          ]}
+          selectedIds={selectedIds}
+          onSelectionChange={setSelectedIds}
+          bulkActions={[{
+            label: "Exportar selecionados",
+            onClick: (items) => downloadCsv("servicos-selecionados", SERVICOS_CSV_COLUMNS, items.map((s) => [s.descricao, s.preco, s.tempo_estimado])),
+          }]}
           rowActions={rowActions}
           emptyMessage={search ? "Nenhum serviço encontrado" : "Nenhum serviço cadastrado"}
           emptyAction={{

@@ -534,3 +534,12 @@ select:focus-visible,
     transition: none;
   }
 }
+
+
+/* ux20-mobile: celular sem rolagem horizontal da página (item 19).
+   Tabelas largas rolam dentro do próprio cartão, nunca a tela inteira. */
+html, body { max-width: 100%; overflow-x: hidden; }
+img, video, canvas, svg { max-width: 100%; }
+@media (max-width: 767px) {
+  input, select, textarea { font-size: 16px; }
+}

@@ -158,7 +158,9 @@ export default function Orcamentos() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!await confirm({ title: 'Excluir orçamento', description: 'Esta ação não pode ser desfeita.', variant: 'destructive', confirmText: 'Excluir' })) return;
+    const orc = orcamentos.find((o) => o.id === id);
+    const nome = orc ? `${orc.equipamento || 'orçamento'}${orc.descricao ? ` — ${orc.descricao}` : ''}` : 'este orçamento';
+    if (!await confirm({ title: 'Excluir orçamento?', description: `"${nome}" será apagado permanentemente. Esta ação não pode ser desfeita.`, variant: 'destructive', confirmText: 'Excluir orçamento' })) return;
     try {
       const { error } = await supabase.from("orcamentos").delete().eq("id", id);
       if (error) throw error;
