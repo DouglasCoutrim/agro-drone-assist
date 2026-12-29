@@ -16,6 +16,8 @@ import { parseNfeXml, type NfeImport, type NfeParte } from "@/lib/nfe-xml";
 import { functionErrorMessage } from "@/lib/function-error";
 import { todayDateInput } from "@/lib/formatters";
 import { DevolucaoCompraDialog } from "@/components/fiscal/DevolucaoCompraDialog";
+import { FieldError, WorkProgress, fieldErrorProps } from "@/components/ui/ux-feedback";
+import { buildWorkSteps, validateAccessKey } from "@/lib/ux-feedback";
 
 type Finalidade = "revenda" | "uso_interno" | "ferramenta";
 type Linha = { idx: number; existenteId: string | null; qtdAtual: number; preco_venda: number; finalidade: Finalidade };
@@ -39,6 +41,9 @@ export default function ImportarXmlNfe() {
   const [linhas, setLinhas] = useState<Linha[]>([]);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string[] | null>(null);
+  const [etapaImportacao, setEtapaImportacao] = useState<number | null>(null);
+  const [itensFeitos, setItensFeitos] = useState(0);
+  const [chaveTocada, setChaveTocada] = useState(false);
   const org = organization?.id;
 
   const findParte = async (tabela: "fornecedores" | "transportadoras", p: NfeParte | null) => {
@@ -91,7 +96,8 @@ export default function ImportarXmlNfe() {
 
   const buscarPorChave = async () => {
     const chave = chaveBusca.replace(/\D/g, "");
-    if (chave.length !== 44) return toast.error("A chave de acesso precisa ter 44 números.");
+    setChaveTocada(true);
+    if (chave.length !== 44) return toast.error("Confira a chave destacada: ela precisa ter 44 números.");
     setBuscando(true);
     const { data, error } = await supabase.functions.invoke("nfes-recebidas", { body: { action: "buscar_chave", chave } });
     setBuscando(false);
@@ -118,9 +124,12 @@ export default function ImportarXmlNfe() {
   const processXml = async (text: string) => {
     if (!org) return;
     setDone(null);
+    setEtapaImportacao(0);
+    setItensFeitos(0);
     try {
       const n = parseNfeXml(text);
       setBusy(true);
+      setEtapaImportacao(1);
       const { data: itens } = await supabase.from("itens_estoque").select("id,codigo,gtin,descricao,quantidade").eq("organization_id", org);
       const all = itens || [];
       setLinhas(n.produtos.map((p, idx) => {
@@ -132,12 +141,14 @@ export default function ImportarXmlNfe() {
       setNota(n);
     } catch (e: any) {
       toast.error(e.message || "Não foi possível ler o XML.");
-    } finally { setBusy(false); }
+    } finally { setBusy(false); setEtapaImportacao(null); }
   };
 
   const confirmar = async () => {
     if (!nota || !org || !user) return;
     setBusy(true);
+    setEtapaImportacao(2);
+    setItensFeitos(0);
     const log: string[] = [];
     try {
       if (fornExiste) log.push(`Fornecedor ${nota.emitente.nome} já está cadastrado.`);
@@ -173,6 +184,7 @@ export default function ImportarXmlNfe() {
         valor_produtos: totalProd, valor_total: totalProd, created_by: user.id,
       }).select("id").single();
       if (ncErr) throw ncErr;
+      setEtapaImportacao(3);
       const motivo = `Entrada via NF-e nº ${nota.numero}`;
       for (const l of linhas) {
         const p = nota.produtos[l.idx];
@@ -205,6 +217,7 @@ export default function ImportarXmlNfe() {
           valor_total: p.valor_total > 0 ? p.valor_total : p.quantidade * p.custo_unitario,
         });
         if (itErr) throw itErr;
+        setItensFeitos((feitos) => feitos + 1);
       }
       if (nota.chave) {
         const { error: vincErr } = await db.from("notas_recebidas")
@@ -220,7 +233,7 @@ export default function ImportarXmlNfe() {
     } catch (e: any) {
       toast.error("Erro na importação: " + (e.message || e));
       setDone(log);
-    } finally { setBusy(false); }
+    } finally { setBusy(false); setEtapaImportacao(null); }
   };
 
   const ParteCard = ({ titulo, p, existe }: { titulo: string; p: NfeParte; existe: boolean }) => (
@@ -254,12 +267,24 @@ export default function ImportarXmlNfe() {
           </label>
         </CardContent></Card>
 
+        {etapaImportacao !== null ? (
+          <WorkProgress
+            title="Importando a nota fiscal"
+            steps={buildWorkSteps(["Ler o XML", "Conferir fornecedor e produtos", "Cadastrar fornecedor e nota de compra", "Dar entrada nos itens do estoque"], etapaImportacao, etapaImportacao === 3 && nota ? `${itensFeitos} de ${linhas.length} item(ns) processado(s)` : undefined)}
+            done={etapaImportacao === 3 ? itensFeitos : undefined}
+            total={etapaImportacao === 3 ? linhas.length : undefined}
+          />
+        ) : null}
+
         <Card><CardHeader className="pb-2"><CardTitle className="text-base">Buscar notas emitidas para a empresa</CardTitle></CardHeader>
           <CardContent className="space-y-4">
             <div className="flex flex-wrap items-end gap-3">
               <div className="flex-1 min-w-[260px]"><label className="text-xs text-muted-foreground">Chave de acesso</label>
                 <Input inputMode="numeric" className="font-mono" placeholder="44 números da chave" value={chaveBusca}
-                  onChange={(e) => setChaveBusca(e.target.value.replace(/\D/g, "").slice(0, 44))} onKeyDown={(e) => e.key === "Enter" && buscarPorChave()} /></div>
+                  onChange={(e) => setChaveBusca(e.target.value.replace(/\D/g, "").slice(0, 44))} onBlur={() => setChaveTocada(true)} onKeyDown={(e) => e.key === "Enter" && buscarPorChave()}
+                  {...fieldErrorProps(chaveTocada ? validateAccessKey(chaveBusca) : undefined, "chave-acesso-erro")} />
+                <p className="mt-1 text-xs text-muted-foreground tabular-nums">{chaveBusca.length} de 44 números</p>
+                <FieldError id="chave-acesso-erro" error={chaveTocada ? validateAccessKey(chaveBusca) : undefined} /></div>
               <Button onClick={buscarPorChave} disabled={buscando}>{buscando ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Search className="h-4 w-4 mr-2" />}Buscar</Button>
             </div>
             <div className="flex flex-wrap items-end gap-3">

@@ -15,8 +15,7 @@ import { Tables } from "@/integrations/supabase/types";
 import { useViaCep } from "@/hooks/useViaCep";
 import { UF_LIST } from "@/lib/constants";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { formatCpfCnpj, formatCep, formatPhone, getErrorMessage } from "@/lib/formatters";
-import { normalizarEmail, normalizarTexto } from "../../supabase/functions/_shared/postel";
+import { formatCpfCnpj, formatPhone, getErrorMessage } from "@/lib/formatters";
 import { documentoExibicao, telefoneExibicao } from "@/lib/ux-indicadores";
 import { useOrganization } from "@/hooks/useOrganization";
 import { useConfirm } from "@/hooks/useConfirm";
@@ -26,6 +25,8 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { RecordList } from "@/components/record-list";
 import { useUrlState } from "@/hooks/useUrlState";
 import type { RecordColumn } from "@/lib/record-list.types";
+import { FieldError, ProgressiveSection, fieldErrorProps } from "@/components/ui/ux-feedback";
+import { validateCep, validateDocument, validateEmail, validatePhone, validateRequiredText, type FieldErrors } from "@/lib/ux-feedback";
 
 const CLIENTES_CSV_COLUMNS = ["nome", "telefone", "email", "cpf_cnpj", "endereco", "cidade", "estado", "cep", "observacoes"];
 
@@ -91,6 +92,7 @@ export default function Clientes() {
   const [viewingCliente, setViewingCliente] = useState<Cliente | null>(null);
   const [formLoading, setFormLoading] = useState(false);
   const [duplicateWarning, setDuplicateWarning] = useState<string | null>(null);
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
 
   const [formData, setFormData] = useState({
     nome: "", telefone: "", email: "", cpf_cnpj: "",
@@ -102,6 +104,18 @@ export default function Clientes() {
     () => !!editingCliente || Object.values(formData).some(value => String(value || "").trim() !== ""),
     [editingCliente, formData]
   );
+
+  const fieldErrors: FieldErrors<string> = {
+    nome: validateRequiredText(formData.nome, "o nome", 3),
+    telefone: validatePhone(formData.telefone, true),
+    email: validateEmail(formData.email),
+    cpf_cnpj: validateDocument(formData.cpf_cnpj),
+    cep: validateCep(formData.cep),
+    codigo_municipio: formData.codigo_municipio && formData.codigo_municipio.length !== 7 ? "Código IBGE tem 7 números." : undefined,
+    inscricao_estadual: formData.indicador_ie === 1 && !formData.inscricao_estadual.trim() ? "Informe a inscrição estadual do contribuinte." : undefined,
+  };
+  const showError = (field: string) => touched[field] ? fieldErrors[field] : undefined;
+  const markTouched = (field: string) => setTouched((prev) => ({ ...prev, [field]: true }));
 
   // --- Estado de listagem via URL ---
   const {
@@ -191,8 +205,8 @@ export default function Clientes() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (formData.nome.length < 3) { toast.error("Nome muito curto (mínimo 3 caracteres)"); return; }
-    if (!formData.telefone) { toast.error("Informe o telefone"); return; }
+    setTouched({ nome: true, telefone: true, email: true, cpf_cnpj: true, cep: true, codigo_municipio: true, inscricao_estadual: true });
+    if (Object.values(fieldErrors).some(Boolean)) { toast.error("Confira os campos destacados no formulário."); return; }
     const faltando = validarClienteFiscal(formData as any);
     if (faltando.length) { toast.error("Preencha os dados exigidos pela nota fiscal", { description: faltando.join(" • "), duration: 10000 }); return; }
 
@@ -223,6 +237,7 @@ export default function Clientes() {
       indicador_ie: (cliente as any).indicador_ie ?? 9, inscricao_estadual: (cliente as any).inscricao_estadual || "",
     });
     setDuplicateWarning(null);
+    setTouched({});
     setDialogOpen(true);
   };
 
@@ -258,6 +273,7 @@ export default function Clientes() {
     setFormData({ nome: "", telefone: "", email: "", cpf_cnpj: "", endereco: "", cidade: "", estado: "", cep: "", observacoes: "", numero: "", complemento: "", bairro: "", codigo_municipio: "", indicador_ie: 9, inscricao_estadual: "" });
     setEditingCliente(null);
     setDuplicateWarning(null);
+    setTouched({});
   };
 
   const requestCloseDialog = async () => {
@@ -324,18 +340,18 @@ export default function Clientes() {
                 filename="clientes"
                 onImported={() => { fetchClientes(); fetchStats(); }}
                 transformRow={(row) => {
-                  const nome = normalizarTexto(row.nome);
-                  const telefone = formatPhone(row.telefone || "");
+                  const nome = (row.nome || "").trim();
+                  const telefone = (row.telefone || "").trim();
                   if (!nome || !telefone) return null;
                   return {
                     nome,
                     telefone,
-                    email: emptyToNull(normalizarEmail(row.email)),
-                    cpf_cnpj: emptyToNull(row.cpf_cnpj ? formatCpfCnpj(row.cpf_cnpj) : ""),
+                    email: emptyToNull(row.email),
+                    cpf_cnpj: emptyToNull(row.cpf_cnpj),
                     endereco: emptyToNull(row.endereco),
-                    cidade: emptyToNull(normalizarTexto(row.cidade)),
-                    estado: emptyToNull(normalizarTexto(row.estado).toUpperCase()),
-                    cep: emptyToNull(row.cep ? formatCep(row.cep) : ""),
+                    cidade: emptyToNull(row.cidade),
+                    estado: emptyToNull(row.estado),
+                    cep: emptyToNull(row.cep),
                     observacoes: emptyToNull(row.observacoes),
                   };
                 }}
@@ -354,31 +370,36 @@ export default function Clientes() {
                       <DialogSection title="Dados do cliente" className="space-y-4">
                       <div className="space-y-2">
                         <Label required>Nome</Label>
-                        <Input value={formData.nome} onChange={(e) => setFormData({ ...formData, nome: e.target.value })} placeholder="Nome completo ou razão social" required />
+                        <Input value={formData.nome} onChange={(e) => setFormData({ ...formData, nome: e.target.value })} onBlur={() => markTouched("nome")} placeholder="Nome completo ou razão social" required {...fieldErrorProps(showError("nome"), "cliente-nome-erro")} />
+                        <FieldError id="cliente-nome-erro" error={showError("nome")} />
                       </div>
                       <div className="space-y-2">
                         <Label required>Telefone</Label>
-                        <Input value={formData.telefone} onChange={(e) => setFormData({ ...formData, telefone: formatPhone(e.target.value) })} placeholder="(00) 00000-0000" required />
+                        <Input value={formData.telefone} onChange={(e) => setFormData({ ...formData, telefone: formatPhone(e.target.value) })} onBlur={() => markTouched("telefone")} placeholder="(00) 00000-0000" required {...fieldErrorProps(showError("telefone"), "cliente-telefone-erro")} />
+                        <FieldError id="cliente-telefone-erro" error={showError("telefone")} />
                       </div>
                       <div className="space-y-2">
                         <Label>E-mail</Label>
-                        <Input type="email" value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} placeholder="email@exemplo.com" />
+                        <Input type="email" value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} onBlur={() => markTouched("email")} placeholder="email@exemplo.com" {...fieldErrorProps(showError("email"), "cliente-email-erro")} />
+                        <FieldError id="cliente-email-erro" error={showError("email")} />
                       </div>
                       <div className="space-y-2">
                         <Label>CPF/CNPJ</Label>
-                        <Input value={formData.cpf_cnpj} onChange={(e) => { const val = formatCpfCnpj(e.target.value); setFormData({ ...formData, cpf_cnpj: val }); checkDuplicate(val); }} placeholder="000.000.000-00 ou 00.000.000/0000-00" />
+                        <Input value={formData.cpf_cnpj} onChange={(e) => { const val = formatCpfCnpj(e.target.value); setFormData({ ...formData, cpf_cnpj: val }); checkDuplicate(val); }} onBlur={() => markTouched("cpf_cnpj")} placeholder="000.000.000-00 ou 00.000.000/0000-00" />
                         {duplicateWarning && <p className="text-xs text-warning">{duplicateWarning}</p>}
+                        <FieldError id="cliente-documento-erro" error={showError("cpf_cnpj")} />
                       </div>
                       </DialogSection>
-                      <DialogSection title="Endereço" className="space-y-4">
+                      <ProgressiveSection title="Endereço" description="Opcional agora; abra para completar ou buscar pelo CEP." defaultOpen={Boolean(editingCliente && (formData.endereco || formData.cidade || formData.cep))}>
                       <div className="space-y-2">
                         <Label>CEP</Label>
                         <div className="flex gap-2">
-                          <Input value={formData.cep} onChange={(e) => { const v = e.target.value; setFormData(f => ({ ...f, cep: v })); if (v.replace(/\D/g, "").length === 8) fetchCep(v).then(res => { if (res) setFormData(f => ({ ...f, endereco: res.logradouro || f.endereco, cidade: res.localidade || f.cidade, estado: res.uf || f.estado, bairro: res.bairro || f.bairro, codigo_municipio: res.ibge || f.codigo_municipio })); }); }} placeholder="00000-000" maxLength={9} />
+                          <Input value={formData.cep} onChange={(e) => { const v = e.target.value; setFormData(f => ({ ...f, cep: v })); if (v.replace(/\D/g, "").length === 8) fetchCep(v).then(res => { if (res) setFormData(f => ({ ...f, endereco: res.logradouro || f.endereco, cidade: res.localidade || f.cidade, estado: res.uf || f.estado, bairro: res.bairro || f.bairro, codigo_municipio: res.ibge || f.codigo_municipio })); }); }} placeholder="00000-000" maxLength={9} onBlur={() => markTouched("cep")} {...fieldErrorProps(showError("cep"), "cliente-cep-erro")} />
                           <Button type="button" variant="outline" onClick={() => fetchCep(formData.cep).then(res => { if (res) { setFormData(f => ({ ...f, endereco: res.logradouro || f.endereco, cidade: res.localidade || f.cidade, estado: res.uf || f.estado, bairro: res.bairro || f.bairro, codigo_municipio: res.ibge || f.codigo_municipio })); } })} disabled={cepLoading || !formData.cep}>
                             {cepLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <MapPin className="h-4 w-4" />}
                           </Button>
                         </div>
+                        <FieldError id="cliente-cep-erro" error={showError("cep")} />
                       </div>
                       <div className="space-y-2">
                         <Label>Logradouro</Label>
@@ -394,14 +415,14 @@ export default function Clientes() {
                         <div className="space-y-2"><Label>Estado</Label><Select value={formData.estado} onValueChange={(v) => setFormData({ ...formData, estado: v })}><SelectTrigger><SelectValue placeholder="UF" /></SelectTrigger><SelectContent>{UF_LIST.map(uf => <SelectItem key={uf} value={uf}>{uf}</SelectItem>)}</SelectContent></Select></div>
                       </div>
                       <div className="space-y-2"><Label>Código IBGE do município</Label><Input value={formData.codigo_municipio} onChange={(e) => setFormData({ ...formData, codigo_municipio: e.target.value.replace(/\D/g, "").slice(0, 7) })} placeholder="Preenchido pelo CEP (7 dígitos)" inputMode="numeric" maxLength={7} /></div>
-                      </DialogSection>
-                      <DialogSection title="Dados para nota fiscal" className="space-y-4">
+                      </ProgressiveSection>
+                      <ProgressiveSection title="Dados para nota fiscal" description="Abra quando o cliente pedir nota ou for contribuinte." defaultOpen={Boolean(formData.cpf_cnpj || formData.inscricao_estadual)} badge={formData.cpf_cnpj ? "Documento informado" : undefined}>
                       <div className="grid grid-cols-2 gap-4">
                         <div className="space-y-2"><Label>Contribuinte de ICMS?</Label><Select value={String(formData.indicador_ie)} onValueChange={(v) => setFormData({ ...formData, indicador_ie: Number(v) })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="9">Não contribuinte</SelectItem><SelectItem value="1">Contribuinte (com IE)</SelectItem><SelectItem value="2">Contribuinte isento</SelectItem></SelectContent></Select></div>
                         <div className="space-y-2"><Label>Inscrição estadual</Label><Input value={formData.inscricao_estadual} onChange={(e) => setFormData({ ...formData, inscricao_estadual: e.target.value })} disabled={formData.indicador_ie !== 1} /></div>
                       </div>
                       <div className="space-y-2"><Label>Observações</Label><Textarea value={formData.observacoes} onChange={(e) => setFormData({ ...formData, observacoes: e.target.value })} rows={3} placeholder="Observações gerais..." /></div>
-                      </DialogSection>
+                      </ProgressiveSection>
                     </form>
                   </div>
                   <DialogFooter>

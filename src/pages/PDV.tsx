@@ -21,6 +21,8 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { FieldError, WorkProgress } from "@/components/ui/ux-feedback";
+import { buildWorkSteps } from "@/lib/ux-feedback";
 
 // Campo de valor em reais (mostra o prefixo R$)
 function MoneyInput({ value, onChange, className }: { value: number; onChange: (v: number) => void; className?: string }) {
@@ -92,6 +94,8 @@ export default function PDV() {
   // Usado só no crédito: 1x = à vista no cartão; acima disso vira parcelamento na NF-e.
   const [parcelas, setParcelas] = useState(1);
   const [saving, setSaving] = useState(false);
+  const [savingStep, setSavingStep] = useState(0);
+  const [emitindoNota, setEmitindoNota] = useState(false);
   const [frequentes, setFrequentes] = useState<ProdutoPdv[]>([]);
   const [frequentesTitulo, setFrequentesTitulo] = useState("Itens frequentes");
   const buscaRef = useRef<HTMLInputElement>(null);
@@ -245,6 +249,8 @@ export default function PDV() {
     if (emitirNotaFiscal && linhas.some((l) => l.servico)) return toast.error("Nota fiscal não permitida", { description: MSG_NFE_COM_SERVICO, duration: 10000 });
     if (forma === "dinheiro" && recebido > 0 && recebido < total) return toast.error("Valor recebido menor que o total");
     setSaving(true);
+    setEmitindoNota(emitirNotaFiscal);
+    setSavingStep(0);
     try {
       const itens = linhas.map((l) => { const c = calc(l); return {
         produto_id: l.servico ? null : l.produto_id, servico_id: l.servico ? l.produto_id.replace("svc:", "") : null,
@@ -269,6 +275,7 @@ export default function PDV() {
         },
       } as any, itens as any);
 
+      setSavingStep(1);
       if (emitirNotaFiscal) {
         try {
           const { error } = await supabase.functions.invoke("emitir-nfe-venda", { body: { action: "emitir", venda_id: venda.id } });
@@ -291,7 +298,7 @@ export default function PDV() {
       setLinhas([]); setCliente(null); setRecebido(0); setParcelas(1);
     } catch (err: any) {
       toast.error(err?.message || "Não foi possível finalizar a venda");
-    } finally { setSaving(false); }
+    } finally { setSaving(false); setSavingStep(0); }
   };
 
   // F2 finaliza a venda em qualquer lugar da tela
@@ -480,7 +487,9 @@ export default function PDV() {
               )}
             </div>
           )}
-          {forma === "dinheiro" && <div><Label>Valor recebido</Label><MoneyInput value={recebido} onChange={setRecebido} className="h-10 pl-7 pr-3" /></div>}
+          {forma === "dinheiro" && <div><Label>Valor recebido</Label><MoneyInput value={recebido} onChange={setRecebido} className="h-10 pl-7 pr-3" />
+            <FieldError error={recebido > 0 && recebido < total ? `Faltam ${formatCurrency(total - recebido)} para fechar o total.` : undefined} />
+          </div>}
           <div className="space-y-1 text-sm">
             <div className="flex justify-between"><span>Subtotal</span><span>{formatCurrency(subtotal)}</span></div>
             <div className="flex justify-between text-destructive"><span>Descontos</span><span>-{formatCurrency(descontos)}</span></div>
@@ -494,6 +503,12 @@ export default function PDV() {
               Recibo é só um comprovante da venda, <strong>sem nota fiscal</strong> e sem valor fiscal.
             </p>
           </div>
+          {saving ? (
+            <WorkProgress
+              title="Finalizando a venda"
+              steps={buildWorkSteps(["Salvar a venda e os itens", emitindoNota ? "Enviar a NF-e" : "Gerar o recibo"], savingStep, "Não feche esta tela.")}
+            />
+          ) : null}
           <div className="grid grid-cols-1 gap-2">
             <Button
               variant={cliente ? "default" : "outline"}
