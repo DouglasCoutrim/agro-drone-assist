@@ -44,6 +44,8 @@ const renderRecordList = (props: Partial<RecordListProps<Item>>) => {
       onSearchChange={props.onSearchChange ?? vi.fn()}
       debounceMs={props.debounceMs ?? 0}
       rowActions={props.rowActions ?? []}
+      mobileCard={props.mobileCard}
+      mobilePrimaryAction={props.mobilePrimaryAction}
       emptyMessage="Nenhum registro encontrado"
       title="Teste"
     />
@@ -112,6 +114,21 @@ describe("RecordList", () => {
     renderRecordList({ onPageChange, pageSize: 1 });
     fireEvent.click(screen.getByRole("button", { name: "Página 2" }));
     expect(onPageChange).toHaveBeenCalledWith(2);
+  });
+
+  it("renderiza cartão mobile com ação principal e ação fixa", () => {
+    const onView = vi.fn();
+    const onCreate = vi.fn();
+    renderRecordList({
+      mobileCard: (item) => <div><strong>{item.nome}</strong><span>{item.status}</span></div>,
+      rowActions: [{ label: "Ver detalhes", onClick: onView }],
+      mobilePrimaryAction: { label: "Novo item", onClick: onCreate },
+    });
+    expect(screen.getByLabelText("Lista em cartões")).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: "Ver detalhes" })[0]);
+    expect(onView).toHaveBeenCalledWith(items[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Novo item" }));
+    expect(onCreate).toHaveBeenCalledTimes(1);
   });
 
   it("aplica debounce na busca quando debounceMs > 0", () => {
