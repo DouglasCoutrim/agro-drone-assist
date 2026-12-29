@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
 import { useNavigate } from "react-router-dom";
 import { cn } from "@/lib/utils";
+import { ListSkeleton } from "@/components/ui/content-skeleton";
 
 interface SearchResult {
   id: string;
@@ -43,7 +44,7 @@ export function GlobalSearch() {
 
   useEffect(() => {
     if (open) {
-      setTimeout(() => inputRef.current?.focus(), 100);
+      requestAnimationFrame(() => inputRef.current?.focus());
     } else {
       setQuery("");
       setResults([]);
@@ -112,7 +113,7 @@ export function GlobalSearch() {
 
   // Debounce
   useEffect(() => {
-    const timer = setTimeout(() => doSearch(query), 300);
+    const timer = setTimeout(() => doSearch(query), 120);
     return () => clearTimeout(timer);
   }, [query, doSearch]);
 
@@ -164,9 +165,7 @@ export function GlobalSearch() {
               Digite pelo menos 2 caracteres para buscar
             </div>
           ) : loading ? (
-            <div className="px-4 py-6 text-center text-sm text-muted-foreground animate-pulse">
-              Buscando...
-            </div>
+            <div className="px-4 py-4"><ListSkeleton rows={3} label="Buscando resultados" /></div>
           ) : results.length === 0 ? (
             <div className="px-4 py-6 text-center text-sm text-muted-foreground">
               Nenhum resultado para "{query}"
@@ -185,7 +184,7 @@ export function GlobalSearch() {
                     <button
                       key={item.id}
                       onClick={() => handleResultClick(item)}
-                      className="w-full flex items-center gap-3 px-4 py-3 hover:bg-muted/50 transition-colors text-left border-b border-border/20 last:border-b-0"
+                      className="w-full flex items-center gap-3 px-4 py-3 touch-manipulation hover:bg-muted/50 active:bg-muted transition-colors duration-75 text-left border-b border-border/20 last:border-b-0"
                     >
                       <div className={cn("p-1.5 rounded", config.bg)}>
                         <Icon className={cn("h-3.5 w-3.5", config.color)} />

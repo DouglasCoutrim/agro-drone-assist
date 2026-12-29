@@ -25,6 +25,7 @@ import { UpgradePlanModal } from "@/components/UpgradePlanModal";
 import { useConfirm } from "@/hooks/useConfirm";
 import { CommissionEditor } from "@/components/commission/CommissionEditor";
 import type { UserPermissions } from "@/hooks/usePermissions";
+import { ListSkeleton } from "@/components/ui/content-skeleton";
 
 type Profile = Tables<"profiles">;
 
@@ -397,7 +398,7 @@ export default function Equipe() {
           </CardHeader>
           <CardContent>
             {loading ? (
-              <div className="flex items-center justify-center py-8"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
+              <ListSkeleton label="Carregando equipe" />
             ) : users.length === 0 ? (
               <div className="text-center py-8 text-muted-foreground"><Users className="h-12 w-12 mx-auto mb-4 opacity-50" /><p>Nenhum membro encontrado</p></div>
             ) : (

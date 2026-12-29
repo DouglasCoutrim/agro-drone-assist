@@ -19,6 +19,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Tables } from "@/integrations/supabase/types";
 import { formatCurrency } from "@/lib/formatters";
 import { useOrganization } from "@/hooks/useOrganization";
+import { ListSkeleton } from "@/components/ui/content-skeleton";
 
 type Cliente = Tables<"clientes">;
 
@@ -232,7 +233,7 @@ export default function Cobrancas() {
             <Card className="shadow-soft">
               <CardContent className="p-0">
                 {loading ? (
-                  <div className="flex items-center justify-center py-8"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>
+                  <div className="p-4"><ListSkeleton label="Carregando cobranças" /></div>
                 ) : (
                   <div className="divide-y divide-border">
                     {pagination.items.map((p) => {
