@@ -268,14 +268,14 @@ export function RecordList<T>({
                       key={def.key}
                       value={value === null || value === undefined ? "" : String(value)}
                       onValueChange={(v) => {
-                        onFilterChange({ ...filters, [def.key]: v === "" ? null : v });
+                        onFilterChange({ ...filters, [def.key]: v === "__all__" ? null : v });
                       }}
                     >
                       <SelectTrigger className="h-10 min-h-10 w-[150px]" aria-label={def.label}>
                         <SelectValue placeholder={def.label} />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="" key="__all__">Todos</SelectItem>
+                        <SelectItem value="__all__" key="__all__">Todos</SelectItem>
                         {def.options?.map((opt) => (
                           <SelectItem key={opt.value} value={opt.value}>
                             {opt.label}
@@ -291,14 +291,14 @@ export function RecordList<T>({
                       key={def.key}
                       value={value === true ? "true" : value === false ? "false" : ""}
                       onValueChange={(v) => {
-                        onFilterChange({ ...filters, [def.key]: v === "" ? null : v === "true" });
+                        onFilterChange({ ...filters, [def.key]: v === "__all__" ? null : v === "true" });
                       }}
                     >
                       <SelectTrigger className="h-8 w-[140px]">
                         <SelectValue placeholder={def.label} />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="" key="__all__">Todos</SelectItem>
+                        <SelectItem value="__all__" key="__all__">Todos</SelectItem>
                         <SelectItem value="true" key="__true__">Sim</SelectItem>
                         <SelectItem value="false" key="__false__">Não</SelectItem>
                       </SelectContent>
