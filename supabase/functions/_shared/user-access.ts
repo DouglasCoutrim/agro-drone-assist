@@ -19,6 +19,8 @@ export interface UserAccessInput {
   blockedHrefs: readonly string[];
   orgStatus: string | null;
   trialEndsAt: string | null;
+  isVip?: boolean | null;
+  cortesiaAte?: string | null;
 }
 
 export interface UserAccessDecision {
@@ -31,7 +33,10 @@ export function orgAccessDecision(
   orgStatus: string | null,
   trialEndsAt: string | null,
   now: Date = new Date(),
+  isenta = false,
 ): UserAccessDecision {
+  // VIP/cortesia vigente nunca é barrado, mesmo se o status ficou para trás.
+  if (isenta) return { allowed: true, message: null };
   if (orgStatus === 'blocked' || orgStatus === 'canceled') {
     return {
       allowed: false,
@@ -56,7 +61,9 @@ export function userAccessDecision(
   options: { allowedRoles: readonly string[]; href?: string },
   now: Date = new Date(),
 ): UserAccessDecision {
-  const org = orgAccessDecision(input.orgStatus, input.trialEndsAt, now);
+  const hoje = now.toISOString().slice(0, 10);
+  const isenta = input.isVip === true || (!!input.cortesiaAte && String(input.cortesiaAte).slice(0, 10) >= hoje);
+  const org = orgAccessDecision(input.orgStatus, input.trialEndsAt, now, isenta);
   if (!org.allowed) return org;
   if (!input.roles.some((r) => options.allowedRoles.includes(r))) {
     return { allowed: false, message: 'Sem permissão para executar esta ação.' };
@@ -98,7 +105,7 @@ export async function verificarAcessoUsuario(
   const [rolesRes, permsRes, orgRes] = await Promise.all([
     admin.from('user_roles').select('role').eq('user_id', userId),
     admin.from('user_permissions').select('rotas_bloqueadas').eq('user_id', userId).maybeSingle(),
-    admin.from('organizations').select('status, trial_ends_at').eq('id', orgId).maybeSingle(),
+    admin.from('organizations').select('status, trial_ends_at, is_vip, cortesia_ate').eq('id', orgId).maybeSingle(),
   ]);
   if (rolesRes.error) throw new Error(`falha ao verificar papéis: ${rolesRes.error.message}`);
   if (permsRes.error) throw new Error(`falha ao verificar permissões: ${permsRes.error.message}`);
@@ -107,11 +114,11 @@ export async function verificarAcessoUsuario(
   const roles = ((rolesRes.data as { role: string }[] | null) ?? []).map((r) => r.role);
   const blockedHrefs =
     ((permsRes.data as { rotas_bloqueadas?: string[] } | null)?.rotas_bloqueadas) ?? [];
-  const org = orgRes.data as { status: string | null; trial_ends_at: string | null } | null;
+  const org = orgRes.data as { status: string | null; trial_ends_at: string | null; is_vip?: boolean | null; cortesia_ate?: string | null } | null;
   if (!org) return { allowed: false, message: 'Empresa não encontrada.' };
 
   return userAccessDecision(
-    { roles, blockedHrefs, orgStatus: org.status, trialEndsAt: org.trial_ends_at },
+    { roles, blockedHrefs, orgStatus: org.status, trialEndsAt: org.trial_ends_at, isVip: org.is_vip, cortesiaAte: org.cortesia_ate },
     options,
   );
 }

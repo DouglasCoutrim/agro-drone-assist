@@ -143,7 +143,19 @@ Deno.serve(async (req) => {
           created++;
           results.push({ organization_id: org.id, org: org.name, paymentUrl, chargeCreated: !!asaasChargeId });
         }
+      } else if ((insErr as { code?: string }).code === '23505') {
+        // Corrida com outra execução: a fatura da competência já existe
+        // (índice único). Desfaz a cobrança criada agora para não duplicar.
+        skipped++;
+        if (asaas && asaasChargeId) {
+          await fetch(`${asaas.base}/payments/${asaasChargeId}`, {
+            method: 'DELETE',
+            headers: { access_token: asaas.chave },
+          }).catch((e) => console.error('[generate-monthly-invoices] falha ao desfazer cobrança duplicada', org.id, e));
+        }
       } else {
+        failed++;
+        errors.push(`${org.name}: falha ao gravar a fatura (${insErr.message})`);
         console.error('[generate-monthly-invoices] falha ao inserir fatura', org.id, insErr);
       }
     }

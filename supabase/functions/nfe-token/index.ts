@@ -1,6 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeaders } from '../_shared/cors.ts';
 import { focusErrorMessage, focusRequest } from '../_shared/focus-nfe.ts';
+import { verificarAcessoUsuario } from '../_shared/user-access.ts';
 
 /**
  * Troca do token da Focus NFe.
@@ -71,6 +72,11 @@ Deno.serve(async (req) => {
     }
     const orgId = profile?.organization_id as string | undefined;
     if (!orgId) return json({ error: 'Usuário sem empresa vinculada' }, 400);
+
+    // Trocar credencial fiscal é escrita sensível: empresa bloqueada,
+    // cancelada ou com trial vencido não altera a configuração.
+    const acesso = await verificarAcessoUsuario(admin, userId, orgId, { allowedRoles: ['admin'] });
+    if (!acesso.allowed) return json({ error: acesso.message }, 403);
 
     const body = await req.json().catch(() => ({}));
     const action = body?.action as string | undefined;

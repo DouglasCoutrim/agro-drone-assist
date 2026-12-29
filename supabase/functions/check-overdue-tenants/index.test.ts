@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 
 // Execute the actual Deno handler with isolated auth/database doubles.
 const source = readFileSync(new URL('./index.ts', import.meta.url), 'utf8')
-  .replace(/^import .*createClient.*;\r?\n/m, '');
+  .replace(/^import .*createClient.*;\r?\n/m, '')
+  .replace(/^import \{[\s\S]*?\} from '..\/_shared\/overdue-tenants\.ts';\r?\n/m, '');
 
 function setup({ secret, user = null, authError = null, member = null, roleError = null }: {
   secret?: string; user?: { id: string } | null; authError?: unknown;
@@ -27,7 +28,11 @@ function setup({ secret, user = null, authError = null, member = null, roleError
   };
   // Only the import is replaced; all authorization and business code stays intact.
   const transpiled = new Bun.Transpiler({ loader: 'ts' }).transformSync(source);
-  new Function('Deno', 'createClient', transpiled)(deno, () => ({ from, auth: { getUser } }));
+  new Function(
+    'Deno', 'createClient',
+    'deveBloquearPorInadimplencia', 'deveBloquearTrialVencido', 'deveEfetivarCancelamento',
+    transpiled,
+  )(deno, () => ({ from, auth: { getUser } }), () => false, () => false, () => false);
   const call = (headers: Record<string, string> = { authorization: 'Bearer test-token' }) =>
     handler(new Request('https://example.test/check', { method: 'POST', headers }));
   return { call, tables, getUser };
