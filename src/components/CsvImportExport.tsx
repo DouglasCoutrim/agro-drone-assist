@@ -11,7 +11,8 @@ import {
 import { Download, Upload, FileDown, FileSpreadsheet, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { normalizarCabecalhoCsv, parseValorTolerante } from "../../supabase/functions/_shared/postel";
+import { WorkProgress } from "@/components/ui/ux-feedback";
+import { buildWorkSteps } from "@/lib/ux-feedback";
 
 type ImportableTable = "clientes" | "itens_estoque" | "servicos";
 
@@ -42,6 +43,7 @@ export function CsvImportExport({
 }: CsvImportExportProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+  const [progresso, setProgresso] = useState<{ etapa: number; feitos: number; total: number; detalhe: string } | null>(null);
 
   const downloadCsv = (csv: string, name: string) => {
     const blob = new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8" });
@@ -96,20 +98,16 @@ export function CsvImportExport({
       return;
     }
     setBusy(true);
-    const t = toast.loading("Importando dados...");
+    setProgresso({ etapa: 0, feitos: 0, total: 0, detalhe: `Lendo ${file.name}` });
+    const t = toast.loading("Lendo o arquivo CSV...");
     Papa.parse<Record<string, string>>(file, {
       header: true,
       skipEmptyLines: true,
-      transformHeader: (h) => normalizarCabecalhoCsv(h, templateColumns, {
-        nome_completo: "nome", cliente: "nome", razao_social: "nome",
-        celular: "telefone", whatsapp: "telefone", fone: "telefone",
-        documento: "cpf_cnpj", cpf: "cpf_cnpj", cnpj: "cpf_cnpj",
-        "e-mail": "email", endereco_completo: "endereco", uf: "estado",
-        produto: "descricao", item: "descricao", servico: "descricao",
-        preco_de_venda: "preco_venda", valor: "preco", quantidade_em_estoque: "quantidade",
-      }) ?? h.trim(),
+      transformHeader: (h) => h.trim(),
       complete: async (results) => {
         try {
+          setProgresso({ etapa: 1, feitos: 0, total: results.data.length, detalhe: `${results.data.length} linha(s) encontrada(s); conferindo campos obrigatórios` });
+          toast.loading("Conferindo as linhas do arquivo...", { id: t });
           const rows = results.data
             .map((r) => (transformRow ? transformRow(r) : r))
             .filter((r): r is Record<string, any> => !!r && Object.keys(r).length > 0)
@@ -123,12 +121,16 @@ export function CsvImportExport({
           }
 
           let imported = 0;
+          setProgresso({ etapa: 2, feitos: 0, total: rows.length, detalhe: `${rows.length} registro(s) válido(s) para salvar` });
+          toast.loading(`Salvando 0 de ${rows.length} registros...`, { id: t });
           const BATCH = 500;
           for (let i = 0; i < rows.length; i += BATCH) {
             const chunk = rows.slice(i, i + BATCH);
             const { error } = await supabase.from(tableName).insert(chunk as any);
             if (error) throw error;
             imported += chunk.length;
+            setProgresso({ etapa: 2, feitos: imported, total: rows.length, detalhe: "Salvando em lotes; não feche esta tela" });
+            toast.loading(`Salvando ${imported} de ${rows.length} registros...`, { id: t });
           }
           toast.success(`${imported} registros importados!`, { id: t });
           onImported?.();
@@ -136,11 +138,13 @@ export function CsvImportExport({
           toast.error("Erro na importação: " + (err.message || err), { id: t });
         } finally {
           setBusy(false);
+          setProgresso(null);
         }
       },
       error: (err) => {
         toast.error("Erro ao ler CSV: " + err.message, { id: t });
         setBusy(false);
+        setProgresso(null);
       },
     });
   };
@@ -181,6 +185,16 @@ export function CsvImportExport({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      {progresso ? (
+        <div className="fixed bottom-4 right-4 z-[210] w-[min(92vw,360px)] shadow-lg">
+          <WorkProgress
+            title="Importando CSV"
+            steps={buildWorkSteps(["Ler o arquivo", "Conferir as linhas", "Salvar os registros"], progresso.etapa, progresso.detalhe)}
+            done={progresso.etapa === 2 ? progresso.feitos : undefined}
+            total={progresso.etapa === 2 ? progresso.total : undefined}
+          />
+        </div>
+      ) : null}
     </>
   );
 }
@@ -188,8 +202,10 @@ export function CsvImportExport({
 // ---------- Helpers de transformação ----------
 
 /** Converte "1.234,56" / "150,00" / "150" / "" em número. */
-export function parseNumberBR(v: unknown): number {
-  const n = parseValorTolerante(v);
+export function parseNumberBR(v: any): number {
+  if (v === null || v === undefined || v === "") return 0;
+  const s = String(v).trim().replace(/\s/g, "").replace(/\./g, "").replace(",", ".");
+  const n = Number(s);
   return Number.isFinite(n) ? n : 0;
 }
 

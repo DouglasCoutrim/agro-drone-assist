@@ -32,6 +32,8 @@ import { RecordList } from "@/components/record-list";
 import { useUrlState } from "@/hooks/useUrlState";
 import type { RecordColumn } from "@/lib/record-list.types";
 import { calcularKpisEstoque, type ItemEstoqueKpi } from "@/lib/estoque-kpis";
+import { FieldError, ProgressiveSection, fieldErrorProps } from "@/components/ui/ux-feedback";
+import { validateNonNegativeNumber, validateRequiredText } from "@/lib/ux-feedback";
 
 const ESTOQUE_CSV_COLUMNS = ["codigo", "descricao", "categoria", "quantidade", "estoque_minimo", "custo_unitario", "preco_venda", "fornecedor", "localizacao"];
 
@@ -227,6 +229,7 @@ export default function Estoque() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<ItemEstoque | null>(null);
   const [formLoading, setFormLoading] = useState(false);
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [viewingItem, setViewingItem] = useState<ItemEstoque | null>(null);
   const isSubmittingRef = useRef(false);
 
@@ -367,6 +370,20 @@ export default function Estoque() {
     }
   };
 
+  const fieldErrors = {
+    codigo: validateRequiredText(formData.codigo, "o código"),
+    categoria: validateRequiredText(formData.categoria, "a categoria"),
+    descricao: validateRequiredText(formData.descricao, "a descrição", 3),
+    quantidade: validateNonNegativeNumber(formData.quantidade, "A quantidade"),
+    estoque_minimo: validateNonNegativeNumber(formData.estoque_minimo, "O estoque mínimo"),
+    custo_unitario: validateNonNegativeNumber(formData.custo_unitario, "O custo"),
+    preco_venda: validateNonNegativeNumber(formData.preco_venda, "O preço de venda"),
+    ncm: formData.emite_nfe && formData.ncm.replace(/\D/g, "").length !== 8 ? "NCM precisa ter 8 números para emitir NF-e." : undefined,
+    cfop: formData.emite_nfe && formData.cfop.replace(/\D/g, "").length !== 4 ? "CFOP precisa ter 4 números para emitir NF-e." : undefined,
+  };
+  const showError = (field: keyof typeof fieldErrors) => touched[field] ? fieldErrors[field] : undefined;
+  const markTouched = (field: string) => setTouched((prev) => ({ ...prev, [field]: true }));
+
   const fiscalClean = (d: typeof formData) => ({
     ...d,
     ncm: d.ncm.replace(/\D/g, "") || null,
@@ -383,6 +400,8 @@ export default function Estoque() {
       toast.error("Sua conta não está vinculada a uma empresa. Contate o administrador.");
       return;
     }
+    setTouched({ codigo: true, categoria: true, descricao: true, quantidade: true, estoque_minimo: true, custo_unitario: true, preco_venda: true, ncm: true, cfop: true });
+    if (Object.values(fieldErrors).some(Boolean)) { toast.error("Confira os campos destacados no formulário."); return; }
     const faltando = formData.emite_nfe ? validarProdutoFiscal(formData as any) : [];
     if (faltando.length) { toast.error("Preencha os dados fiscais (NF-e)", { description: faltando.join(" • "), duration: 10000 }); return; }
     isSubmittingRef.current = true;
@@ -752,7 +771,7 @@ export default function Estoque() {
                 <div className="space-y-4 py-4">
                 <div className="space-y-2">
                   <Label htmlFor="codigo">Código *</Label>
-                  <Input id="codigo" value={formData.codigo} onChange={(e) => setFormData(prev => ({ ...prev, codigo: e.target.value }))} required className="h-10" />
+                  <Input id="codigo" value={formData.codigo} onChange={(e) => setFormData(prev => ({ ...prev, codigo: e.target.value }))} onBlur={() => markTouched("codigo")} required className="h-10" {...fieldErrorProps(showError("codigo"), "estoque-codigo-erro")} /><FieldError id="estoque-codigo-erro" error={showError("codigo")} />
                   {!editingItem && <p className="text-xs text-gray-500">Gerado automaticamente (editável)</p>}
                 </div>
                 <div className="space-y-2">
@@ -792,7 +811,10 @@ export default function Estoque() {
                     placeholder="Digite a descrição do produto..."
                     required
                     className="h-10"
+                    onBlur={() => markTouched("descricao")}
+                    {...fieldErrorProps(showError("descricao"), "estoque-descricao-erro")}
                   />
+                  <FieldError id="estoque-descricao-erro" error={showError("descricao")} />
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2"><Label htmlFor="quantidade">Quantidade</Label><NumberInput id="quantidade" value={formData.quantidade} onChange={(v) => setFormData(prev => ({ ...prev, quantidade: v }))} placeholder="0" className="h-10" /></div>
@@ -835,15 +857,15 @@ export default function Estoque() {
                 </div>
                 <div className="space-y-2"><Label htmlFor="localizacao">Localização</Label><Input id="localizacao" value={formData.localizacao} onChange={(e) => setFormData(prev => ({ ...prev, localizacao: e.target.value }))} placeholder="Ex: Prateleira A1" className="h-10" /></div>
               </div>
-              <div className="space-y-3 rounded-lg border p-3">
+              <ProgressiveSection title="Dados fiscais (NF-e)" description="Abra somente se o item emite nota fiscal." defaultOpen={formData.emite_nfe} badge={formData.emite_nfe ? "Emite nota" : undefined}>
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-semibold text-muted-foreground uppercase">Dados fiscais (NF-e)</p>
+                  <p className="text-xs text-muted-foreground">Preencha NCM, CFOP e tributação do item.</p>
                   <label className="flex items-center gap-2 text-xs"><Switch checked={formData.emite_nfe} onCheckedChange={(v) => setFormData(p => ({ ...p, emite_nfe: v }))} />Emite nota fiscal</label>
                 </div>
                 {!formData.emite_nfe && <p className="text-xs text-muted-foreground">Item vendido sem nota: os dados fiscais ficam opcionais e ele pode ser faturado normalmente, mas não entra em NF-e.</p>}
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                  <div className="space-y-1.5"><Label htmlFor="ncm">NCM</Label><Input id="ncm" value={formData.ncm} onChange={(e) => setFormData(p => ({ ...p, ncm: e.target.value.replace(/[^\d.]/g, "") }))} placeholder="8 dígitos" inputMode="numeric" maxLength={10} className="h-10 font-mono" /></div>
-                  <div className="space-y-1.5"><Label htmlFor="cfop">CFOP</Label><Input id="cfop" value={formData.cfop} onChange={(e) => setFormData(p => ({ ...p, cfop: e.target.value.replace(/\D/g, "") }))} maxLength={4} inputMode="numeric" className="h-10 font-mono" /></div>
+                  <div className="space-y-1.5"><Label htmlFor="ncm">NCM</Label><Input id="ncm" value={formData.ncm} onChange={(e) => setFormData(p => ({ ...p, ncm: e.target.value.replace(/[^\d.]/g, "") }))} placeholder="8 dígitos" inputMode="numeric" maxLength={10} className="h-10 font-mono" onBlur={() => markTouched("ncm")} {...fieldErrorProps(showError("ncm"), "estoque-ncm-erro")} /><FieldError id="estoque-ncm-erro" error={showError("ncm")} /></div>
+                  <div className="space-y-1.5"><Label htmlFor="cfop">CFOP</Label><Input id="cfop" value={formData.cfop} onChange={(e) => setFormData(p => ({ ...p, cfop: e.target.value.replace(/\D/g, "") }))} maxLength={4} inputMode="numeric" className="h-10 font-mono" onBlur={() => markTouched("cfop")} {...fieldErrorProps(showError("cfop"), "estoque-cfop-erro")} /><FieldError id="estoque-cfop-erro" error={showError("cfop")} /></div>
                   <div className="space-y-1.5"><Label htmlFor="unidade">Unidade</Label><Input id="unidade" value={formData.unidade} onChange={(e) => setFormData(p => ({ ...p, unidade: e.target.value.toUpperCase() }))} maxLength={6} className="h-10" /></div>
                   <div className="space-y-1.5">
                     <Label>Origem</Label>
@@ -877,7 +899,7 @@ export default function Estoque() {
                   <div className="space-y-1.5"><Label htmlFor="cest">CEST</Label><Input id="cest" value={formData.cest} onChange={(e) => setFormData(p => ({ ...p, cest: e.target.value }))} placeholder="Se houver ST" className="h-10 font-mono" /></div>
                   <div className="space-y-1.5 col-span-2 sm:col-span-3"><Label htmlFor="gtin">Código de barras (GTIN/EAN)</Label><Input id="gtin" value={formData.gtin} onChange={(e) => setFormData(p => ({ ...p, gtin: e.target.value.replace(/\D/g, "") }))} placeholder="Opcional" inputMode="numeric" className="h-10 font-mono" /></div>
                 </div>
-              </div>
+              </ProgressiveSection>
               </form>
             </div>
             <DialogFooter>

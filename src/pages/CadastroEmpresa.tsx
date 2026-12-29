@@ -14,6 +14,8 @@ import { track } from '@/lib/analytics';
 import { usePublicPlans } from '@/hooks/usePublicPlans';
 import { useViaCep } from '@/hooks/useViaCep';
 import { formatCep, formatCpfCnpj, formatPhone, validateCpfCnpj } from '@/lib/formatters';
+import { FieldError, WorkProgress, fieldErrorProps } from '@/components/ui/ux-feedback';
+import { buildWorkSteps, validateCep, validateEmail, validatePassword, validatePhone, validateRequiredText } from '@/lib/ux-feedback';
 import {
   BILLING_CYCLES,
   NOTAS_FISCAIS_MODULE,
@@ -39,6 +41,7 @@ export default function CadastroEmpresa() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [loading, setLoading] = useState(false);
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
   const { plans } = usePublicPlans();
   const { fetchCep } = useViaCep();
   const planFromUrl = searchParams.get('plan');
@@ -64,6 +67,21 @@ export default function CadastroEmpresa() {
     notas_fiscais: notasFromUrl === '1' || notasFromUrl === 'true',
   }));
 
+  const fieldErrors: Record<string, string | undefined> = {
+    empresa: validateRequiredText(form.empresa, 'o nome da empresa', 2),
+    cnpj: !form.cnpj.trim() ? 'Informe o CPF ou CNPJ.' : validateCpfCnpj(form.cnpj) ? undefined : 'Confira o CPF ou CNPJ: os números verificadores não fecham.',
+    nome: validateRequiredText(form.nome, 'o seu nome', 2),
+    email: validateEmail(form.email, true),
+    celular: validatePhone(form.celular, true),
+    telefone: validatePhone(form.telefone),
+    cep: validateCep(form.cep, true),
+    endereco: validateRequiredText(form.endereco, 'a rua'),
+    numero: validateRequiredText(form.numero, 'o número'),
+    bairro: validateRequiredText(form.bairro, 'o bairro'),
+    cidade: validateRequiredText(form.cidade, 'a cidade'),
+    password: validatePassword(form.password),
+  };
+  const showError = (field: string) => touched[field] ? fieldErrors[field] : undefined;
   const selectedPlan = plans.find((plan) => plan.slug === form.plan_slug) ?? plans[0];
   const cycleCfg = getBillingCycle(form.cycle);
   const planPrice = selectedPlan ? computePlanPrice(selectedPlan.monthly_price, form.cycle, false) : null;
@@ -87,20 +105,9 @@ export default function CadastroEmpresa() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (form.password.length < 8) {
-      toast.error('Senha deve ter ao menos 8 caracteres.');
-      return;
-    }
-    if (!validateCpfCnpj(form.cnpj)) {
-      toast.error('Informe um CPF ou CNPJ válido.');
-      return;
-    }
-    if (onlyDigits(form.celular).length < 10) {
-      toast.error('Informe um celular válido com DDD.');
-      return;
-    }
-    if (onlyDigits(form.cep).length !== 8) {
-      toast.error('Informe um CEP válido (8 dígitos).');
+    setTouched(Object.fromEntries(Object.keys(fieldErrors).map((field) => [field, true])));
+    if (Object.values(fieldErrors).some(Boolean)) {
+      toast.error('Confira os campos destacados no cadastro.');
       return;
     }
     setLoading(true);
@@ -164,7 +171,10 @@ export default function CadastroEmpresa() {
             <CardDescription>Preencha os dados abaixo para começar</CardDescription>
           </CardHeader>
           <CardContent>
-            <form onSubmit={handleSubmit} className="space-y-5">
+            <form onSubmit={handleSubmit} className="space-y-5" onBlur={(e) => {
+                const id = (e.target as HTMLElement).id.replace('signup-', '');
+                if (id) setTouched((prev) => ({ ...prev, [id]: true }));
+              }}>
               <section className="space-y-3">
                 <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
                   <User className="h-4 w-4 text-primary" />
@@ -180,6 +190,7 @@ export default function CadastroEmpresa() {
                       value={form.empresa}
                       onChange={(e) => setForm({ ...form, empresa: e.target.value })}
                     />
+                    <FieldError id="signup-empresa-erro" error={showError('empresa')} />
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="signup-cnpj">CPF ou CNPJ *</Label>
@@ -192,6 +203,7 @@ export default function CadastroEmpresa() {
                       value={form.cnpj}
                       onChange={(e) => setForm({ ...form, cnpj: formatCpfCnpj(e.target.value) })}
                     />
+                    <FieldError id="signup-cnpj-erro" error={showError('cnpj')} />
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="signup-nome">Seu nome *</Label>
@@ -202,6 +214,7 @@ export default function CadastroEmpresa() {
                       value={form.nome}
                       onChange={(e) => setForm({ ...form, nome: e.target.value })}
                     />
+                    <FieldError id="signup-nome-erro" error={showError('nome')} />
                   </div>
                   <div className="sm:col-span-2 space-y-1.5">
                     <Label htmlFor="signup-email">E-mail *</Label>
@@ -213,6 +226,7 @@ export default function CadastroEmpresa() {
                       value={form.email}
                       onChange={(e) => setForm({ ...form, email: e.target.value })}
                     />
+                    <FieldError id="signup-email-erro" error={showError('email')} />
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="signup-celular">Celular / WhatsApp *</Label>
@@ -225,6 +239,7 @@ export default function CadastroEmpresa() {
                       value={form.celular}
                       onChange={(e) => setForm({ ...form, celular: formatPhone(e.target.value) })}
                     />
+                    <FieldError id="signup-celular-erro" error={showError('celular')} />
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="signup-telefone">Telefone fixo</Label>
@@ -236,6 +251,7 @@ export default function CadastroEmpresa() {
                       value={form.telefone}
                       onChange={(e) => setForm({ ...form, telefone: formatPhone(e.target.value) })}
                     />
+                    <FieldError id="signup-telefone-erro" error={showError('telefone')} />
                   </div>
                 </div>
               </section>
@@ -257,6 +273,7 @@ export default function CadastroEmpresa() {
                       value={form.cep}
                       onChange={(e) => handleCepChange(e.target.value)}
                     />
+                    <FieldError id="signup-cep-erro" error={showError('cep')} />
                   </div>
                   <div className="sm:col-span-2 space-y-1.5">
                     <Label htmlFor="signup-endereco">Rua *</Label>
@@ -267,6 +284,7 @@ export default function CadastroEmpresa() {
                       value={form.endereco}
                       onChange={(e) => setForm({ ...form, endereco: e.target.value })}
                     />
+                    <FieldError id="signup-endereco-erro" error={showError('endereco')} />
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="signup-numero">Número *</Label>
@@ -277,6 +295,7 @@ export default function CadastroEmpresa() {
                       value={form.numero}
                       onChange={(e) => setForm({ ...form, numero: e.target.value })}
                     />
+                    <FieldError id="signup-numero-erro" error={showError('numero')} />
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="signup-complemento">Complemento</Label>
@@ -296,6 +315,7 @@ export default function CadastroEmpresa() {
                       value={form.bairro}
                       onChange={(e) => setForm({ ...form, bairro: e.target.value })}
                     />
+                    <FieldError id="signup-bairro-erro" error={showError('bairro')} />
                   </div>
                   <div className="sm:col-span-3 space-y-1.5">
                     <Label htmlFor="signup-cidade">Cidade *</Label>
@@ -306,6 +326,7 @@ export default function CadastroEmpresa() {
                       value={form.cidade}
                       onChange={(e) => setForm({ ...form, cidade: e.target.value })}
                     />
+                    <FieldError id="signup-cidade-erro" error={showError('cidade')} />
                   </div>
                 </div>
               </section>
@@ -337,6 +358,7 @@ export default function CadastroEmpresa() {
                     value={form.password}
                     onChange={(e) => setForm({ ...form, password: e.target.value })}
                   />
+                    <FieldError id="signup-password-erro" error={showError('password')} />
                 </div>
               </div>
 
@@ -450,8 +472,14 @@ export default function CadastroEmpresa() {
                 </div>
               )}
 
+              {loading ? (
+                <WorkProgress
+                  title="Criando sua empresa"
+                  steps={buildWorkSteps(['Conferir os dados', 'Criar empresa e usuário', 'Preparar o onboarding'], 1, 'Não feche esta tela; leva só alguns segundos.')}
+                />
+              ) : null}
               <Button type="submit" className="w-full" disabled={loading}>
-                {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Começar teste grátis'}
+                {loading ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Criando sua empresa...</> : 'Começar teste grátis'}
               </Button>
               <p className="text-xs text-center text-muted-foreground">
                 Preço e limites podem ser conferidos na tela Assinatura antes de pagar. Notas fiscais são contratadas
