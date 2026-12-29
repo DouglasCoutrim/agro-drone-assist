@@ -71,7 +71,7 @@ export function RecordList<T>({
   filterPanel,
   mobileCard,
   mobilePrimaryAction,
-  debounceMs = 0,
+  debounceMs = 300,
   onErrorRetry,
   toastOnError = true,
 }: RecordListProps<T>) {
@@ -271,7 +271,7 @@ export function RecordList<T>({
                         onFilterChange({ ...filters, [def.key]: v === "" ? null : v });
                       }}
                     >
-                      <SelectTrigger className="h-8 w-[140px]">
+                      <SelectTrigger className="h-10 min-h-10 w-[150px]" aria-label={def.label}>
                         <SelectValue placeholder={def.label} />
                       </SelectTrigger>
                       <SelectContent>
@@ -306,23 +306,25 @@ export function RecordList<T>({
                   );
                 }
                 return (
-                  <Input
-                    key={def.key}
-                    placeholder={def.label}
-                    value={value === null || value === undefined ? "" : String(value)}
-                    onChange={(e) => onFilterChange({ ...filters, [def.key]: e.target.value })}
-                    className="h-8 text-xs w-[160px]"
-                  />
+                  <label key={def.key} className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <span className="sr-only">{def.label}</span>
+                    <Input
+                      type={def.type === "date" ? "date" : def.type === "number" ? "number" : "text"}
+                      aria-label={def.label}
+                      placeholder={def.label}
+                      value={value === null || value === undefined ? "" : String(value)}
+                      onChange={(e) => onFilterChange({ ...filters, [def.key]: e.target.value === "" ? null : def.type === "number" ? Number(e.target.value) : e.target.value })}
+                      className="h-10 min-h-10 w-[160px] text-xs"
+                    />
+                  </label>
                 );
               })}
               <Button
                 variant="outline"
                 size="sm"
-                onClick={onClearFilters}
-                disabled={
-                  !onClearFilters ||
-                  !Object.values(filters).some((v) => v !== null && v !== undefined && v !== "")
-                }
+                className="min-h-10"
+                onClick={() => { onClearFilters?.(); setSearchInput(""); onSearchChange(""); }}
+                disabled={!search && !Object.values(filters).some((v) => v !== null && v !== undefined && v !== "")}
               >
                 Limpar filtros
               </Button>
@@ -357,6 +359,9 @@ export function RecordList<T>({
               <Badge variant="secondary">
                 {ids.size} selecionado(s)
               </Badge>
+              <Button size="sm" variant="ghost" className="min-h-10" onClick={() => onSelectionChange?.(new Set())}>
+                Limpar seleção
+              </Button>
               {bulkActions.map((action) => (
                 <Button
                   key={action.label}
@@ -378,7 +383,9 @@ export function RecordList<T>({
         <DataTableEmpty
           message={emptyMessage}
           icon={emptyIcon}
-          action={emptyAction}
+          action={emptyAction ?? (search || Object.values(filters).some((v) => v !== null && v !== undefined && v !== "")
+            ? { label: "Limpar busca e filtros", onClick: () => { onClearFilters?.(); setSearchInput(""); onSearchChange(""); } }
+            : undefined)}
           filtered={Boolean(search || Object.values(filters).some((v) => v !== null && v !== undefined && v !== ""))}
         />
       ) : (

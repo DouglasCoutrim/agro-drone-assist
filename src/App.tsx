@@ -10,7 +10,7 @@ import { EmpresaConfigProvider } from "@/hooks/useEmpresaConfig";
 import { ConfirmProvider } from "@/hooks/useConfirm";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import { useEffect, useState, lazy, Suspense } from "react";
-import { Loader2 } from "lucide-react";
+import { PageSkeleton } from "@/components/ux/PageSkeleton";
 import { useAnalytics } from "@/hooks/useAnalytics";
 import { AppEntry, LoginRedirect, RootEntry } from "@/components/routing/HostRouting";
 
@@ -66,14 +66,11 @@ const TechnicianFinancialDashboard = lazy(() => import("./pages/TechnicianFinanc
 const Comissoes = lazy(() => import("./pages/Comissoes"));
 const LivreOSCopiloto = lazy(() => import("./pages/LivreOSCopiloto"));
 const Patrimonio = lazy(() => import("./pages/Patrimonio"));
+const Indicar = lazy(() => import("./pages/Indicar"));
 const Demonstracoes = lazy(() => import("./pages/Demonstracoes"));
 const PedidosCompra = lazy(() => import("./pages/PedidosCompra"));
 
-const PageFallback = () => (
-  <div className="flex items-center justify-center min-h-screen">
-    <Loader2 className="h-8 w-8 animate-spin text-primary" />
-  </div>
-);
+const PageFallback = () => <PageSkeleton />;
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 60_000, refetchOnWindowFocus: false, retry: 1 } },
@@ -177,6 +174,7 @@ const App = () => {
                   <Route path="/empresa" element={<ProtectedRoute requiredRole="admin"><EmpresaConfig /></ProtectedRoute>} />
                   <Route path="/assinatura" element={<ProtectedRoute allowBlocked requiredRole="admin"><Assinatura /></ProtectedRoute>} />
                   <Route path="/suporte" element={<ProtectedRoute><Suporte /></ProtectedRoute>} />
+                  <Route path="/indicar" element={<ProtectedRoute><Indicar /></ProtectedRoute>} />
                   <Route path="/notificacoes" element={<ProtectedRoute><Notificacoes /></ProtectedRoute>} />
                   <Route path="/wiki" element={<ProtectedRoute><Wiki /></ProtectedRoute>} />
                   <Route path="/wiki/:slug" element={<ProtectedRoute><Wiki /></ProtectedRoute>} />
