@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { LogOut, Home, Search, Building2, ChevronDown, Settings, User } from "lucide-react";
+import { LogOut, Home, Search, Building2, ChevronDown, CreditCard, Settings, User } from "lucide-react";
 import { NotificationBell } from "@/components/NotificationBell";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -74,6 +74,7 @@ export function Header() {
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => navigate("/configuracoes")} className="cursor-pointer text-xs"><User className="mr-2 h-3.5 w-3.5" />Meu perfil</DropdownMenuItem>
             {isAdmin && <DropdownMenuItem onClick={() => navigate("/empresa")} className="cursor-pointer text-xs"><Settings className="mr-2 h-3.5 w-3.5" />Empresa</DropdownMenuItem>}
+            {isAdmin && <DropdownMenuItem onClick={() => navigate("/assinatura")} className="cursor-pointer text-xs"><CreditCard className="mr-2 h-3.5 w-3.5" />Assinatura</DropdownMenuItem>}
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={handleSignOut} className="text-destructive cursor-pointer text-xs">
               <LogOut className="mr-2 h-3.5 w-3.5" />Sair

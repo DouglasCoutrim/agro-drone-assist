@@ -586,7 +586,7 @@ export default function Estoque() {
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
             <Input
-              placeholder="Buscar por código, nome ou categoria..."
+              placeholder="Filtrar por código, nome ou categoria..." aria-label="Filtrar estoque nesta lista"
               className="pl-9 h-10 text-sm bg-gray-50 border-gray-200"
               value={search}
               onChange={(e) => setSearch(e.target.value)}

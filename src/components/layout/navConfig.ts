@@ -110,6 +110,7 @@ export const navSections: NavSection[] = [
       { title: "Configurações gerais", icon: Settings, href: "/configuracoes", roles: ADMIN },
       { title: "Checklist de OS", icon: ClipboardList, href: "/admin/configuracao-os", roles: ADMIN, planFeature: "checklists" },
       { title: "Auditoria", icon: History, href: "/auditoria", roles: ADMIN },
+      { title: "Assinatura", icon: CreditCard, href: "/assinatura", roles: ADMIN },
     ],
   },
   {
@@ -177,4 +178,56 @@ export function sectionsForRoles(roles: string[], blocked: string[] = [], featur
       ),
     }))
     .filter((s) => s.items.length > 0);
+}
+
+/** Atalhos fixos do balcão, sempre visíveis no topo do menu. */
+export const quickActions: NavItem[] = [
+  { title: "Nova OS", icon: FileText, href: "/ordens-servico", roles: ALL },
+  { title: "Nova venda", icon: Calculator, href: "/pdv", roles: STAFF },
+  { title: "Clientes", icon: Users, href: "/clientes", roles: ALL },
+  { title: "Financeiro", icon: DollarSign, href: "/financeiro", roles: STAFF },
+];
+
+/** Atalhos que o usuário pode ver: mesmo papel, bloqueio e gate de plano do menu. */
+export function quickActionsForRoles(roles: string[], blocked: string[] = [], features: NavFeatures = {}): NavItem[] {
+  return quickActions.filter((i) =>
+    roles.some((r) => i.roles.includes(r))
+    && canAccessHref(i.href, roles, blocked)
+    && (!i.planFeature || !features.planFeatures || features.planFeatures.includes(i.planFeature)),
+  );
+}
+
+/**
+ * Item ativo para a rota aberta: o href mais longo que é a rota ou pai dela.
+ * O mais longo vence para /estoque/importar-xml não destacar também /estoque.
+ */
+export function activeHrefForPathname(sections: NavSection[], pathname: string): string | null {
+  const hrefs = sections.flatMap((s) => s.items.map((i) => i.href));
+  const matches = hrefs.filter((h) => pathname === h || pathname.startsWith(`${h}/`));
+  return matches.sort((a, b) => b.length - a.length)[0] ?? null;
+}
+
+/** Título do grupo que contém a rota aberta, ou null fora do menu. */
+export function sectionTitleForPathname(sections: NavSection[], pathname: string): string | null {
+  const active = activeHrefForPathname(sections, pathname);
+  if (!active) return null;
+  return sections.find((s) => s.items.some((i) => i.href === active))?.title ?? null;
+}
+
+/**
+ * Acordeão de verdade: o grupo da rota atual fica sempre aberto e no máximo
+ * um outro grupo, aberto manualmente pelo usuário.
+ */
+export function openSectionTitles(sections: NavSection[], pathname: string, manualTitle: string | null): string[] {
+  const titles = new Set<string>();
+  const active = sectionTitleForPathname(sections, pathname);
+  if (active) titles.add(active);
+  if (manualTitle && sections.some((s) => s.title === manualTitle)) titles.add(manualTitle);
+  return [...titles];
+}
+
+/** Clique num grupo: o da rota atual não fecha; o manual fecha; outro troca. */
+export function toggleManualSection(manualTitle: string | null, clickedTitle: string, activeTitle: string | null): string | null {
+  if (clickedTitle === activeTitle) return manualTitle;
+  return manualTitle === clickedTitle ? null : clickedTitle;
 }

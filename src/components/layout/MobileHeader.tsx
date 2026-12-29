@@ -1,4 +1,4 @@
-import { LogOut, User } from "lucide-react";
+import { CreditCard, LogOut, User } from "lucide-react";
 import { NotificationBell } from "@/components/NotificationBell";
 import { LivreOSLogo } from "@/components/brand/LivreOSLogo";
 import { useAuth } from "@/hooks/useAuth";
@@ -11,7 +11,7 @@ import { Link, useNavigate } from "react-router-dom";
 
 /** Cabeçalho verde do aplicativo no celular, respeitando a área segura do aparelho. */
 export function MobileHeader() {
-  const { user, signOut } = useAuth();
+  const { user, roles, signOut } = useAuth();
   const navigate = useNavigate();
   const handleSignOut = async () => { await signOut(); navigate("/auth"); };
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
@@ -45,6 +45,7 @@ export function MobileHeader() {
               <DropdownMenuLabel className="text-xs truncate">{user?.email}</DropdownMenuLabel>
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={() => navigate("/configuracoes")} className="cursor-pointer text-xs"><User className="mr-2 h-3.5 w-3.5" />Meu perfil</DropdownMenuItem>
+              {roles.includes("admin") && <DropdownMenuItem onClick={() => navigate("/assinatura")} className="cursor-pointer text-xs"><CreditCard className="mr-2 h-3.5 w-3.5" />Assinatura</DropdownMenuItem>}
               <DropdownMenuItem onClick={handleSignOut} className="text-destructive cursor-pointer text-xs">
                 <LogOut className="mr-2 h-3.5 w-3.5" />Sair
               </DropdownMenuItem>

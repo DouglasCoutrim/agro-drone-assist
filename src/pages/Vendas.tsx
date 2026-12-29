@@ -735,7 +735,7 @@ export default function Vendas() {
               <div className="relative flex-1 max-w-md">
                 <Search className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
                 <Input
-                  placeholder="Buscar venda, cliente, CPF/CNPJ..."
+                  placeholder="Filtrar por venda, cliente, CPF/CNPJ..." aria-label="Filtrar vendas nesta lista"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   className="pl-9"
