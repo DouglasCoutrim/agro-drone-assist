@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from "react";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { PainelOrdenavel } from "@/components/layout/PainelOrdenavel";
 import { Button } from "@/components/ui/button";
+import { ActionIconButton, ActionIconGroup } from "@/components/ui/action-icon-button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { NumberInput } from "@/components/ui/number-input";
@@ -9,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { TrendingUp, Wallet, Plus, Loader2, Edit, Search, CreditCard, AlertTriangle, CheckCircle2, RotateCcw, Ban, Lock } from "lucide-react";
+import { TrendingUp, Wallet, Plus, Loader2, Edit, Search, CreditCard, AlertTriangle, CheckCircle2, RotateCcw, Ban, Lock, Pencil } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
@@ -567,25 +568,19 @@ export default function ContasReceber() {
                       return statusBadge(efetivo);
                     case "actions":
                       return (
-                        <div className="flex items-center justify-end gap-1">
+                        <ActionIconGroup>
                           {efetivo !== "quitado" && efetivo !== "cancelado" && (
                             <Button size="sm" variant="outline" className="h-7 text-xs" onClick={(e) => { e.stopPropagation(); abrirReceber(row); }}>
                               <CreditCard className="mr-1 h-3 w-3" />Receber
                             </Button>
                           )}
-                          <Button size="icon" variant="ghost" className="h-7 w-7" onClick={(e) => { e.stopPropagation(); handleEdit(row); }}>
-                            <Edit className="h-3.5 w-3.5" />
-                          </Button>
+                          <ActionIconButton kind="editar" onClick={(e) => { e.stopPropagation(); handleEdit(row); }} />
                           {efetivo === "cancelado" ? (
-                            <Button size="icon" variant="ghost" className="h-7 w-7" onClick={(e) => { e.stopPropagation(); reabrirConta(row); }}>
-                              <RotateCcw className="h-3.5 w-3.5" />
-                            </Button>
+                            <ActionIconButton kind="reabrir" label="Reabrir conta" onClick={(e) => { e.stopPropagation(); reabrirConta(row); }} />
                           ) : efetivo !== "quitado" && (
-                            <Button size="icon" variant="ghost" className="h-7 w-7" onClick={(e) => { e.stopPropagation(); cancelarConta(row); }}>
-                              <Ban className="h-3.5 w-3.5 text-destructive" />
-                            </Button>
+                            <ActionIconButton kind="cancelar" label="Cancelar conta" onClick={(e) => { e.stopPropagation(); cancelarConta(row); }} />
                           )}
-                        </div>
+                        </ActionIconGroup>
                       );
                     default:
                       return null;
@@ -639,7 +634,7 @@ export default function ContasReceber() {
                         </Button>
                       )}
                       <Button variant="outline" size="sm" onClick={() => handleEdit(viewing)}>
-                        <Edit className="mr-1.5 h-3.5 w-3.5" />Editar
+                        <Pencil className="mr-1.5 h-[18px] w-[18px]" />Editar
                       </Button>
                     </div>
                   </DialogFooter>

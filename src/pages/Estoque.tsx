@@ -14,8 +14,7 @@ import { Separator } from "@/components/ui/separator";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter, DialogTrigger } from "@/components/ui/dialog";
 import {
   Plus, AlertTriangle, Package, TrendingDown, TrendingUp,
-  Edit, Trash2, Loader2, Eye, Search, ImageIcon, ArrowRightLeft
-} from "lucide-react";
+  Edit, Trash2, Loader2, Eye, Search, ImageIcon, ArrowRightLeft, Pencil } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Tables } from "@/integrations/supabase/types";
@@ -520,18 +519,18 @@ export default function Estoque() {
   const rowActionsProdutos = [
     {
       label: "Ver",
-      icon: Eye,
+      kind: "ver" as const,
       onClick: handleView,
     },
     {
       label: "Editar",
-      icon: Edit,
+      kind: "editar" as const,
       onClick: handleEdit,
     },
     ...(isAdmin ? [{
       label: "Excluir",
+      kind: "excluir" as const,
       variant: "destructive" as const,
-      icon: Trash2,
       onClick: (item: ItemEstoque) => handleDelete(item.id),
       requiresConfirmation: true,
       confirmationTitle: "Excluir item",
@@ -542,18 +541,18 @@ export default function Estoque() {
   const rowActionsInventario = [
     {
       label: "Ver",
-      icon: Eye,
+      kind: "ver" as const,
       onClick: handleView,
     },
     {
       label: "Editar",
-      icon: Edit,
+      kind: "editar" as const,
       onClick: handleEdit,
     },
     ...(isAdmin ? [{
       label: "Excluir",
+      kind: "excluir" as const,
       variant: "destructive" as const,
-      icon: Trash2,
       onClick: (item: ItemEstoque) => handleDelete(item.id),
       requiresConfirmation: true,
       confirmationTitle: "Excluir item",
@@ -923,7 +922,7 @@ export default function Estoque() {
                 <DialogFooter>
                   <div className="flex justify-end gap-2 w-full p-4">
                     <Button variant="outline" onClick={() => { handleEdit(viewingItem); setViewingItem(null); }}>
-                      <Edit className="mr-2 h-4 w-4" />Editar
+                      <Pencil className="mr-2 h-[18px] w-[18px]" />Editar
                     </Button>
                   </div>
                 </DialogFooter>

@@ -254,13 +254,13 @@ export default function Servicos() {
   const rowActions = [
     {
       label: "Editar",
-      icon: Edit,
+      kind: "editar" as const,
       onClick: handleEdit,
     },
     {
       label: "Excluir",
+      kind: "excluir" as const,
       variant: "destructive" as const,
-      icon: Trash2,
       onClick: handleDelete,
       requiresConfirmation: true,
       confirmationTitle: "Excluir serviço",

@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from "react";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { PainelOrdenavel } from "@/components/layout/PainelOrdenavel";
 import { Button } from "@/components/ui/button";
+import { ActionIconButton, ActionIconGroup } from "@/components/ui/action-icon-button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { NumberInput } from "@/components/ui/number-input";
@@ -14,7 +15,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle
 } from "@/components/ui/alert-dialog";
-import { Plus, FileText, Loader2, Edit, Trash2, Eye, ArrowRight, Search, Send, Download, AlertCircle, CheckCircle } from "lucide-react";
+import { Plus, FileText, Loader2, Edit, Trash2, Eye, ArrowRight, Search, Send, Download, AlertCircle, CheckCircle, Pencil } from "lucide-react";
 import { CatalogAutocomplete } from "@/components/ui/catalog-autocomplete";
 import { OSItemsSection, OSItem } from "@/components/os/OSItemsSection";
 import { supabase } from "@/integrations/supabase/client";
@@ -441,20 +442,12 @@ export default function Orcamentos() {
                       return <span className="text-sm font-semibold text-primary">{formatCurrency(item.valor)}</span>;
                     case "actions":
                       return (
-                        <div className="flex items-center justify-center gap-1">
-                          <Button size="sm" variant="ghost" title="Enviar WhatsApp" onClick={(e) => { e.stopPropagation(); handleSendWhatsApp(item); }}>
-                            <Send className="h-4 w-4 text-success" />
-                          </Button>
-                          <Button size="sm" variant="ghost" title="Visualizar" onClick={(e) => { e.stopPropagation(); setViewingOrc(item); }}>
-                            <Eye className="h-4 w-4" />
-                          </Button>
-                          <Button size="sm" variant="ghost" title="Editar" onClick={(e) => { e.stopPropagation(); handleEdit(item); }}>
-                            <Edit className="h-4 w-4" />
-                          </Button>
-                          <Button size="sm" variant="ghost" title="Excluir" onClick={(e) => { e.stopPropagation(); handleDelete(item.id); }}>
-                            <Trash2 className="h-4 w-4 text-destructive" />
-                          </Button>
-                        </div>
+                        <ActionIconGroup className="justify-center">
+                          <ActionIconButton kind="whatsapp" label="Enviar WhatsApp" onClick={(e) => { e.stopPropagation(); handleSendWhatsApp(item); }} />
+                          <ActionIconButton kind="ver" label="Visualizar" onClick={(e) => { e.stopPropagation(); setViewingOrc(item); }} />
+                          <ActionIconButton kind="editar" onClick={(e) => { e.stopPropagation(); handleEdit(item); }} />
+                          <ActionIconButton kind="excluir" onClick={(e) => { e.stopPropagation(); handleDelete(item.id); }} />
+                        </ActionIconGroup>
                       );
                     default:
                       return null;
@@ -549,7 +542,7 @@ export default function Orcamentos() {
                       </AlertDialog>
                     )}
                     <Button variant="outline" onClick={() => { handleEdit(viewingOrc); setViewingOrc(null); }}>
-                      <Edit className="mr-2 h-4 w-4" />Editar
+                      <Pencil className="mr-2 h-[18px] w-[18px]" />Editar
                     </Button>
                   </div>
                 </div>
