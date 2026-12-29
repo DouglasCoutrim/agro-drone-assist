@@ -18,6 +18,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { formatCurrency, getErrorMessage } from "@/lib/formatters";
 import { toast } from "sonner";
+import { ListSkeleton } from "@/components/ui/content-skeleton";
 
 const STATUS: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
   em_posse: { label: "Com o funcionário", variant: "default" },
@@ -174,7 +175,7 @@ export default function Demonstracoes() {
           </SelectContent>
         </Select>
 
-        {isLoading ? <p className="text-muted-foreground">Carregando...</p> : filtrados.length === 0 ? <p className="py-10 text-center text-muted-foreground">Nenhum registro.</p> : (
+        {isLoading ? <ListSkeleton label="Carregando demonstrações" /> : filtrados.length === 0 ? <p className="py-10 text-center text-muted-foreground">Nenhum registro.</p> : (
           <div className="space-y-2">
             {filtrados.map((s: any) => {
               const dias = Math.ceil((new Date(s.prazo_ate).getTime() - Date.now()) / 86400000);

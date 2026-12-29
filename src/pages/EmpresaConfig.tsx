@@ -18,6 +18,7 @@ import { HelpTooltip } from "@/components/ui/help-tooltip";
 import { AiAgentConfigCard } from "@/components/ai/AiAgentConfigCard";
 import { validarConfigOperacional } from "@/lib/relatorios";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PageSkeleton } from "@/components/ui/content-skeleton";
 
 const emptyForm = {
   nome_empresa: "",
@@ -181,9 +182,7 @@ export default function EmpresaConfig() {
   if (configLoading) {
     return (
       <MainLayout>
-        <div className="flex items-center justify-center py-20">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        </div>
+        <PageSkeleton label="Carregando empresa e fiscal" />
       </MainLayout>
     );
   }

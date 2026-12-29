@@ -25,6 +25,7 @@ import { getPeriodRange, fetchPayoutInvoiceItems, type PeriodRange } from "@/hoo
 import { gerarFaturaSaquePDF } from "@/lib/payout-invoice-pdf";
 import { useEmpresaConfig } from "@/hooks/useEmpresaConfig";
 import { PeriodFilterBar } from "@/components/os/PeriodFilterBar";
+import { ListSkeleton } from "@/components/ui/content-skeleton";
 
 interface FaturaAdmin {
   id: string;
@@ -208,9 +209,7 @@ export default function Comissoes() {
               </CardHeader>
               <CardContent>
                 {loading ? (
-                  <div className="flex justify-center py-10">
-                    <Loader2 className="h-6 w-6 animate-spin text-primary" />
-                  </div>
+                  <div className="p-4"><ListSkeleton label="Carregando comissões" /></div>
                 ) : visiveis.length === 0 ? (
                   <p className="py-10 text-center text-sm text-muted-foreground">
                     Nenhuma fatura de saque encontrada.

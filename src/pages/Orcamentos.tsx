@@ -36,6 +36,7 @@ import { PremiumTable } from "@/components/premium/PremiumTable";
 import { canConvertOrcamento } from "@/lib/orcamento-conversion";
 import { FieldError, ProgressiveSection, fieldErrorProps } from "@/components/ui/ux-feedback";
 import { validateNonNegativeNumber, validateRequiredText } from "@/lib/ux-feedback";
+import { ListSkeleton } from "@/components/ui/content-skeleton";
 
 type Cliente = Tables<"clientes">;
 
@@ -422,9 +423,7 @@ export default function Orcamentos() {
           />
           <PremiumCardContent>
             {loading ? (
-              <div className="flex items-center justify-center py-8">
-                <Loader2 className="h-8 w-8 animate-spin text-primary" />
-              </div>
+              <div className="p-4"><ListSkeleton label="Carregando orçamentos" /></div>
             ) : (
               <PremiumTable
                 columns={[

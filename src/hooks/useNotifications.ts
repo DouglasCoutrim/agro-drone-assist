@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
+import { patchItem, removeItem, runOptimistic } from "@/lib/optimistic";
 
 export interface Notification {
   id: string;
@@ -51,20 +52,36 @@ export function useNotifications(limit = 50) {
   const unread = items.filter((n) => !n.read_at).length;
 
   const markAsRead = async (id: string) => {
-    await supabase.from("notifications").update({ read_at: new Date().toISOString() }).eq("id", id);
-    setItems((prev) => prev.map((n) => (n.id === id ? { ...n, read_at: new Date().toISOString() } : n)));
+    const now = new Date().toISOString();
+    await runOptimistic({
+      snapshot: items,
+      optimistic: () => setItems((prev) => patchItem(prev, id, { read_at: now })),
+      commit: () => supabase.from("notifications").update({ read_at: now }).eq("id", id),
+      revert: setItems,
+      onError: () => toast.error("Não foi possível marcar como lida. A notificação voltou ao estado anterior."),
+    });
   };
 
   const markAllAsRead = async () => {
     if (!user) return;
     const now = new Date().toISOString();
-    await supabase.from("notifications").update({ read_at: now }).eq("user_id", user.id).is("read_at", null);
-    setItems((prev) => prev.map((n) => (n.read_at ? n : { ...n, read_at: now })));
+    await runOptimistic({
+      snapshot: items,
+      optimistic: () => setItems((prev) => prev.map((n) => (n.read_at ? n : { ...n, read_at: now }))),
+      commit: () => supabase.from("notifications").update({ read_at: now }).eq("user_id", user.id).is("read_at", null),
+      revert: setItems,
+      onError: () => toast.error("Não foi possível marcar todas como lidas. Nada foi alterado."),
+    });
   };
 
   const remove = async (id: string) => {
-    await supabase.from("notifications").delete().eq("id", id);
-    setItems((prev) => prev.filter((n) => n.id !== id));
+    await runOptimistic({
+      snapshot: items,
+      optimistic: () => setItems((prev) => removeItem(prev, id)),
+      commit: () => supabase.from("notifications").delete().eq("id", id),
+      revert: setItems,
+      onError: () => toast.error("Não foi possível excluir a notificação. Ela voltou para a lista."),
+    });
   };
 
   return { items, unread, loading, markAsRead, markAllAsRead, remove, reload: load };
