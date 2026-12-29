@@ -9,6 +9,7 @@ import { ThemeProvider } from "@/hooks/useTheme";
 import { EmpresaConfigProvider } from "@/hooks/useEmpresaConfig";
 import { ConfirmProvider } from "@/hooks/useConfirm";
 import ProtectedRoute from "@/components/ProtectedRoute";
+import { RouteErrorBoundary } from "@/components/ErrorBoundary";
 import { useEffect, useState, lazy, Suspense } from "react";
 import { PageSkeleton } from "@/components/ux/PageSkeleton";
 import { useAnalytics } from "@/hooks/useAnalytics";
@@ -119,6 +120,9 @@ const App = () => {
         <Sonner />
         <BrowserRouter>
           <AnalyticsTracker />
+          {/* Erro de renderização em qualquer rota mostra tela amigável
+              (nunca tela branca) e reseta ao trocar de rota. */}
+          <RouteErrorBoundary>
           <AuthProvider>
             <EmpresaConfigProvider>
               <ConfirmProvider>
@@ -190,6 +194,7 @@ const App = () => {
               </ConfirmProvider>
             </EmpresaConfigProvider>
           </AuthProvider>
+          </RouteErrorBoundary>
         </BrowserRouter>
       </TooltipProvider>
     </ThemeProvider>

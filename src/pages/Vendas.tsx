@@ -706,17 +706,15 @@ export default function Vendas() {
           dataTour="vendas-page"
           eyebrow="Vendas e Notas"
           title="Vendas"
-          actions={activeTab === "vendas" ? <Button data-tour="vendas-nova" onClick={handleOpenNewVenda}><Plus className="h-4 w-4 mr-2" />Nova Venda</Button> : undefined}
+          actions={<Button data-tour="vendas-nova" className="gradient-primary shadow-soft" onClick={handleOpenNewVenda}><Plus className="h-4 w-4 mr-2" />Nova Venda</Button>}
         />
 
         <PainelOrdenavel tela="vendas">
 
         {/* KPIs */}
-        <div data-bloco="indicadores" data-rotulo="Indicadores" className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div data-bloco="indicadores" data-rotulo="Indicadores" className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <KpiCard label="Vendas do Mês" value={formatCurrency(valorTotalMes)} icon={DollarSign} color="green" />
-          <KpiCard label="Pendentes" value={vendasPendentes} icon={AlertTriangle} color="orange" />
-          <KpiCard label="Total de Vendas" value={vendas.length} icon={Package} color="blue" />
-          <KpiCard label="NFs Emitidas" value={notasFiscais.filter((n) => n.status === "autorizado" && (n as any).ambiente !== "homologacao").length} icon={FileCheck} color="purple" />
+          <KpiCard label="Pendentes" value={vendasPendentes} trend={vendasPendentes > 0 ? "aguardando pagamento ou nota" : "nada pendente"} icon={AlertTriangle} color="orange" />
         </div>
 
         {/* Tabs */}
@@ -894,8 +892,8 @@ export default function Vendas() {
           {/* NOTAS FISCAIS TAB */}
           <TabsContent value="notas" className="mt-4">
             <div className="mb-3 flex gap-2">
-              <Button size="sm" variant={nfAmbiente === "producao" ? "default" : "outline"} onClick={() => setNfAmbiente("producao")}>Produção</Button>
-              <Button size="sm" variant={nfAmbiente === "homologacao" ? "default" : "outline"} onClick={() => setNfAmbiente("homologacao")}>Homologação (testes)</Button>
+              <Button size="sm" variant={nfAmbiente === "producao" ? "secondary" : "ghost"} onClick={() => setNfAmbiente("producao")}>Produção</Button>
+              <Button size="sm" variant={nfAmbiente === "homologacao" ? "secondary" : "ghost"} onClick={() => setNfAmbiente("homologacao")}>Homologação (testes)</Button>
             </div>
             {notasAmbiente.length === 0 ? (
               <AlertBox type="info" title="Nenhuma nota fiscal" items={[{ label: "", value: nfAmbiente === "producao" ? "Notas de produção emitidas para vendas e OS aparecerão aqui" : "Nenhuma nota de teste" }]} />

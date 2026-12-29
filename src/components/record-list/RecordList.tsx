@@ -53,6 +53,8 @@ export function RecordList<T>({
   onSortChange,
   search,
   onSearchChange,
+  searchPlaceholder,
+  hideSearch = false,
   filters = {},
   onFilterChange = () => {},
   onClearFilters,
@@ -332,11 +334,11 @@ export function RecordList<T>({
           )}
           {filterPanel ? (
             <div className="flex-1 max-w-[400px]">{filterPanel}</div>
-          ) : (
+          ) : hideSearch ? null : (
             <div className="relative min-w-[200px]">
               <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input
-                placeholder="Filtrar nesta lista..." aria-label="Filtrar nesta lista"
+                placeholder={searchPlaceholder ?? "Filtrar nesta lista..."} aria-label={searchPlaceholder ?? "Filtrar nesta lista"}
                 value={searchInput}
                 onChange={(e) => {
                   const value = e.target.value;

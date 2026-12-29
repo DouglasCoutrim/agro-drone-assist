@@ -14,7 +14,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Plus, Search, Edit, FileText, Loader2, Eye, MessageCircle, Download, UserPlus, CreditCard, Clock, Wrench, CheckCircle2, XCircle, ChevronRight, Settings2, MoreHorizontal, Trash2, Printer, Check, SlidersHorizontal, Image } from "lucide-react";
+import { Plus, Edit, FileText, Loader2, Eye, MessageCircle, Download, UserPlus, CreditCard, Clock, Wrench, CheckCircle2, XCircle, ChevronRight, Settings2, MoreHorizontal, Trash2, Printer, Check, SlidersHorizontal, Image } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Tables, Enums } from "@/integrations/supabase/types";
@@ -201,7 +201,7 @@ export default function OrdensServico() {
     descricao_problema: "",
     diagnostico: "",
     prioridade: "media",
-    data_previsao: "",
+    data_previsao: todayDateInput(new Date(Date.now() + 3 * 86400000)),
     prazo_diagnostico_horas: 48,
     desconto: 0,
     valor_orcamento: 0,
@@ -1156,7 +1156,7 @@ export default function OrdensServico() {
   const resetMobilityData = () => setMobilityData({ voltagem: "", capacidade_bateria: "", odometro: "", chave_ignicao: false, carregador_entregue: false, check_display: false, check_acelerador: false, check_freios: false, check_pneus: false, check_controladora: false, check_iluminacao: false, check_carenagem: false });
 
   const resetForm = () => {
-    setFormData({ cliente_id: "", tipo_equipamento: "bateria", marca: "", modelo_equipamento: "", numero_serie: "", descricao_problema: "", diagnostico: "", prioridade: "media", data_previsao: "", prazo_diagnostico_horas: 48, desconto: 0, valor_orcamento: 0, observacoes: "", tecnico_id: "", checklist_bateria: false, checklist_carregador: false, checklist_controle: false, checklist_cabos: false, checklist_helices: false, checklist_outros: false, condicao_visual: "", ciclos_carga_entrada: 0, ciclos_carga_saida: 0, tipo_os: "normal", checklist_equipamento_tipo_id: "", nfe_emitida: false });
+    setFormData({ cliente_id: "", tipo_equipamento: "bateria", marca: "", modelo_equipamento: "", numero_serie: "", descricao_problema: "", diagnostico: "", prioridade: "media", data_previsao: todayDateInput(new Date(Date.now() + 3 * 86400000)), prazo_diagnostico_horas: 48, desconto: 0, valor_orcamento: 0, observacoes: "", tecnico_id: "", checklist_bateria: false, checklist_carregador: false, checklist_controle: false, checklist_cabos: false, checklist_helices: false, checklist_outros: false, condicao_visual: "", ciclos_carga_entrada: 0, ciclos_carga_saida: 0, tipo_os: "normal", checklist_equipamento_tipo_id: "", nfe_emitida: false });
     setUiCategory("bateria");
     resetMobilityData();
     setConfigCheckbox({});
@@ -1357,11 +1357,11 @@ export default function OrdensServico() {
           title="Ordens de Serviço"
                     actions={
             <>
-              <Button data-tour="os-agrupar" size="sm" variant="outline" onClick={() => setAgruparOpen(true)}>
+              <Button data-tour="os-agrupar" size="sm" variant="ghost" onClick={() => setAgruparOpen(true)}>
                 <FileText className="mr-1.5 h-3.5 w-3.5" />Orçamento de OS
               </Button>
               {canEdit && (
-                <Button data-tour="os-receber" size="sm" variant="outline" onClick={() => setReceberOpen(true)}>
+                <Button data-tour="os-receber" size="sm" variant="ghost" onClick={() => setReceberOpen(true)}>
                   <CreditCard className="mr-1.5 h-3.5 w-3.5" />Receber OS
                 </Button>
               )}
@@ -1407,15 +1407,7 @@ export default function OrdensServico() {
         <PremiumCard delay={200}>
           <div className="p-4 border-b border-border">
             <div className="flex flex-wrap gap-2 items-center">
-              <div data-tour="os-busca" className="relative max-w-xs flex-1 min-w-[200px]">
-                <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-                <Input placeholder="Filtrar por número, cliente ou defeito..." aria-label="Filtrar ordens de serviço nesta lista" className="pl-9 h-9 text-xs bg-muted/30 border-border/50" value={search} onChange={(e) => setSearch(e.target.value)} />
-              </div>
-              <Button data-tour="os-filtros" size="sm" variant={filters.tecnico === "meus" ? "default" : "outline"} className="h-9" onClick={() => {
-                const current = filters.tecnico as string;
-                setFilters({ ...filters, tecnico: current === "meus" ? "todos" : "meus" });
-              }}>Minhas OS</Button>
-              <select aria-label="Filtrar por técnico" className="h-9 rounded-md border border-border bg-background px-2 text-xs" value={typeof filters.tecnico === "string" && filters.tecnico ? filters.tecnico : "todos"} onChange={(e) => setFilters({ ...filters, tecnico: e.target.value })}>
+              <select data-tour="os-filtros" aria-label="Filtrar por técnico" className="h-9 rounded-md border border-border bg-background px-2 text-xs" value={typeof filters.tecnico === "string" && filters.tecnico ? filters.tecnico : "todos"} onChange={(e) => setFilters({ ...filters, tecnico: e.target.value })}>
                 <option value="todos">Todos os técnicos</option>
                 <option value="meus">Minhas OS</option>
                 {tecnicos.map((t: any) => <option key={t.id} value={t.id}>{t.nome}</option>)}
@@ -1435,8 +1427,7 @@ export default function OrdensServico() {
             const RecordListOS = RecordList<OrdemServico>;
             return (
               <RecordListOS
-                title="Ordens de Serviço"
-                subtitle="Gestão completa de reparos e manutenção"
+                searchPlaceholder="Filtrar por número, cliente ou defeito..."
                 items={ordens}
                 total={ordens.length}
                 loading={loading}
