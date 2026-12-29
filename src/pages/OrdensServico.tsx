@@ -1410,7 +1410,7 @@ export default function OrdensServico() {
             <div className="flex flex-wrap gap-2 items-center">
               <div data-tour="os-busca" className="relative max-w-xs flex-1 min-w-[200px]">
                 <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-                <Input placeholder="Buscar por número, cliente ou defeito..." className="pl-9 h-9 text-xs bg-muted/30 border-border/50" value={search} onChange={(e) => setSearch(e.target.value)} />
+                <Input placeholder="Filtrar por número, cliente ou defeito..." aria-label="Filtrar ordens de serviço nesta lista" className="pl-9 h-9 text-xs bg-muted/30 border-border/50" value={search} onChange={(e) => setSearch(e.target.value)} />
               </div>
               <Button data-tour="os-filtros" size="sm" variant={filters.tecnico === "meus" ? "default" : "outline"} className="h-9" onClick={() => {
                 const current = filters.tecnico as string;

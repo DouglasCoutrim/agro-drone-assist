@@ -146,7 +146,7 @@ export function GlobalSearch() {
             ref={inputRef}
             value={query}
             onChange={e => setQuery(e.target.value)}
-            placeholder="Buscar OS, clientes, peças..."
+            placeholder="Buscar em todo o sistema: OS, clientes, peças..."
             className="w-full pl-11 pr-10 py-4 text-sm bg-transparent outline-none text-foreground placeholder:text-muted-foreground"
           />
           <button

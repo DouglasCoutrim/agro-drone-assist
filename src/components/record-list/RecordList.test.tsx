@@ -86,7 +86,7 @@ describe("RecordList", () => {
   it("chama onSearchChange ao digitar na busca", () => {
     const onSearchChange = vi.fn();
     renderRecordList({ onSearchChange });
-    const input = screen.getByPlaceholderText(/buscar/i);
+    const input = screen.getByPlaceholderText(/filtrar/i);
     fireEvent.change(input, { target: { value: "Item A" } });
     expect(onSearchChange).toHaveBeenCalledWith("Item A");
   });
@@ -117,7 +117,7 @@ describe("RecordList", () => {
   it("aplica debounce na busca quando debounceMs > 0", () => {
     const onSearchChange = vi.fn();
     renderRecordList({ onSearchChange, debounceMs: 300 });
-    const input = screen.getByPlaceholderText(/buscar/i);
+    const input = screen.getByPlaceholderText(/filtrar/i);
     fireEvent.change(input, { target: { value: "Item" } });
     expect(onSearchChange).not.toHaveBeenCalled();
     vi.advanceTimersByTime(300);

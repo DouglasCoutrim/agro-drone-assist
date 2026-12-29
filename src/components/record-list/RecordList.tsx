@@ -322,7 +322,7 @@ export function RecordList<T>({
             <div className="relative min-w-[200px]">
               <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input
-                placeholder="Buscar..."
+                placeholder="Filtrar nesta lista..." aria-label="Filtrar nesta lista"
                 value={searchInput}
                 onChange={(e) => {
                   const value = e.target.value;

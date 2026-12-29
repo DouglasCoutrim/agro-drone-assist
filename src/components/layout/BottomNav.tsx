@@ -4,8 +4,8 @@ import { useLocation, Link, useNavigate } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
-import { sectionsForRoles, canAccessHref } from "./navConfig";
-import { NavModules } from "./NavModules";
+import { sectionsForRoles, canAccessHref, quickActionsForRoles } from "./navConfig";
+import { NavModules, NavQuickActions } from "./NavModules";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useCopilotEnabled } from "@/hooks/useCopilotEnabled";
 import { useFeatureAccess } from "@/hooks/useFeatureAccess";
@@ -48,6 +48,9 @@ export function BottomNav() {
       <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
         <SheetContent side="bottom" className="lg:hidden max-h-[85dvh] overflow-y-auto rounded-t-3xl pb-[calc(env(safe-area-inset-bottom)+1rem)]">
           <SheetHeader><SheetTitle>Módulos</SheetTitle></SheetHeader>
+          <div className="mt-3">
+            <NavQuickActions actions={quickActionsForRoles(roles, blocked, { planFeatures: planFeaturesLoading ? undefined : planFeatures })} onNavigate={() => setMoreOpen(false)} />
+          </div>
           <div className="mt-2"><NavModules sections={sections} onNavigate={() => setMoreOpen(false)} /></div>
         </SheetContent>
       </Sheet>

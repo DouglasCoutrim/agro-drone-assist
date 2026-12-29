@@ -34,7 +34,7 @@ export function MainLayout({ children }: MainLayoutProps) {
         <MobileHeader />
         <Header />
 
-        <main className="relative z-10 flex-1 overflow-y-auto overflow-x-hidden w-full scroll-smooth pt-[calc(var(--header-height)+env(safe-area-inset-top))] pb-[calc(var(--bottom-nav-height)+env(safe-area-inset-bottom)+2rem)] lg:pt-0 lg:pb-0 overscroll-contain">
+        <main className="relative z-10 flex-1 overflow-y-auto overflow-x-hidden w-full scroll-smooth pt-[calc(var(--header-height)+env(safe-area-inset-top))] pb-[calc(var(--bottom-nav-height)+env(safe-area-inset-bottom)+5rem)] lg:pt-0 lg:pb-20 overscroll-contain">
           <div className="mx-auto w-full max-w-[1600px] min-w-0 px-3 py-4 sm:px-6 sm:py-6 lg:px-8 animate-in fade-in duration-500">
             {children}
           </div>

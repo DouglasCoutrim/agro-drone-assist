@@ -488,7 +488,7 @@ export default function ContasReceber() {
               <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
                 <div className="relative flex-1 max-w-xs">
                   <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-                  <Input placeholder="Buscar descrição, cliente, OS..." className="pl-9 h-9 text-xs bg-muted/30 border-border/50" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+                  <Input placeholder="Filtrar por descrição, cliente, OS..." aria-label="Filtrar contas a receber nesta lista" className="pl-9 h-9 text-xs bg-muted/30 border-border/50" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
                 </div>
                 <Select value={statusFilter} onValueChange={setStatusFilter}>
                   <SelectTrigger className="h-9 w-full sm:w-48 text-xs"><SelectValue /></SelectTrigger>

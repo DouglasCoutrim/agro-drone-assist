@@ -68,3 +68,46 @@ describe("permissões em árvore", () => {
     expect(habilitado).toContain("/copiloto");
   });
 });
+
+import {
+  activeHrefForPathname,
+  openSectionTitles,
+  quickActionsForRoles,
+  sectionTitleForPathname,
+  toggleManualSection,
+} from "@/components/layout/navConfig";
+
+describe("menu: acordeão, item ativo e atalhos", () => {
+  it("item ativo é o href mais longo que contém a rota", () => {
+    const secoes = sectionsForRoles(["admin"]);
+    expect(activeHrefForPathname(secoes, "/estoque/importar-xml")).toBe("/estoque/importar-xml");
+    expect(activeHrefForPathname(secoes, "/estoque")).toBe("/estoque");
+    expect(activeHrefForPathname(secoes, "/ordens-servico/123")).toBe("/ordens-servico");
+    expect(activeHrefForPathname(secoes, "/assinatura")).toBe("/assinatura");
+    expect(activeHrefForPathname(secoes, "/rota-fora-do-menu")).toBeNull();
+    expect(sectionTitleForPathname(secoes, "/configuracoes")).toBe("Configurações");
+  });
+
+  it("acordeão: grupo da rota sempre aberto e no máximo um manual", () => {
+    const secoes = sectionsForRoles(["admin"]);
+    expect(openSectionTitles(secoes, "/clientes", null)).toEqual(["Cadastros"]);
+    expect(openSectionTitles(secoes, "/clientes", "Financeiro")).toEqual(["Cadastros", "Financeiro"]);
+    expect(openSectionTitles(secoes, "/clientes", "GrupoInexistente")).toEqual(["Cadastros"]);
+    // Abrir outro grupo fecha o manual anterior; clicar no manual fecha; o da rota não fecha.
+    expect(toggleManualSection("Financeiro", "Estoque", "Cadastros")).toBe("Estoque");
+    expect(toggleManualSection("Financeiro", "Financeiro", "Cadastros")).toBeNull();
+    expect(toggleManualSection("Financeiro", "Cadastros", "Cadastros")).toBe("Financeiro");
+  });
+
+  it("atalhos respeitam papel e telas bloqueadas", () => {
+    expect(quickActionsForRoles(["admin"]).map((a) => a.title)).toEqual(["Nova OS", "Nova venda", "Clientes", "Financeiro"]);
+    expect(quickActionsForRoles(["consulta"]).map((a) => a.title)).toEqual(["Nova OS", "Clientes"]);
+    expect(quickActionsForRoles(["tecnico"], ["/financeiro"]).map((a) => a.title)).toEqual(["Nova OS", "Nova venda", "Clientes"]);
+  });
+
+  it("Assinatura aparece no menu só para admin", () => {
+    expect(sectionsForRoles(["admin"]).flatMap((s) => s.items.map((i) => i.href))).toContain("/assinatura");
+    expect(sectionsForRoles(["tecnico"]).flatMap((s) => s.items.map((i) => i.href))).not.toContain("/assinatura");
+    expect(canAccessHref("/assinatura", ["tecnico"], [])).toBe(false);
+  });
+});
