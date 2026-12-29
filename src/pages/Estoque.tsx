@@ -32,6 +32,7 @@ import { useTeamMembers } from "@/hooks/useTeamMembers";
 import { RecordList } from "@/components/record-list";
 import { useUrlState } from "@/hooks/useUrlState";
 import type { RecordColumn } from "@/lib/record-list.types";
+import { calcularKpisEstoque, type ItemEstoqueKpi } from "@/lib/estoque-kpis";
 
 const ESTOQUE_CSV_COLUMNS = ["codigo", "descricao", "categoria", "quantidade", "estoque_minimo", "custo_unitario", "preco_venda", "fornecedor", "localizacao"];
 
@@ -289,6 +290,46 @@ export default function Estoque() {
     fetchItens();
   }, [fetchItens]);
 
+  // --- Indicadores: totais de TODO o estoque da loja ---
+  // Consulta dedicada, sem busca e sem a paginação da lista: filtrar ou
+  // trocar de página não pode mudar os números do topo.
+  const [kpis, setKpis] = useState<ReturnType<typeof calcularKpisEstoque> | null>(null);
+  const [kpisLoading, setKpisLoading] = useState(true);
+
+  const fetchKpis = useCallback(async () => {
+    if (!organization?.id) return;
+    setKpisLoading(true);
+    try {
+      const todos: ItemEstoqueKpi[] = [];
+      const lote = 1000;
+      for (let inicio = 0; ; inicio += lote) {
+        const { data, error } = await supabase
+          .from("itens_estoque")
+          .select("descricao, quantidade, estoque_minimo, custo_unitario, finalidade" as never)
+          .eq("organization_id", organization.id)
+          .range(inicio, inicio + lote - 1);
+        if (error) throw error;
+        const linhas = (data || []) as unknown as ItemEstoqueKpi[];
+        todos.push(...linhas);
+        if (linhas.length < lote) break;
+      }
+      setKpis(calcularKpisEstoque(todos));
+    } catch {
+      toast.error("Erro ao carregar os indicadores do estoque");
+    } finally {
+      setKpisLoading(false);
+    }
+  }, [organization?.id]);
+
+  useEffect(() => {
+    fetchKpis();
+  }, [fetchKpis]);
+
+  const recarregar = useCallback(() => {
+    fetchItens();
+    fetchKpis();
+  }, [fetchItens, fetchKpis]);
+
   const ensureActiveSession = async (): Promise<string | null> => {
     const { data: { session }, error } = await supabase.auth.getSession();
     if (error || !session?.access_token) return null;
@@ -367,7 +408,7 @@ export default function Estoque() {
         }
         toast.success("Item criado com sucesso!");
       }
-      setDialogOpen(false); resetForm(); fetchItens();
+      setDialogOpen(false); resetForm(); recarregar();
     } catch (error: any) {
       const message = error?.code === "23505"
         ? "Não foi possível reservar um código único para este produto. Tente novamente."
@@ -399,7 +440,7 @@ export default function Estoque() {
     try {
       const { error } = await supabase.from("itens_estoque").delete().eq("id", id);
       if (error) throw error;
-      toast.success("Item excluído com sucesso!"); fetchItens();
+      toast.success("Item excluído com sucesso!"); recarregar();
     } catch (error: any) { toast.error("Erro ao excluir item: " + error.message); }
   };
 
@@ -430,7 +471,7 @@ export default function Estoque() {
       if (error) throw error;
       toast.success("Item transferido para o estoque do técnico.");
       setTransferItem(null);
-      fetchItens();
+      recarregar();
     } catch (err: any) {
       toast.error(getErrorMessage(err));
     } finally {
@@ -452,8 +493,7 @@ export default function Estoque() {
   const todosProdutos = useMemo(() => itens.filter(i => ehRevenda(i.finalidade)), [itens]);
   const todosInventario = useMemo(() => itens.filter(i => ehInventario(i.finalidade)), [itens]);
 
-  const itensEstoqueBaixo = useMemo(() => todosProdutos.filter(item => item.quantidade <= item.estoque_minimo), [todosProdutos]);
-  const valorTotal = useMemo(() => todosProdutos.reduce((acc, item) => acc + (item.quantidade * item.custo_unitario), 0), [todosProdutos]);
+  const itensEstoqueBaixo = kpis?.itensEstoqueBaixo ?? [];
 
   const [loteLoading, setLoteLoading] = useState(false);
   const buscarFotosLote = async () => {
@@ -551,7 +591,7 @@ export default function Estoque() {
             exportColumns={ESTOQUE_CSV_COLUMNS}
             templateColumns={ESTOQUE_CSV_COLUMNS}
             filename="estoque"
-            onImported={fetchItens}
+            onImported={recarregar}
             transformRow={(row) => {
               const codigo = (row.codigo || "").trim();
               const descricao = (row.descricao || "").trim();
@@ -575,10 +615,10 @@ export default function Estoque() {
 
         {/* KPI Grid */}
         <div data-bloco="indicadores" data-rotulo="Indicadores" data-tour="estoque-indicadores" className="grid gap-4 grid-cols-1 sm:grid-cols-2 md:grid-cols-4">
-          <KpiCard label="Produtos e Peças" value={todosProdutos.length} icon={Package} color="blue" delay={0} />
-          <KpiCard label="Estoque Baixo" value={itensEstoqueBaixo.length} trend={{ value: itensEstoqueBaixo.length > 0 ? 1 : 0, label: itensEstoqueBaixo.length > 0 ? "itens críticos" : "tudo ok" }} icon={AlertTriangle} color="yellow" delay={100} />
-          <KpiCard label="Valor em Estoque (Custo)" value={new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(valorTotal)} icon={TrendingUp} color="green" delay={200} />
-          <KpiCard label="Itens no Inventário" value={todosInventario.length} icon={Package} color="purple" delay={300} />
+          <KpiCard label="Produtos e Peças" value={kpis?.totalProdutos ?? 0} loading={kpisLoading} icon={Package} color="blue" delay={0} />
+          <KpiCard label="Estoque Baixo" value={itensEstoqueBaixo.length} loading={kpisLoading} trend={itensEstoqueBaixo.length > 0 ? "itens críticos" : "tudo ok"} icon={AlertTriangle} color="yellow" delay={100} />
+          <KpiCard label="Valor em Estoque (Custo)" value={new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(kpis?.valorTotalCusto ?? 0)} loading={kpisLoading} icon={TrendingUp} color="green" delay={200} />
+          <KpiCard label="Itens no Inventário" value={kpis?.totalInventario ?? 0} loading={kpisLoading} icon={Package} color="purple" delay={300} />
         </div>
 
         {/* Busca */}
