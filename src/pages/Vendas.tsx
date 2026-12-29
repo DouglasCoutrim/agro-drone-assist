@@ -972,7 +972,7 @@ export default function Vendas() {
 
         {/* NF View Dialog */}
         <Dialog open={!!viewingNF} onOpenChange={() => setViewingNF(null)}>
-          <DialogContent className="max-w-2xl max-h-[90vh] flex flex-col">
+          <DialogContent className="max-w-2xl">
             <DialogHeader className="shrink-0">
               <DialogTitle>NF-e {viewingNF?.numero}</DialogTitle>
               <DialogDescription>Chave: {viewingNF?.chave_acesso}</DialogDescription>

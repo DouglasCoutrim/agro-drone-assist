@@ -328,7 +328,7 @@ export default function Equipe() {
           <UpgradePlanModal open={showUpgrade} onOpenChange={setShowUpgrade} reason="users" currentPlan={plan} />
           {isAdmin && (
             <Dialog open={addDialogOpen} onOpenChange={setAddDialogOpen}>
-              <DialogContent className="max-w-md max-h-[90vh] flex flex-col">
+              <DialogContent className="max-w-md">
                 <DialogHeader className="shrink-0">
                   <DialogTitle>Novo Membro da Equipe</DialogTitle>
                   <DialogDescription>Adicione um novo membro ao sistema</DialogDescription>
@@ -375,7 +375,7 @@ export default function Equipe() {
                     </div>
                   </div>
                 </div>
-                <DialogFooter className="shrink-0 border-t bg-background">
+                <DialogFooter>
                   <div className="flex justify-end gap-2 w-full p-4">
                     <Button data-tour="equipe-adicionar" className="w-full gradient-primary" onClick={handleAddMember} disabled={addLoading}>
                       {addLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <UserPlus className="mr-2 h-4 w-4" />}
@@ -522,7 +522,7 @@ export default function Equipe() {
 
         {/* Edit User Dialog */}
         <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
-          <DialogContent className="max-w-md max-h-[90vh] flex flex-col">
+          <DialogContent className="max-w-md">
             <DialogHeader className="shrink-0">
               <DialogTitle>Editar Membro</DialogTitle>
               <DialogDescription>Altere os dados do membro da equipe</DialogDescription>
@@ -563,7 +563,7 @@ export default function Equipe() {
                 </div>
               </div>
             </div>
-            <DialogFooter className="shrink-0 border-t bg-background">
+            <DialogFooter>
               <div className="flex justify-end gap-2 w-full p-4">
                 <Button className="w-full gradient-primary" onClick={handleEditUser}>
                   <Pencil className="mr-2 h-4 w-4" />Salvar Alterações

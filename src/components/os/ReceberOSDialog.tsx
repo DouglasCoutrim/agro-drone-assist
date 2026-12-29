@@ -384,7 +384,7 @@ export function ReceberOSDialog({
           </div>
         </div>
 
-        <DialogFooter className="shrink-0 border-t bg-background">
+        <DialogFooter>
           <div className="flex flex-col sm:flex-row items-center justify-between gap-2 w-full p-4">
             <div className="text-xs text-muted-foreground">
               {selecionadas.length} OS selecionada(s) · a receber{" "}

@@ -405,7 +405,7 @@ export default function ContasReceber() {
               <DialogTrigger asChild>
                 <Button data-tour="contas-receber-nova" size="sm" className="gradient-primary shadow-soft w-full sm:w-auto"><Plus className="mr-1.5 h-3.5 w-3.5" />Nova Conta</Button>
               </DialogTrigger>
-              <DialogContent className="max-w-lg max-h-[90vh] flex flex-col">
+              <DialogContent className="max-w-lg">
                 <DialogHeader className="shrink-0">
                   <DialogTitle className="text-base">{editing ? "Editar Conta a Receber" : "Nova Conta a Receber"}</DialogTitle>
                   <DialogDescription className="text-xs">
@@ -461,7 +461,7 @@ export default function ContasReceber() {
                     </div>
                   </form>
                 </div>
-                <DialogFooter className="shrink-0 border-t bg-background">
+                <DialogFooter>
                   <div className="flex justify-end gap-2 w-full p-4">
                     <Button type="button" variant="outline" size="sm" onClick={() => setDialogOpen(false)}>Cancelar</Button>
                     <Button type="submit" form="conta-receber-form" size="sm" className="gradient-primary" disabled={formLoading}>
@@ -599,7 +599,7 @@ export default function ContasReceber() {
 
         {/* Detalhes */}
         <Dialog open={!!viewing} onOpenChange={(open) => { if (!open) setViewing(null); }}>
-          <DialogContent className="max-w-lg max-h-[90vh] flex flex-col">
+          <DialogContent className="max-w-lg">
             <DialogHeader className="shrink-0"><DialogTitle className="text-base">Detalhes da Conta a Receber</DialogTitle></DialogHeader>
             {viewing && (() => {
               const efetivo = statusEfetivo(viewing);
@@ -622,7 +622,7 @@ export default function ContasReceber() {
                       {viewing.observacoes && <div className="col-span-2"><p className="text-[10px] text-muted-foreground uppercase tracking-wide">Observações</p><p className="text-sm whitespace-pre-wrap">{viewing.observacoes}</p></div>}
                     </div>
                   </div>
-                  <DialogFooter className="shrink-0 border-t bg-background">
+                  <DialogFooter>
                     <div className="flex flex-wrap gap-2 justify-end w-full p-4">
                       {efetivo === "cancelado" ? (
                         <Button variant="outline" size="sm" onClick={() => reabrirConta(viewing)}>
