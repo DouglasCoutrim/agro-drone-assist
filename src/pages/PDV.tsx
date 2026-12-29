@@ -16,6 +16,11 @@ import { limitarPercentualDesconto, calcularValorDesconto, calcularTotalComDesco
 import { gerarDocumentoPadrao, loadImageAsDataUrl } from "@/lib/pdf-padrao";
 import { cn } from "@/lib/utils";
 import { SERVICO_NCM, MSG_NFE_COM_SERVICO } from "@/lib/venda-servico";
+import { itensFrequentes, passoAtualPdv } from "@/lib/ux-dashboard-pdv";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 
 // Campo de valor em reais (mostra o prefixo R$)
 function MoneyInput({ value, onChange, className }: { value: number; onChange: (v: number) => void; className?: string }) {
@@ -65,6 +70,12 @@ async function buscarProdutos(organizationId: string, termo: string) {
 
 type ModoDesconto = "pct" | "valor";
 
+interface ProdutoPdv {
+  id: string; codigo: string | null; descricao: string; preco_venda: number;
+  ncm: string | null; cfop: string | null; quantidade?: number;
+  desconto_maximo_percentual: number | null; servico?: boolean;
+}
+
 interface Linha { key: string; produto_id: string; codigo: string; nome: string; ncm: string; cfop: string; qtd: number; preco: number; pct: number; descValor: number; modoDesc: ModoDesconto; max: number; servico?: boolean; }
 
 export default function PDV() {
@@ -81,11 +92,49 @@ export default function PDV() {
   // Usado só no crédito: 1x = à vista no cartão; acima disso vira parcelamento na NF-e.
   const [parcelas, setParcelas] = useState(1);
   const [saving, setSaving] = useState(false);
+  const [frequentes, setFrequentes] = useState<ProdutoPdv[]>([]);
+  const [frequentesTitulo, setFrequentesTitulo] = useState("Itens frequentes");
   const buscaRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!organization?.id) return;
     supabase.from("clientes").select("*").eq("organization_id", organization.id).order("nome").then(({ data }) => setClientes(data || []));
+  }, [organization?.id]);
+
+  // Grade de itens frequentes: mais vendidos nas vendas recentes; sem vendas,
+  // mostra produtos do estoque para o balcão começar com um toque.
+  useEffect(() => {
+    if (!organization?.id) return;
+    let ativo = true;
+    (async () => {
+      const { data: vendas } = await supabase
+        .from("vendas")
+        .select("venda_itens (produto_id, nome_produto, quantidade)")
+        .eq("organization_id", organization.id)
+        .order("criado_em", { ascending: false })
+        .limit(50);
+      const itens = (vendas || []).flatMap((v) => v.venda_itens || []);
+      const top = itensFrequentes(itens, 8);
+      if (top.length > 0) {
+        const { data: produtos } = await supabase
+          .from("itens_estoque").select(SELECT_PRODUTO)
+          .eq("organization_id", organization.id)
+          .in("id", top.map((t) => t.produtoId));
+        if (!ativo) return;
+        const porId = new Map((produtos || []).map((prod) => [prod.id, prod as ProdutoPdv]));
+        setFrequentes(top.map((t) => porId.get(t.produtoId)).filter(Boolean));
+        setFrequentesTitulo("Itens frequentes");
+        return;
+      }
+      const { data: produtos } = await supabase
+        .from("itens_estoque").select(SELECT_PRODUTO)
+        .eq("organization_id", organization.id).eq("finalidade", "revenda")
+        .order("descricao").limit(8);
+      if (!ativo) return;
+      setFrequentes((produtos || []) as ProdutoPdv[]);
+      setFrequentesTitulo("Toque para adicionar");
+    })();
+    return () => { ativo = false; };
   }, [organization?.id]);
 
   // Busca de produtos no servidor, com debounce de 250 ms
@@ -114,10 +163,10 @@ export default function PDV() {
   const troco = forma === "dinheiro" && recebido > total ? recebido - total : 0;
 
   const addProduto = async (id: string) => {
-    let p: any = resultados.find((x) => x.id === id);
+    let p: ProdutoPdv | undefined = resultados.find((x) => x.id === id) || frequentes.find((x) => x.id === id);
     if (!p && organization?.id && !id.startsWith("svc:")) {
       const { data } = await supabase.from("itens_estoque").select(SELECT_PRODUTO).eq("id", id).eq("organization_id", organization.id).maybeSingle();
-      p = data;
+      p = data as ProdutoPdv | undefined;
     }
     if (!p) return;
     setLinhas((prev) => {
@@ -156,6 +205,14 @@ export default function PDV() {
       }
       return n;
     }));
+
+  const limparVenda = () => {
+    setLinhas([]); setCliente(null); setRecebido(0); setParcelas(1);
+    setTermoBusca(""); setResultados([]);
+    buscaRef.current?.focus();
+  };
+
+  const passo = passoAtualPdv({ quantidadeItens: linhas.length, formaPagamento: forma, recebido, total });
 
   const gerarRecibo = async (venda: any) => {
     const { data: e } = await supabase.from("empresa_config").select("nome_empresa, cnpj, telefone, endereco, logo_url").eq("organization_id", organization!.id).maybeSingle();
@@ -258,8 +315,36 @@ export default function PDV() {
           Sair do PDV
         </Button>
       </div>
+      <ol className="flex flex-wrap items-center gap-2 text-sm" aria-label="Passos da venda">
+        {["1. Itens", "2. Pagamento", "3. Documento"].map((rotulo, i) => (
+          <li key={rotulo} aria-current={passo === i + 1 ? "step" : undefined}
+            className={cn("rounded-full border px-3 py-1 font-medium", passo === i + 1 ? "border-primary bg-primary text-primary-foreground" : "border-border bg-white text-muted-foreground")}>
+            {rotulo}
+          </li>
+        ))}
+        <li className="ml-auto">
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button type="button" variant="outline" className="gap-2" disabled={saving || (linhas.length === 0 && !cliente)}>
+                <Trash2 className="h-4 w-4" />Limpar venda
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Limpar esta venda?</AlertDialogTitle>
+                <AlertDialogDescription>Os itens, o cliente e o pagamento desta venda serão apagados. Nada foi salvo ainda.</AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Voltar</AlertDialogCancel>
+                <AlertDialogAction onClick={limparVenda}>Limpar venda</AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </li>
+      </ol>
       <div className="grid gap-4 lg:grid-cols-3">
         <section data-tour="pdv-itens" className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-sm p-4 space-y-2">
+          <h2 className="text-sm font-semibold">1. Itens da venda</h2>
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -291,8 +376,22 @@ export default function PDV() {
               ))}
             </div>
           )}
+          {frequentes.length > 0 && termoBusca.trim().length < 2 && (
+            <div className="space-y-2 pt-1">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{frequentesTitulo}</p>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {frequentes.map((prod) => (
+                  <button key={prod.id} type="button" onClick={() => addProduto(prod.id)}
+                    className="rounded-xl border border-border bg-card p-3 text-left shadow-sm transition hover:border-primary/50 hover:shadow">
+                    <span className="block truncate text-sm font-medium">{prod.descricao}</span>
+                    <span className="mt-1 block text-sm font-semibold text-primary">{formatCurrency(prod.preco_venda)}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           {linhas.length === 0 && (
-            <div className="flex flex-col items-center justify-center gap-1 py-10 text-center">
+            <div className="flex flex-col items-center justify-center gap-1 py-6 text-center">
               <ShoppingCart className="h-8 w-8 text-muted-foreground/50" />
               <p className="text-sm font-medium text-muted-foreground">Busque um produto para começar</p>
               <p className="text-xs text-muted-foreground">Pressione Enter após digitar o código ou nome</p>
@@ -357,7 +456,7 @@ export default function PDV() {
           <div><Label>Cliente (opcional)</Label>
             <SmartSelect placeholder="Consumidor" options={clientes.map((c) => ({ id: c.id, label: c.nome, sublabel: c.cpf_cnpj || "" }))} value={cliente?.id} onSelect={(o) => setCliente(clientes.find((c) => c.id === o.id) || null)} onClear={() => setCliente(null)} />
           </div>
-          <div><Label>Pagamento</Label>
+          <div><Label>2. Pagamento</Label>
             <Select value={forma} onValueChange={setForma}><SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>{FORMAS.map((f) => <SelectItem key={f.value} value={f.value}>{f.label}</SelectItem>)}</SelectContent></Select>
           </div>
@@ -388,8 +487,16 @@ export default function PDV() {
             <div className="mt-2 flex items-center justify-between border-t pt-2 text-xl font-bold text-primary"><span>Total</span><span>{formatCurrency(total)}</span></div>
             {troco > 0 && <div className="flex justify-between rounded-md bg-primary/10 px-2 py-1 font-semibold"><span>Troco</span><span>{formatCurrency(troco)}</span></div>}
           </div>
+          <div className="space-y-2">
+            <Label>3. Documento</Label>
+            <p className="text-xs text-muted-foreground">
+              Nota fiscal é o documento com valor fiscal e precisa de cliente cadastrado.
+              Recibo é só um comprovante da venda, <strong>sem nota fiscal</strong> e sem valor fiscal.
+            </p>
+          </div>
           <div className="grid grid-cols-1 gap-2">
             <Button
+              variant={cliente ? "default" : "outline"}
               className="w-full gap-2"
               size="lg"
               disabled={saving || linhas.length === 0 || !cliente}
@@ -399,15 +506,14 @@ export default function PDV() {
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
               Emitir Nota Fiscal
             </Button>
-            <Button data-tour="pdv-finalizar" variant="outline" className="w-full gap-2" size="lg" disabled={saving || linhas.length === 0} onClick={() => finalizar(false)}>
+            <Button data-tour="pdv-finalizar" variant={cliente ? "outline" : "default"} className="w-full gap-2" size="lg" disabled={saving || linhas.length === 0} onClick={() => finalizar(false)}>
               <Receipt className="h-4 w-4" />
-              Emitir Recibo
+              Finalizar com recibo (sem nota fiscal)
             </Button>
           </div>
           {linhas.length === 0 && <p className="text-center text-xs text-muted-foreground">Adicione pelo menos um produto</p>}
           {linhas.length > 0 && !cliente && <p className="text-center text-xs text-muted-foreground">Selecione um cliente cadastrado para emitir a nota fiscal.</p>}
-          <p className="text-center text-xs text-muted-foreground">Venda sem nota fiscal</p>
-          <p className="text-center text-[11px] text-muted-foreground">Pressione <kbd className="rounded border border-border bg-muted px-1 font-mono text-[10px]">F2</kbd> para finalizar com recibo.</p>
+          <p className="text-center text-[11px] text-muted-foreground">Pressione <kbd className="rounded border border-border bg-muted px-1 font-mono text-[10px]">F2</kbd> para finalizar com recibo (sem nota fiscal).</p>
         </aside>
       </div>
     </div>

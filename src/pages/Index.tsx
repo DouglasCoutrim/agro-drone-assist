@@ -26,6 +26,7 @@ import { fetchOsComValores } from "@/lib/os-billing";
 import { somarReceitas, somarDespesas } from "@/lib/financeiro-helpers";
 import { osEmAtraso } from "@/lib/os-prazo";
 import { variacaoPercentual } from "@/lib/ux-indicadores";
+import { contasVencendoHoje, saldoConta } from "@/lib/ux-dashboard-pdv";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { EstadoErro } from "@/components/listagem/EstadoErro";
@@ -68,6 +69,11 @@ function statusTone(status: string) {
   return "bg-muted text-muted-foreground";
 }
 
+interface ContaHoje {
+  id: string; descricao: string | null; vencimento: string | null;
+  status: string | null; saldo?: number | string | null; valor?: number | string | null;
+}
+
 interface Dados {
   receita: number; despesas: number; vendasTotal: number; vendasQtd: number;
   clientesTotal: number; clientesNovos: number; osTotal: number; osConcluidas: number;
@@ -76,6 +82,7 @@ interface Dados {
   tecnicos: { nome: string; os: number }[];
   statusOS: { name: string; value: number }[];
   osRecentes: any[]; vendasRecentes: any[]; osAtrasadas: any[];
+  contasPagarHoje: ContaHoje[]; contasReceberHoje: ContaHoje[];
   anterior: { receita: number; lucro: number; os: number; clientes: number };
   barras: { receita: number[]; os: number[]; clientes: number[] };
 }
@@ -144,6 +151,8 @@ const Index = () => {
         supabase.from("vendas").select("valor_total").eq("organization_id", orgId).gte("criado_em", inicioAntIso).lt("criado_em", inicioIso),
         supabase.from("ordens_servico").select("id", { count: "exact", head: true }).eq("organization_id", orgId).gte("created_at", inicioAntIso).lt("created_at", inicioIso),
         supabase.from("clientes").select("id", { count: "exact", head: true }).eq("organization_id", orgId).gte("created_at", inicioAntIso).lt("created_at", inicioIso),
+        supabase.from("contas_pagar").select("id, descricao, data_vencimento, status, valor").eq("organization_id", orgId).in("status", ["pendente", "atrasado"]).lte("data_vencimento", todayLocal()).order("data_vencimento").limit(5),
+        supabase.from("contas_receber").select("id, descricao, vencimento, status, saldo, valor").eq("organization_id", orgId).eq("status", "aberto").lte("vencimento", todayLocal()).order("vencimento").limit(5),
       ]);
       const v = (i: number): any => (r[i].status === "fulfilled" ? (r[i] as PromiseFulfilledResult<any>).value : null);
       r.forEach((x, i) => x.status === "rejected" && console.error(`Dashboard consulta ${i}:`, x.reason));
@@ -236,6 +245,8 @@ const Index = () => {
           .filter((o) => osEmAtraso(o))
           .sort((a, b) => String(a.data_entrada).localeCompare(String(b.data_entrada)))
           .slice(0, 5),
+        contasPagarHoje: contasVencendoHoje(((v(13)?.data || []) as { id: string; descricao: string; data_vencimento: string; status: string; valor: number }[]).map((c) => ({ ...c, vencimento: c.data_vencimento })), todayLocal(), ["pendente", "atrasado"]),
+        contasReceberHoje: contasVencendoHoje(v(14)?.data || [], todayLocal(), ["aberto"]),
       });
     } catch (e) {
       console.error("Dashboard error:", e);
@@ -247,7 +258,8 @@ const Index = () => {
   const lucro = (dados?.receita || 0) - (dados?.despesas || 0);
   const margem = dados?.receita ? Math.round((lucro / dados.receita) * 100) : 0;
   const conclusao = dados?.osTotal ? Math.round((dados.osConcluidas / dados.osTotal) * 100) : 0;
-  const totalAlertas = (dados?.osAtrasadas.length || 0) + (dados?.estoqueBaixo ? 1 : 0);
+  const totalAlertas = (dados?.osAtrasadas.length || 0) + (dados?.estoqueBaixo ? 1 : 0)
+    + (dados?.contasPagarHoje.length || 0) + (dados?.contasReceberHoje.length || 0);
   const periodoLabel = useMemo(() => PERIODOS.find(p => p.id === periodo)?.label, [periodo]);
 
   const saudacao = (() => { const h = new Date().getHours(); return h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite"; })();
@@ -312,7 +324,7 @@ const Index = () => {
             </Select>
             <Button variant="outline" size="icon" className="h-11 w-11 rounded-xl bg-card" aria-label="Atualizar" onClick={() => organization?.id && carregar(organization.id)}><RefreshCw className="h-4 w-4" /></Button>
             <Button className="h-11 gap-2 rounded-xl" onClick={() => navigate("/ordens-servico")}><Wrench className="h-4 w-4" />Nova OS</Button>
-            <Button className="h-11 gap-2 rounded-xl" onClick={() => navigate("/pdv")}><ShoppingCart className="h-4 w-4" />Nova venda</Button>
+            <Button variant="outline" className="h-11 gap-2 rounded-xl bg-card" onClick={() => navigate("/pdv")}><ShoppingCart className="h-4 w-4" />Nova venda</Button>
           </div>
         </div>
 
@@ -333,6 +345,37 @@ const Index = () => {
           <>
             {/* Blocos do painel: cada usuário reorganiza na ordem que preferir */}
             <PainelOrdenavel tela="inicio">
+            {/* Requer atenção primeiro: operação antes de gráfico */}
+            <section data-bloco="alertas" data-rotulo="Requer atenção" data-tour="dashboard-alertas" className={totalAlertas > 0 ? "space-y-2 rounded-2xl border border-destructive/30 bg-card p-4 shadow-sm" : "rounded-2xl border border-border bg-card p-4 shadow-sm"}>
+              {totalAlertas === 0 ? (
+                <p className="flex items-center gap-2 text-sm font-medium"><CheckCircle className="h-4 w-4 text-primary" />Tudo em dia: nenhuma OS em atraso e nada vencendo hoje.</p>
+              ) : (
+                <>
+                  <h2 className="flex items-center gap-2 font-semibold text-destructive"><AlertTriangle className="h-4 w-4" />Requer atenção ({totalAlertas})</h2>
+                  {dados.osAtrasadas.map(o => (
+                    <button key={o.id} className="flex w-full items-center justify-between rounded-lg px-2 py-2 text-left text-sm hover:bg-muted" onClick={() => setOsId(o.id)}>
+                      <span><span className="font-mono">OS {o.numero}</span> em atraso — {o.clientes?.nome || "Cliente"}</span><ChevronRight className="h-4 w-4 text-muted-foreground" />
+                    </button>
+                  ))}
+                  {dados.contasReceberHoje.map(c => (
+                    <button key={`receber-${c.id}`} className="flex w-full items-center justify-between rounded-lg px-2 py-2 text-left text-sm hover:bg-muted" onClick={() => navigate("/contas-receber")}>
+                      <span className="flex items-center gap-2"><Wallet className="h-4 w-4" />Receber hoje: {c.descricao || "Conta a receber"} — {formatCurrency(saldoConta(c))}</span><ChevronRight className="h-4 w-4 text-muted-foreground" />
+                    </button>
+                  ))}
+                  {dados.contasPagarHoje.map(c => (
+                    <button key={`pagar-${c.id}`} className="flex w-full items-center justify-between rounded-lg px-2 py-2 text-left text-sm hover:bg-muted" onClick={() => navigate("/contas-pagar")}>
+                      <span className="flex items-center gap-2"><Wallet className="h-4 w-4" />Pagar hoje: {c.descricao || "Conta a pagar"} — {formatCurrency(saldoConta(c))}</span><ChevronRight className="h-4 w-4 text-muted-foreground" />
+                    </button>
+                  ))}
+                  {dados.estoqueBaixo > 0 && (
+                    <button className="flex w-full items-center justify-between rounded-lg px-2 py-2 text-left text-sm hover:bg-muted" onClick={() => navigate("/compras")}>
+                      <span className="flex items-center gap-2"><Package className="h-4 w-4" />{dados.estoqueBaixo} item(ns) com estoque baixo</span><ChevronRight className="h-4 w-4 text-muted-foreground" />
+                    </button>
+                  )}
+                </>
+              )}
+            </section>
+
             {/* Indicadores */}
             <div data-bloco="indicadores" data-rotulo="Indicadores" data-tour="dashboard-kpis" className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-5">
               {kpis.map((k, idx) => (
@@ -463,23 +506,6 @@ const Index = () => {
               </section>
             </div>
 
-            {/* Alertas */}
-            {totalAlertas > 0 && (
-              <section data-bloco="alertas" data-rotulo="Requer atenção" data-tour="dashboard-alertas" className="space-y-2 rounded-2xl border border-destructive/30 bg-card p-4 shadow-sm">
-                <h2 className="flex items-center gap-2 font-semibold text-destructive"><AlertTriangle className="h-4 w-4" />Requer atenção ({totalAlertas})</h2>
-                {dados.osAtrasadas.map(o => (
-                  <button key={o.id} className="flex w-full items-center justify-between rounded-lg px-2 py-2 text-left text-sm hover:bg-muted" onClick={() => setOsId(o.id)}>
-                    <span><span className="font-mono">OS {o.numero}</span> em atraso — {o.clientes?.nome || "Cliente"}</span><ChevronRight className="h-4 w-4 text-muted-foreground" />
-                  </button>
-                ))}
-                {dados.estoqueBaixo > 0 && (
-                  <button className="flex w-full items-center justify-between rounded-lg px-2 py-2 text-left text-sm hover:bg-muted" onClick={() => navigate("/compras")}>
-                    <span className="flex items-center gap-2"><Package className="h-4 w-4" />{dados.estoqueBaixo} item(ns) com estoque baixo</span><ChevronRight className="h-4 w-4 text-muted-foreground" />
-                  </button>
-                )}
-              </section>
-            )}
-
             <div data-bloco="os-atividades" data-rotulo="OS e atividades recentes" data-tour="dashboard-os" className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:gap-5">
               {/* Ordens recentes */}
               <section className="rounded-2xl border border-border bg-card p-4 shadow-sm lg:col-span-2 lg:p-6">
@@ -595,7 +621,7 @@ function tempoRelativo(d: string) {
 }
 
 function Vazio({ texto }: { texto: string }) {
-  return <div className="flex h-full min-h-24 items-center justify-center text-sm text-muted-foreground">{texto}</div>;
+  return <div className="flex items-center justify-center py-6 text-center text-sm text-muted-foreground">{texto}</div>;
 }
 
 export default Index;

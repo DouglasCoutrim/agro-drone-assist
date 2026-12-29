@@ -131,8 +131,8 @@ export function PainelOrdenavel({
   return (
     <div className={cn("space-y-4 lg:space-y-5", className)}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
-          Seu painel: arraste pelos pontos para reorganizar, use ↑ ↓ no teclado, ou encolha o que não usa
+        <p className="text-xs text-muted-foreground">
+          Arraste os blocos para deixar o painel do seu jeito.
         </p>
         {alterado && (
           <Button

@@ -18,6 +18,7 @@ import { useOrgSegments } from "@/hooks/useOrgSegments";
 import { Checkbox } from "@/components/ui/checkbox";
 import { PushNotificationsCard } from "@/components/PushNotificationsCard";
 import { formatPhone } from "@/lib/formatters";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 type Profile = Tables<"profiles">;
 export default function Configuracoes() {
@@ -95,10 +96,19 @@ export default function Configuracoes() {
           <PageHeader
             dataTour="configuracoes-page"
             title="Configurações"
-            subtitle="Gerencie as configurações do sistema e seu perfil"
+            subtitle="Seu perfil, avisos, segurança e os segmentos da empresa, cada um na sua aba"
           />
         </div>
 
+        <Tabs defaultValue="perfil" className="space-y-6">
+          <TabsList className="flex h-auto flex-wrap justify-start">
+            <TabsTrigger value="perfil">Meu perfil</TabsTrigger>
+            <TabsTrigger value="avisos">Avisos</TabsTrigger>
+            <TabsTrigger value="seguranca">Segurança</TabsTrigger>
+            <TabsTrigger value="equipe">Equipe</TabsTrigger>
+            <TabsTrigger value="segmentos">Segmentos</TabsTrigger>
+          </TabsList>
+          <TabsContent value="perfil" className="mt-0">
         <div className="grid gap-6 lg:grid-cols-3">
           <Card className="lg:col-span-2 shadow-soft">
             <CardHeader><CardTitle className="flex items-center gap-2"><User className="h-5 w-5 text-primary" />Meu Perfil</CardTitle></CardHeader>
@@ -147,18 +157,6 @@ export default function Configuracoes() {
           </Card>
 
           <div className="space-y-6">
-            <PushNotificationsCard />
-            <Card className="shadow-soft">
-              <CardHeader><CardTitle className="flex items-center gap-2"><Shield className="h-5 w-5 text-primary" />Segurança</CardTitle></CardHeader>
-              <CardContent className="space-y-4">
-                <Button variant="outline" className="w-full justify-start" onClick={async () => {
-                  const { error } = await supabase.auth.resetPasswordForEmail(profile?.email || '', { redirectTo: window.location.origin });
-                  if (error) toast.error('Erro: ' + error.message);
-                  else toast.success('E-mail de redefinição enviado!');
-                }}><Key className="mr-2 h-4 w-4" />Alterar Senha</Button>
-                <Button variant="outline" className="w-full justify-start" onClick={() => toast.info('Você está na sessão atual. Para encerrar outras sessões, altere sua senha.')}><Shield className="mr-2 h-4 w-4" />Sessões Ativas</Button>
-              </CardContent>
-            </Card>
             <Card className="shadow-soft">
               <CardHeader><CardTitle className="flex items-center gap-2"><Zap className="h-5 w-5 text-primary" />Sistema</CardTitle></CardHeader>
               <CardContent className="space-y-3">
@@ -170,6 +168,27 @@ export default function Configuracoes() {
           </div>
         </div>
 
+          </TabsContent>
+          <TabsContent value="avisos" className="mt-0 max-w-2xl">
+            <PushNotificationsCard />
+          </TabsContent>
+          <TabsContent value="seguranca" className="mt-0 max-w-2xl">
+            <Card className="shadow-soft">
+              <CardHeader><CardTitle className="flex items-center gap-2"><Shield className="h-5 w-5 text-primary" />Segurança</CardTitle></CardHeader>
+              <CardContent className="space-y-4">
+                <p className="text-sm text-muted-foreground">Troque sua senha pelo e-mail cadastrado. Ao trocar, as outras sessões são encerradas.</p>
+                <Button variant="outline" className="w-full justify-start" onClick={async () => {
+                  const { error } = await supabase.auth.resetPasswordForEmail(profile?.email || '', { redirectTo: window.location.origin });
+                  if (error) toast.error('Erro: ' + error.message);
+                  else toast.success('E-mail de redefinição enviado!');
+                }}><Key className="mr-2 h-4 w-4" />Alterar Senha</Button>
+                <Button variant="outline" className="w-full justify-start" onClick={() => toast.info('Você está na sessão atual. Para encerrar outras sessões, altere sua senha.')}><Shield className="mr-2 h-4 w-4" />Sessões Ativas</Button>
+              </CardContent>
+            </Card>
+          </TabsContent>
+          <TabsContent value="equipe" className="mt-0 space-y-4">
+            <p className="max-w-2xl text-sm text-muted-foreground">Quem trabalha na empresa e o que cada pessoa pode ver e fazer.</p>
+            <div className="flex flex-wrap gap-3">
         <Button variant="outline" asChild>
                   <Link to="/equipe"><Users className="mr-2 h-4 w-4" />Gerenciar equipe</Link>
                 </Button>
@@ -178,8 +197,12 @@ export default function Configuracoes() {
                     <Link to="/permissoes"><Shield className="mr-2 h-4 w-4" />Permissões de OS</Link>
                   </Button>
                 )}
-
+            </div>
+          </TabsContent>
+          <TabsContent value="segmentos" className="mt-0">
         <SegmentosCard />
+          </TabsContent>
+        </Tabs>
 
       </div>
     </MainLayout>
