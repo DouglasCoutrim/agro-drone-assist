@@ -645,7 +645,7 @@ export default function TechnicianFinancialDashboard() {
                   <Plus className="mr-2 h-4 w-4" /> Nova Despesa
                 </Button>
               </DialogTrigger>
-              <DialogContent className="max-w-md max-h-[90vh] flex flex-col">
+              <DialogContent className="max-w-md">
                 <DialogHeader className="shrink-0">
                   <DialogTitle>{editingExpense ? "Editar Despesa" : "Nova Despesa"}</DialogTitle>
                   <DialogDescription>Registre despesas pessoais (ferramentas, EPIs, treinamentos, etc.)</DialogDescription>
@@ -691,7 +691,7 @@ export default function TechnicianFinancialDashboard() {
                     </div>
                   </div>
                 </div>
-                <DialogFooter className="shrink-0 border-t bg-background">
+                <DialogFooter>
                   <div className="flex w-full justify-end gap-2 p-4">
                     <Button variant="outline" onClick={() => { setShowExpenseDialog(false); setEditingExpense(null); resetExpenseForm(); }}>
                       Cancelar

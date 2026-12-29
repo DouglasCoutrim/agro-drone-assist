@@ -264,7 +264,7 @@ export default function Orcamentos() {
                     <Plus className="mr-2 h-4 w-4" />Novo Orçamento
                   </Button>
                 </DialogTrigger>
-                <DialogContent className="max-w-2xl max-h-[90vh] flex flex-col">
+                <DialogContent className="max-w-2xl">
                   <DialogHeader className="shrink-0">
                     <DialogTitle>{editingOrc ? "Editar Orçamento" : "Novo Orçamento"}</DialogTitle>
                     <DialogDescription>Preencha os dados do orçamento</DialogDescription>
@@ -341,7 +341,7 @@ export default function Orcamentos() {
                       </div>
                     </form>
                   </div>
-                  <DialogFooter className="shrink-0 border-t bg-background">
+                  <DialogFooter>
                     <div className="flex justify-end gap-2 w-full p-4">
                       <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>Cancelar</Button>
                       <Button type="submit" form="orcamento-form" className="gradient-primary" disabled={formLoading}>
@@ -479,7 +479,7 @@ export default function Orcamentos() {
 
         {/* View Dialog */}
         <Dialog open={!!viewingOrc} onOpenChange={(open) => { if (!open) setViewingOrc(null); }}>
-          <DialogContent className="max-w-lg max-h-[90vh] flex flex-col">
+          <DialogContent className="max-w-lg">
             <DialogHeader className="shrink-0"><DialogTitle>Detalhes do Orçamento</DialogTitle></DialogHeader>
             <div className="flex-1 overflow-y-auto p-4 pb-24">
               {viewingOrc && (
@@ -555,7 +555,7 @@ export default function Orcamentos() {
                 </div>
               )}
             </div>
-            <DialogFooter className="shrink-0 border-t bg-background">
+            <DialogFooter>
               <div className="flex justify-end gap-2 w-full p-4">
                 <Button variant="outline" onClick={() => setViewingOrc(null)}>Fechar</Button>
               </div>

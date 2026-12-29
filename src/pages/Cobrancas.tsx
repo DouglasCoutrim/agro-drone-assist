@@ -139,7 +139,7 @@ export default function Cobrancas() {
               <DialogTrigger asChild>
                 <Button data-tour="cobrancas-nova" size="sm" className="gradient-primary"><Plus className="mr-1.5 h-3.5 w-3.5" />Gerar Cobrança</Button>
               </DialogTrigger>
-              <DialogContent className="max-w-lg max-h-[90vh] flex flex-col">
+              <DialogContent className="max-w-lg">
                 <DialogHeader className="shrink-0">
                   <DialogTitle className="text-base">Nova Cobrança</DialogTitle>
                   <DialogDescription className="text-xs">Selecione o cliente e defina os dados</DialogDescription>
@@ -181,7 +181,7 @@ export default function Cobrancas() {
                     </div>
                   </form>
                 </div>
-                <DialogFooter className="shrink-0 border-t bg-background">
+                <DialogFooter>
                   <div className="flex justify-end gap-2 w-full p-4">
                     <Button type="button" variant="outline" size="sm" onClick={() => setDialogOpen(false)}>Cancelar</Button>
                     <Button type="submit" form="cobranca-form" size="sm" className="gradient-primary" disabled={formLoading}>
@@ -269,7 +269,7 @@ export default function Cobrancas() {
         {/* Detail Dialog */}
         {detailDialog && (
           <Dialog open={!!detailDialog} onOpenChange={() => setDetailDialog(null)}>
-            <DialogContent className="max-w-lg max-h-[90vh] flex flex-col">
+            <DialogContent className="max-w-lg">
               <DialogHeader className="shrink-0"><DialogTitle className="text-base">Detalhes da Cobrança</DialogTitle></DialogHeader>
               <div className="flex-1 overflow-y-auto p-4 pb-24">
                 <div className="space-y-3">
@@ -294,7 +294,7 @@ export default function Cobrancas() {
                   )}
                 </div>
               </div>
-              <DialogFooter className="shrink-0 border-t bg-background">
+              <DialogFooter>
                 <div className="flex gap-2 justify-end w-full p-4">
                   {detailDialog.invoiceUrl && (
                     <Button variant="outline" size="sm" className="flex-1" onClick={() => window.open(detailDialog.invoiceUrl, '_blank')}>

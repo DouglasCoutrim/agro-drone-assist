@@ -159,7 +159,7 @@ export default function Suporte() {
             <DialogTrigger asChild>
               <Button data-tour="suporte-novo-ticket"><Plus className="h-4 w-4 mr-2" />Novo Ticket</Button>
             </DialogTrigger>
-            <DialogContent className="max-w-md max-h-[90vh] flex flex-col">
+            <DialogContent className="max-w-md">
               <DialogHeader className="shrink-0"><DialogTitle>Abrir novo ticket</DialogTitle><DialogDescription className="sr-only">Formulário para abrir um novo ticket de suporte</DialogDescription></DialogHeader>
               <div className="flex-1 overflow-y-auto p-4 pb-24">
                 <div className="space-y-4">
@@ -186,7 +186,7 @@ export default function Suporte() {
                   </div>
                 </div>
               </div>
-              <DialogFooter className="shrink-0 border-t bg-background">
+              <DialogFooter>
                 <div className="flex justify-end gap-2 w-full p-4">
                   <Button variant="outline" onClick={() => setOpenNew(false)}>Cancelar</Button>
                   <Button onClick={handleCreate} disabled={creating}>

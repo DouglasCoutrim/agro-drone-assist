@@ -115,11 +115,11 @@ export function QuickClientModal({ open, onOpenChange, onClientCreated }: Props)
         <form id="quick-client-form" onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
             <div className="col-span-2 space-y-2">
-              <Label>Nome *</Label>
+              <Label required>Nome</Label>
               <Input value={form.nome} onChange={e => setForm({ ...form, nome: e.target.value })} required />
             </div>
             <div className="space-y-2">
-              <Label>Telefone *</Label>
+              <Label required>Telefone</Label>
               <Input value={form.telefone} onChange={e => setForm({ ...form, telefone: e.target.value })} required />
             </div>
             <div className="space-y-2">
