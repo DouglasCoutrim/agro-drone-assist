@@ -27,6 +27,7 @@ import { PremiumTable } from "@/components/premium/PremiumTable";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { SearchableInput } from "@/components/ui/searchable-input";
 import { EstadoErro } from "@/components/listagem/EstadoErro";
+import { ListSkeleton } from "@/components/ui/content-skeleton";
 
 type Transacao = Tables<"financeiro">;
 
@@ -418,9 +419,7 @@ export default function Financeiro() {
           </div>
           <div className="p-0">
             {loading ? (
-              <div className="flex items-center justify-center py-12">
-                <Loader2 className="h-8 w-8 animate-spin text-primary" />
-              </div>
+              <div className="p-4"><ListSkeleton label="Carregando lançamentos" /></div>
             ) : filteredTransacoes.length === 0 ? (
               <div className="text-center py-12 text-muted-foreground">
                 <Receipt className="h-12 w-12 mx-auto mb-3 opacity-30" />

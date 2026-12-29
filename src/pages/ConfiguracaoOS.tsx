@@ -18,6 +18,7 @@ import {
   Boxes, CheckCircle2, ClipboardList, ShieldAlert, X
 } from "lucide-react";
 import { useChecklistConfig, DB_ENUM_OPCOES } from "@/hooks/useChecklistConfig";
+import { ListSkeleton } from "@/components/ui/content-skeleton";
 
 const DB_ENUM_LABELS: Record<string, string> = {
   drone_agricola: "Drone Agrícola",
@@ -184,9 +185,7 @@ export default function ConfiguracaoOS() {
         </div>
 
         {loading ? (
-          <div className="flex items-center justify-center py-16">
-            <Loader2 className="h-8 w-8 animate-spin text-primary" />
-          </div>
+          <ListSkeleton label="Carregando checklists" />
         ) : tipos.length === 0 ? (
           <Card className="shadow-soft">
             <CardContent className="py-16 text-center space-y-3">

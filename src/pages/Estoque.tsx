@@ -665,7 +665,7 @@ export default function Estoque() {
                 onSortChange={setSort}
                 search={search}
                 onSearchChange={setSearch}
-                debounceMs={300}
+                debounceMs={120}
                 rowActions={rowActionsProdutos}
                 emptyMessage="Nenhum produto ou peça encontrado"
                 emptyIcon={<Package className="h-8 w-8" />}
@@ -712,7 +712,7 @@ export default function Estoque() {
                 onSortChange={setSort}
                 search={search}
                 onSearchChange={setSearch}
-                debounceMs={300}
+                debounceMs={120}
                 rowActions={rowActionsInventario}
                 emptyMessage="Nenhum item de inventário encontrado"
                 emptyIcon={<Package className="h-8 w-8" />}

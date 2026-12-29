@@ -13,6 +13,7 @@ import { formatDistanceToNow } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
+import { ListSkeleton } from "@/components/ui/content-skeleton";
 
 const TYPES = [
   { key: "all", label: "Todas" },
@@ -65,7 +66,7 @@ export default function Notificacoes() {
           </TabsList>
           <TabsContent value={tab} className="mt-4">
             {loading ? (
-              <p className="text-sm text-muted-foreground py-12 text-center">Carregando…</p>
+              <ListSkeleton label="Carregando notificações" />
             ) : filtered.length === 0 ? (
               <Card className="p-12 flex flex-col items-center gap-3 text-muted-foreground">
                 <Inbox className="h-10 w-10 opacity-50" />

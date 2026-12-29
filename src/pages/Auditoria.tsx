@@ -19,6 +19,7 @@ import { gerarDocumentoPadrao, loadImageAsDataUrl, type ColunaPDF } from "@/lib/
 import { toast } from "sonner";
 import { parametrosDesfazerAuditoria } from "@/lib/relatorios";
 import { Download, FileText, Loader2, RotateCcw, Search } from "lucide-react";
+import { ListSkeleton } from "@/components/ui/content-skeleton";
 
 interface Trilha {
   id: string;
@@ -497,9 +498,7 @@ export default function Auditoria() {
         <Card className="shadow-soft overflow-hidden">
           <CardContent className="p-0">
             {carregando ? (
-              <div className="flex items-center justify-center py-16">
-                <Loader2 className="h-8 w-8 animate-spin text-primary" />
-              </div>
+              <div className="p-4"><ListSkeleton label="Carregando auditoria" /></div>
             ) : linhas.length === 0 ? (
               <p className="py-16 text-center text-sm text-muted-foreground">
                 Nenhum registro de auditoria encontrado com esses filtros.

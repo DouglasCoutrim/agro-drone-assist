@@ -1,0 +1,5 @@
+# Esqueleto, interface otimista e regra do 0,1 segundo — 2026-12-29
+
+- **Tela esqueleto:** componentes compartilhados de lista, cartões, formulário e página em `src/components/ui/content-skeleton.tsx`, aplicados onde havia spinner mudo ou texto de carregamento: cobranças, comissões, checklists, equipe, financeiro, orçamentos, demonstrações, notificações, auditoria, perfil e empresa/fiscal. Dashboard, KPIs e `RecordList` já tinham esqueleto e foram preservados.
+- **Interface otimista:** helper `src/lib/optimistic.ts` aplica na hora, confirma no servidor e reverte com mensagem honesta em erro. Aplicado em notificações: marcar lida, marcar todas e excluir. Dinheiro, nota fiscal e exclusão irreversível não fingem sucesso.
+- **Regra do 0,1 segundo:** botão base com estado pressionado em 75ms e `touch-manipulation`, navegação com feedback imediato, busca global com foco no próximo frame e debounce de 120ms, buscas de clientes/estoque/OS de 300ms para 120ms e resultados de busca em esqueleto.

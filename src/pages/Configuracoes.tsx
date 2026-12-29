@@ -19,6 +19,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { PushNotificationsCard } from "@/components/PushNotificationsCard";
 import { formatPhone } from "@/lib/formatters";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { FormSkeleton } from "@/components/ui/content-skeleton";
 
 type Profile = Tables<"profiles">;
 export default function Configuracoes() {
@@ -114,7 +115,7 @@ export default function Configuracoes() {
             <CardHeader><CardTitle className="flex items-center gap-2"><User className="h-5 w-5 text-primary" />Meu Perfil</CardTitle></CardHeader>
             <CardContent className="space-y-6">
               {loading ? (
-                <div className="flex items-center justify-center py-8"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
+                <FormSkeleton label="Carregando perfil" />
               ) : (
                 <>
                   <div className="flex items-center gap-4 p-4 rounded-lg bg-muted/50">

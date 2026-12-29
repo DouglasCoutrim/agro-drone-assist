@@ -450,7 +450,7 @@ export default function Clientes() {
                 onSortChange={setSort}
                 search={search}
                 onSearchChange={setSearch}
-                debounceMs={300}
+                debounceMs={120}
                 filters={filters}
                 onFilterChange={setFilters}
                 onClearFilters={clearFilters}
