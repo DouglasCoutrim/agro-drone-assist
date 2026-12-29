@@ -310,8 +310,8 @@ export default function Clientes() {
       <div className="space-y-4" data-tour="clientes-page">
         {/* Header */}
         <PageHeader
+          eyebrow="Cadastros"
           title="Clientes"
-          subtitle="Cadastro e gestão de clientes"
           actions={
             <div data-tour="clientes-csv" className="flex items-center gap-2">
               <CsvImportExport
