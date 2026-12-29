@@ -91,11 +91,12 @@ const COLUNAS_PUBLICAS = [
   "token_ultimos4_hom", "token_ultimos4_prod", "token_hom_configurado", "token_prod_configurado",
 ].join(", ");
 
-function F({ label, k, cfg, set, ...rest }: { label: string; k: keyof Cfg; cfg: Cfg; set: (k: keyof Cfg, v: any) => void } & React.InputHTMLAttributes<HTMLInputElement>) {
+function F({ label, k, cfg, set, ajuda, ...rest }: { label: string; k: keyof Cfg; cfg: Cfg; set: (k: keyof Cfg, v: any) => void; ajuda?: string } & React.InputHTMLAttributes<HTMLInputElement>) {
   return (
     <div className="space-y-1.5">
       <Label>{label}</Label>
       <Input value={String(cfg[k] ?? "")} onChange={(e) => set(k, e.target.value)} {...rest} />
+      {ajuda && <p className="text-xs text-muted-foreground">{ajuda}</p>}
     </div>
   );
 }
@@ -243,6 +244,7 @@ export function NfeConfigCard() {
           <h3 className="text-sm font-semibold">Integração Focus NFe</h3>
           <div className="space-y-1.5">
             <Label>Ambiente</Label>
+            <p className="text-xs text-muted-foreground">Homologação é só para testar, sem valor fiscal. Produção emite nota de verdade.</p>
             <Select value={cfg.ambiente} onValueChange={(v) => set("ambiente", v as Cfg["ambiente"])}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
@@ -298,6 +300,7 @@ export function NfeConfigCard() {
             <F cfg={cfg} set={set} label="Inscrição municipal" k="inscricao_municipal" />
             <div className="space-y-1.5">
               <Label>Regime tributário</Label>
+              <p className="text-xs text-muted-foreground">Como a empresa paga imposto hoje. Na dúvida, confirme com o contador.</p>
               <Select value={String(cfg.regime_tributario)} onValueChange={(v) => set("regime_tributario", Number(v))}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -330,7 +333,7 @@ export function NfeConfigCard() {
             <F cfg={cfg} set={set} label="Bairro" k="bairro" />
             <F cfg={cfg} set={set} label="Município" k="municipio" />
             <F cfg={cfg} set={set} label="UF" k="uf" maxLength={2} />
-            <F cfg={cfg} set={set} label="Código IBGE" k="codigo_municipio" inputMode="numeric" />
+            <F cfg={cfg} set={set} label="Código IBGE" k="codigo_municipio" ajuda="Código da cidade na tabela do IBGE. Preenche sozinho ao buscar o CEP." inputMode="numeric" />
             <F cfg={cfg} set={set} label="Telefone" k="telefone" />
           </div>
         </section>
@@ -338,8 +341,8 @@ export function NfeConfigCard() {
         <section className="space-y-3">
           <h3 className="text-sm font-semibold">Padrões da nota</h3>
           <div className="grid gap-3 sm:grid-cols-3">
-            <F cfg={cfg} set={set} label="Série" k="serie" type="number" min={1} />
-            <div className="sm:col-span-2"><F cfg={cfg} set={set} label="Natureza da operação" k="natureza_operacao" /></div>
+            <F cfg={cfg} set={set} label="Série" k="serie" ajuda="Número da série das notas. Só mude se o contador pedir." type="number" min={1} />
+            <div className="sm:col-span-2"><F cfg={cfg} set={set} label="Natureza da operação" k="natureza_operacao" ajuda="Texto curto que aparece na nota, ex.: Venda de mercadoria." /></div>
           </div>
           <div className="space-y-1.5">
             <Label>Informações complementares (saem em todas as notas)</Label>
@@ -380,15 +383,15 @@ export function NfeConfigCard() {
             </Button>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <F cfg={cfg} set={set} label="Código de tributação nacional (cTribNac) *" k="nfse_codigo_tributacao_nacional" inputMode="numeric" placeholder="6 dígitos — ex.: 071601" />
-            <F cfg={cfg} set={set} label="Item da lista de serviço (LC 116)" k="nfse_item_lista_servico" placeholder="Ex.: 07.16 (correlação)" />
-            <F cfg={cfg} set={set} label="Código de tributação municipal (cTribMun)" k="nfse_codigo_tributario_municipio" placeholder="3 dígitos (opcional)" />
+            <F cfg={cfg} set={set} label="Código de tributação nacional (cTribNac) *" k="nfse_codigo_tributacao_nacional" ajuda="Código nacional do serviço, com 6 dígitos. Confirme com o contador: sem ele a NFS-e não emite." inputMode="numeric" placeholder="6 dígitos — ex.: 071601" />
+            <F cfg={cfg} set={set} label="Item da lista de serviço (LC 116)" k="nfse_item_lista_servico" ajuda="Item da lista nacional de serviços que combina com o que você faz. O contador confirma." placeholder="Ex.: 07.16 (correlação)" />
+            <F cfg={cfg} set={set} label="Código de tributação municipal (cTribMun)" k="nfse_codigo_tributario_municipio" ajuda="Código da prefeitura, quando ela exige. Se não souber, deixe vazio e pergunte ao contador." placeholder="3 dígitos (opcional)" />
             <F cfg={cfg} set={set} label="Série da DPS" k="nfse_serie_dps" type="number" min={1} max={49999} />
-            <F cfg={cfg} set={set} label="CNAE" k="nfse_codigo_cnae" inputMode="numeric" />
-            <F cfg={cfg} set={set} label="Código NBS" k="nfse_codigo_nbs" inputMode="numeric" placeholder="Ex.: 1.1901.10.00" />
-            <F cfg={cfg} set={set} label="Indicador da operação (INDOP)" k="nfse_codigo_indop" inputMode="numeric" placeholder="Ex.: 100301" />
-            <F cfg={cfg} set={set} label="Classificação tributária IBS/CBS" k="nfse_ibs_cbs_class_trib" inputMode="numeric" placeholder="Ex.: 000001" />
-            <F cfg={cfg} set={set} label="CST IBS/CBS" k="nfse_ibs_cbs_cst" inputMode="numeric" placeholder="Ex.: 000" />
+            <F cfg={cfg} set={set} label="CNAE" k="nfse_codigo_cnae" ajuda="Atividade principal da empresa, a mesma do cartão CNPJ." inputMode="numeric" />
+            <F cfg={cfg} set={set} label="Código NBS" k="nfse_codigo_nbs" ajuda="Classificação nacional do serviço. Só preencha com o código que o contador passar." inputMode="numeric" placeholder="Ex.: 1.1901.10.00" />
+            <F cfg={cfg} set={set} label="Indicador da operação (INDOP)" k="nfse_codigo_indop" ajuda="Indica onde o serviço foi prestado para fins de imposto. Preencha só com orientação do contador." inputMode="numeric" placeholder="Ex.: 100301" />
+            <F cfg={cfg} set={set} label="Classificação tributária IBS/CBS" k="nfse_ibs_cbs_class_trib" ajuda="Código da reforma tributária (IBS/CBS). Se o contador ainda não passou, deixe como está." inputMode="numeric" placeholder="Ex.: 000001" />
+            <F cfg={cfg} set={set} label="CST IBS/CBS" k="nfse_ibs_cbs_cst" ajuda="Situação tributária do IBS/CBS. Se o contador ainda não passou, deixe como está." inputMode="numeric" placeholder="Ex.: 000" />
             <div className="space-y-1.5">
               <Label>Regime especial de tributação</Label>
               <Select value={cfg.nfse_regime_especial_tributacao} onValueChange={(v) => set("nfse_regime_especial_tributacao", v)}>

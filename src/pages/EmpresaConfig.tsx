@@ -17,6 +17,7 @@ import { CommissionConfigCard } from "@/components/comissao/CommissionConfigCard
 import { HelpTooltip } from "@/components/ui/help-tooltip";
 import { AiAgentConfigCard } from "@/components/ai/AiAgentConfigCard";
 import { validarConfigOperacional } from "@/lib/relatorios";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const emptyForm = {
   nome_empresa: "",
@@ -193,9 +194,19 @@ export default function EmpresaConfig() {
         <PageHeader
           dataTour="empresa-page"
           title="Configurações da Empresa"
-          subtitle="Dados exibidos no cabeçalho das Ordens de Serviço e relatórios"
+          subtitle="Dados da empresa, termos, comissão, nota fiscal e pagamentos, cada um na sua aba"
         />
 
+        <Tabs defaultValue="dados" className="space-y-6">
+          <TabsList className="flex h-auto flex-wrap justify-start">
+            <TabsTrigger value="dados">Dados da empresa</TabsTrigger>
+            <TabsTrigger value="termos">Termos de serviço</TabsTrigger>
+            <TabsTrigger value="comissao">Comissão</TabsTrigger>
+            <TabsTrigger value="fiscal">Nota fiscal</TabsTrigger>
+            <TabsTrigger value="pagamentos">Pagamentos</TabsTrigger>
+            <TabsTrigger value="copiloto">Copiloto</TabsTrigger>
+          </TabsList>
+          <TabsContent value="dados" className="mt-0">
         <Card className="shadow-soft max-w-2xl">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -379,6 +390,8 @@ export default function EmpresaConfig() {
           </CardContent>
         </Card>
 
+          </TabsContent>
+          <TabsContent value="termos" className="mt-0">
         {/* Termos de Serviço */}
         <Card className="shadow-soft max-w-2xl">
           <CardHeader>
@@ -419,15 +432,22 @@ export default function EmpresaConfig() {
           </CardContent>
         </Card>
 
+          </TabsContent>
+          <TabsContent value="comissao" className="mt-0">
         <CommissionConfigCard />
-
+          </TabsContent>
+          <TabsContent value="fiscal" className="mt-0">
         <NfeConfigCard />
-
+          </TabsContent>
+          <TabsContent value="pagamentos" className="mt-0">
         <div className="max-w-2xl">
           <IntegracoesFinanceiras />
         </div>
-
+          </TabsContent>
+          <TabsContent value="copiloto" className="mt-0">
         <AiAgentConfigCard />
+          </TabsContent>
+        </Tabs>
       </div>
     </MainLayout>
   );
