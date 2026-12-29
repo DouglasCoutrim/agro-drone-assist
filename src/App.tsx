@@ -3,14 +3,14 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { GlobalIconTooltip } from "@/components/GlobalIconTooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { AuthProvider } from "@/hooks/useAuth";
 import { ThemeProvider } from "@/hooks/useTheme";
 import { EmpresaConfigProvider } from "@/hooks/useEmpresaConfig";
 import { ConfirmProvider } from "@/hooks/useConfirm";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import { RouteErrorBoundary } from "@/components/ErrorBoundary";
-import { useEffect, useState, lazy, Suspense } from "react";
+import { useEffect, useRef, useState, lazy, Suspense, type ReactNode } from "react";
 import { PageSkeleton } from "@/components/ux/PageSkeleton";
 import { useAnalytics } from "@/hooks/useAnalytics";
 import { AppEntry, LoginRedirect, RootEntry } from "@/components/routing/HostRouting";
@@ -73,6 +73,26 @@ const PedidosCompra = lazy(() => import("./pages/PedidosCompra"));
 
 const PageFallback = () => <PageSkeleton />;
 
+/**
+ * Entrada suave ao trocar de rota (Motion Principles): reaplica a classe de
+ * animação sem remontar a tela, para não perder formulário aberto. Duração
+ * curta (180ms no CSS) e desligada por prefers-reduced-motion.
+ */
+function RouteTransition({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
+  const ref = useRef<HTMLDivElement>(null);
+  const firstRender = useRef(true);
+  useEffect(() => {
+    if (firstRender.current) { firstRender.current = false; return; }
+    const el = ref.current;
+    if (!el) return;
+    el.classList.remove("motion-route-enter");
+    void el.offsetWidth; // reinicia a animação
+    el.classList.add("motion-route-enter");
+  }, [pathname]);
+  return <div ref={ref}>{children}</div>;
+}
+
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 60_000, refetchOnWindowFocus: false, retry: 1 } },
 });
@@ -127,6 +147,7 @@ const App = () => {
             <EmpresaConfigProvider>
               <ConfirmProvider>
               <Suspense fallback={<PageFallback />}>
+                <RouteTransition>
                 <Routes>
                   <Route path="/auth" element={<Auth />} />
                   <Route path="/login" element={<LoginRedirect />} />
@@ -190,6 +211,7 @@ const App = () => {
                   <Route path="/workshop/live" element={<ProtectedRoute><WorkshopLive /></ProtectedRoute>} />
                   <Route path="*" element={<NotFound />} />
                 </Routes>
+                </RouteTransition>
               </Suspense>
               </ConfirmProvider>
             </EmpresaConfigProvider>

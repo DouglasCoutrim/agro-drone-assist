@@ -802,3 +802,64 @@ painel do Admin Master) ficam fora deste padrão.
 - **Diagnóstico:** botão “Testar conexão e diagnosticar” exige `habilita_nfsen_producao` /
   `habilita_nfsen_homologacao` conforme o ambiente e registra hooks `nfe`, `nfse` e `nfsen`.
 - Relatório da migração: `docs/commits/nfse-nacional-focus.md`.
+
+## Processo: Issue + PR para toda tarefa (2026-12-29)
+
+Padrão pedido por Douglas e válido para qualquer agente, de qualquer modelo:
+
+1. **Toda tarefa** de correção, melhoria ou nova função começa com uma **Issue
+   no GitHub** (`DouglasCoutrim/agro-drone-assist`) descrevendo o problema ou
+   objetivo, o escopo e o critério de pronto. Tarefa sem Issue não começa,
+   salvo emergência de produção — nesse caso, abrir a Issue logo depois,
+   registrando o que foi feito.
+2. O trabalho vai em branch própria e é entregue por **Pull Request**; é o PR
+   que gerencia o deploy (merge na `main` dispara o deploy do front; migration
+   e Edge Function seguem o fluxo próprio já documentado neste arquivo).
+3. A **descrição do PR menciona a Issue** (`Closes #NN` quando o PR resolve a
+   tarefa por completo, ou `Refs #NN` quando é parte dela), além de resumir o
+   que mudou e o resultado da validação local (typecheck, lint, testes, build).
+4. **Sem depender de GitHub pago nem de CI pago**: a validação oficial é local
+   (gate completo antes do PR). Actions bloqueado por cobrança não trava o
+   fluxo e não deve ser tratado como caminho obrigatório.
+5. Um PR por tarefa/Issue sempre que possível; não misturar correção, melhoria
+   e função nova no mesmo PR sem registrar o motivo na descrição.
+
+## Motion: skeleton, lazy loading e animação funcional (2026-12-29)
+
+Referência conceitual: princípios de movimento de
+`github.com/kylezantos/design-principles` (sem copiar código). Regras do
+LivreOS, pensadas para o balcão não esperar enfeite:
+
+- **Skeleton** no formato do conteúdo final (`PageSkeleton` nas rotas,
+  `Skeleton` com shimmer nos blocos), nunca tela branca nem spinner solto.
+- **Lazy loading** das telas pesadas continua em `src/App.tsx` (`React.lazy` +
+  `Suspense`); tela nova entra lazy por padrão, salvo entrada crítica.
+- **Animação curta e funcional**: entrada de rota/tela em 180ms
+  (`.motion-enter` / `.motion-route-enter`), saída em 120ms (`.motion-exit`),
+  progresso indeterminado com `.motion-progress-indeterminate` no `Progress`
+  sem `value`. Nada de animação longa, parallax ou efeito que atrase o clique.
+- **`prefers-reduced-motion: reduce` sempre respeitado**: o CSS global zera
+  duração e repetição; animação nova não pode furar essa regra.
+- Transição de rota não remonta a tela (não perder formulário aberto).
+
+## Observabilidade e qualidade (2026-12-29)
+
+- **Observabilidade preparada e desligada**: fachada única em
+  `src/lib/observability.ts` (`captureEvent`, `captureError`,
+  `installGlobalErrorHandlers`) sobre o relatório mínimo de
+  `src/lib/error-monitoring.ts`, que o `ErrorBoundary` já chama. Nenhum
+  serviço (Sentry, Datadog, New Relic, OpenTelemetry) está contratado, nenhuma
+  chave fica no código e nada sai do navegador por padrão. Para ligar: instalar
+  o SDK do serviço escolhido, registrar o sink/repórter no `main.tsx` e pôr a
+  chave em variável de ambiente do deploy. Payload mínimo, sem dado pessoal
+  (LGPD): rota sanitizada, mensagem limpa, propriedades só primitivas.
+- **Qualidade**: o gate oficial continua typecheck + ESLint + Vitest + build,
+  rodando local e sem custo. Ferramentas avaliadas e decisão registrada em
+  `docs/qualidade-observabilidade.md` (Biome, Knip, Stryker, Archcontract,
+  Comilint, Codecov, Playwright): só entra no gate o que não duplicar o lint
+  atual nem exigir conta/serviço pago.
+- **Testes**: unitários e de integração no Vitest (`npm test`); end-to-end com
+  Playwright já configurado em `playwright.config.ts` + `e2e/` (rodar com
+  `npm run test:e2e`, exige navegador do Playwright instalado localmente; não
+  faz parte do gate rápido). Cobertura/Codecov só como configuração preparada
+  (`codecov.yml`), sem envio de dado sem aprovação.
