@@ -1459,6 +1459,43 @@ export default function OrdensServico() {
                 onFilterChange={setFilters}
                 onClearFilters={clearFilters}
                 rowActions={rowActionsOS}
+                mobilePrimaryAction={{
+                  label: "Nova OS",
+                  onClick: () => {
+                    if (!canEdit) { toast.error(readOnlyOsMessage); return; }
+                    if (!canCreateOS) { setShowUpgrade(true); return; }
+                    resetForm(); setDialogOpen(true);
+                  },
+                }}
+                mobileCard={(os) => {
+                  const prazo = calcularPrazoOS(os);
+                  const proximoStatus = getNextStatus(os.status);
+                  const equipamento = `${getTypeDisplayLabel(os, orgSegmentos, orgCustomTypes)}${os.modelo_equipamento ? ` · ${os.modelo_equipamento}` : ""}`;
+                  return (
+                    <div className="min-w-0">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="font-mono text-sm font-bold tabular-nums text-primary">{formatOSNumber(os.numero)}</p>
+                          <h3 className="mt-1 break-words text-base font-bold leading-snug">{os.clientes?.nome || "Cliente não informado"}</h3>
+                        </div>
+                        <p className="shrink-0 text-base font-bold tabular-nums text-primary">{formatCurrency(os.valor_orcamento)}</p>
+                      </div>
+                      <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                        <OsStatusBadge status={os.status} />
+                        {pagoOSIds.has(os.id) && <span className="inline-flex items-center rounded-full bg-green-600 px-2 py-0.5 text-[11px] font-semibold text-white">Pago</span>}
+                        {parcialOSIds.has(os.id) && <span className="inline-flex items-center rounded-full bg-amber-500 px-2 py-0.5 text-[11px] font-semibold text-white">Parcial</span>}
+                        {prazo.emAtraso && <Badge variant="destructive">Atrasada</Badge>}
+                        {os.prioridade === "alta" && <Badge variant="destructive">Prioridade alta</Badge>}
+                      </div>
+                      <dl className="mt-3 space-y-1.5 text-sm">
+                        <div className="flex gap-2"><dt className="shrink-0 font-semibold">Equipamento:</dt><dd className="min-w-0 break-words text-muted-foreground">{equipamento}</dd></div>
+                        <div className="flex gap-2"><dt className="shrink-0 font-semibold">Prazo:</dt><dd className={prazo.emAtraso ? "font-semibold text-destructive" : "text-muted-foreground"}>{rotuloPrazo(prazo)}</dd></div>
+                        <div className="flex gap-2"><dt className="shrink-0 font-semibold">Próximo passo:</dt><dd className="text-muted-foreground">{proximoStatus ? getStatusLabel(proximoStatus) : "Sem avanço de status"}</dd></div>
+                        <div className="flex gap-2"><dt className="shrink-0 font-semibold">Entrada:</dt><dd className="text-muted-foreground">{formatDate(os.data_entrada)}</dd></div>
+                      </dl>
+                    </div>
+                  );
+                }}
                 emptyMessage={filters.status !== "todas" ? "Nenhuma OS com este filtro" : "Nenhuma OS encontrada"}
                 emptyIcon={<FileText className="h-8 w-8" />}
                 emptyAction={{

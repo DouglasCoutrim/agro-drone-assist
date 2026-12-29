@@ -453,6 +453,30 @@ export default function Clientes() {
                 onFilterChange={setFilters}
                 onClearFilters={clearFilters}
                 rowActions={rowActions}
+                mobilePrimaryAction={{ label: "Novo cliente", onClick: () => setDialogOpen(true) }}
+                mobileCard={(cliente) => (
+                  <div className="min-w-0">
+                    <div className="flex items-start gap-3">
+                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                        {cliente.cpf_cnpj && cliente.cpf_cnpj.replace(/\D/g, "").length > 11 ? <Building className="h-5 w-5" /> : <User className="h-5 w-5" />}
+                      </span>
+                      <div className="min-w-0">
+                        <h3 className="break-words text-base font-bold leading-snug">{cliente.nome}</h3>
+                        <p className="mt-0.5 text-sm text-muted-foreground">{[cliente.cidade, cliente.estado].filter(Boolean).join(" / ") || "Cidade não informada"}</p>
+                      </div>
+                    </div>
+                    <dl className="mt-3 space-y-1.5 text-sm">
+                      <div className="flex gap-2"><dt className="shrink-0 font-semibold">Telefone:</dt><dd className="min-w-0 break-words text-muted-foreground">{telefoneExibicao(cliente.telefone)}</dd></div>
+                      <div className="flex gap-2"><dt className="shrink-0 font-semibold">CPF/CNPJ:</dt><dd className="min-w-0 break-all font-mono text-muted-foreground">{documentoExibicao(cliente.cpf_cnpj)}</dd></div>
+                      {cliente.endereco && <div className="flex gap-2"><dt className="shrink-0 font-semibold">Endereço:</dt><dd className="min-w-0 break-words text-muted-foreground">{cliente.endereco}</dd></div>}
+                    </dl>
+                    {cliente.telefone && (
+                      <a href={`tel:${cliente.telefone.replace(/[^+\d]/g, "")}`} className="mt-3 flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border px-3 text-sm font-semibold text-primary active:scale-[0.98]">
+                        <Phone className="h-4 w-4" /> Ligar para o cliente
+                      </a>
+                    )}
+                  </div>
+                )}
                 emptyMessage={search ? "Nenhum cliente encontrado" : "Nenhum cliente cadastrado"}
                 emptyAction={{
                   label: "Cadastrar primeiro cliente",

@@ -98,6 +98,16 @@ export interface RecordListProps<T> {
   // Ações por linha
   rowActions?: RecordRowAction<T>[];
 
+  /**
+   * Cartão acionável exibido no celular no lugar da tabela larga.
+   * A primeira ação de `rowActions` vira o botão principal do cartão e as
+   * demais ficam em "Mais ações", com as mesmas confirmações da tabela.
+   */
+  mobileCard?: (item: T) => ReactNode;
+
+  /** Ação principal fixa e alcançável no celular, acima da barra inferior. */
+  mobilePrimaryAction?: { label: string; onClick: () => void };
+
   // Seleção em massa
   bulkActions?: RecordBulkAction<T>[];
   selectedIds?: Set<string>;

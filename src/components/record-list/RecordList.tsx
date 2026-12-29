@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Search, ChevronUp, ChevronDown, Loader2 } from "lucide-react";
+import { Search, ChevronUp, ChevronDown, MoreHorizontal, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { useConfirm } from "@/hooks/useConfirm";
@@ -59,6 +59,8 @@ export function RecordList<T>({
   subtitle,
   toolbarActions,
   filterPanel,
+  mobileCard,
+  mobilePrimaryAction,
   debounceMs = 0,
   onErrorRetry,
   toastOnError = true,
@@ -371,7 +373,57 @@ export function RecordList<T>({
         />
       ) : (
         <>
-          <div className="overflow-x-auto">
+          {mobileCard && (
+            <ul className="space-y-3 p-3 md:hidden" aria-label="Lista em cartões">
+              {items.map((item) => {
+                const id = getRowId(item);
+                const [primaryAction, ...secondaryActions] = rowActions;
+                const PrimaryIcon = primaryAction?.icon;
+                return (
+                  <li key={id} className="rounded-2xl border border-emerald-950/[0.08] bg-white p-4 shadow-[0_1px_2px_rgba(3,20,15,0.04),0_18px_44px_-34px_rgba(3,20,15,0.45)]">
+                    {bulkActions.length > 0 && onSelectionChange && (
+                      <label className="mb-3 flex min-h-11 items-center gap-3 text-sm font-medium">
+                        <Checkbox checked={ids?.has(id) ?? false} onCheckedChange={() => handleToggleRow(item)} aria-label={`Selecionar ${id}`} />
+                        Selecionar
+                      </label>
+                    )}
+                    {mobileCard(item)}
+                    {rowActions.length > 0 && (
+                      <div className="mt-4 flex items-stretch gap-2 border-t border-border/70 pt-3">
+                        {primaryAction && (
+                          <Button type="button" className="min-h-11 flex-1 gradient-primary" disabled={primaryAction.disabled?.(item)} onClick={(e) => handleRowAction(primaryAction, item, e)}>
+                            {PrimaryIcon && <PrimaryIcon className="mr-2 h-4 w-4" />}
+                            {primaryAction.label}
+                          </Button>
+                        )}
+                        {secondaryActions.length > 0 && (
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button type="button" variant="outline" className="min-h-11 px-3" aria-label="Mais ações">
+                                <MoreHorizontal className="mr-1.5 h-4 w-4" /> Mais ações
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="min-w-52">
+                              {secondaryActions.map((action) => {
+                                const disabled = action.disabled?.(item);
+                                return (
+                                  <DropdownMenuItem key={action.label} disabled={disabled} className={cn("min-h-11", disabled && "text-muted-foreground", action.variant === "destructive" && "text-destructive")} onClick={(e) => handleRowAction(action, item, e)}>
+                                    {action.icon && <action.icon className="mr-2 h-4 w-4" />}
+                                    {action.label}
+                                  </DropdownMenuItem>
+                                );
+                              })}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        )}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <div className={cn("overflow-x-auto", mobileCard && "hidden md:block")}>
             <Table data-listing-table="true">
               <TableHeader>
                 <TableRow className="data-table-header-row">
@@ -446,7 +498,7 @@ export function RecordList<T>({
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                               <Button size="icon" variant="ghost" className="h-7 w-7" aria-label="Ações">
-                                <Loader2 className="h-3.5 w-3.5" />
+                                <MoreHorizontal className="h-4 w-4" />
                               </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
@@ -482,6 +534,15 @@ export function RecordList<T>({
             setPageSize={onPageSizeChange}
           />
         </>
+      )}
+      {mobilePrimaryAction && (
+        <Button
+          type="button"
+          onClick={mobilePrimaryAction.onClick}
+          className="fixed bottom-[calc(var(--bottom-nav-height)+env(safe-area-inset-bottom)+0.75rem)] left-3 z-[110] min-h-12 rounded-full px-5 shadow-[0_16px_40px_-14px_rgba(16,185,129,0.85)] gradient-primary md:hidden"
+        >
+          <Plus className="mr-2 h-5 w-5" /> {mobilePrimaryAction.label}
+        </Button>
       )}
     </DataTableShell>
   );

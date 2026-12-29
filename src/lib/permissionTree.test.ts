@@ -72,6 +72,8 @@ describe("permissões em árvore", () => {
 import {
   activeHrefForPathname,
   openSectionTitles,
+  isMobileTabActive,
+  mobileTabsForRoles,
   quickActionsForRoles,
   sectionTitleForPathname,
   toggleManualSection,
@@ -103,6 +105,15 @@ describe("menu: acordeão, item ativo e atalhos", () => {
     expect(quickActionsForRoles(["admin"]).map((a) => a.title)).toEqual(["Nova OS", "Nova venda", "Clientes", "Financeiro"]);
     expect(quickActionsForRoles(["consulta"]).map((a) => a.title)).toEqual(["Nova OS", "Clientes"]);
     expect(quickActionsForRoles(["tecnico"], ["/financeiro"]).map((a) => a.title)).toEqual(["Nova OS", "Nova venda", "Clientes"]);
+  });
+
+  it("barra inferior respeita papel, bloqueio e rota ativa", () => {
+    expect(mobileTabsForRoles(["admin"]).map((a) => a.title)).toEqual(["Início", "OS", "Vender", "Clientes"]);
+    expect(mobileTabsForRoles(["consulta"]).map((a) => a.title)).toEqual(["Início", "OS", "Clientes"]);
+    expect(mobileTabsForRoles(["tecnico"], ["/clientes"]).map((a) => a.title)).toEqual(["Início", "OS", "Vender"]);
+    expect(isMobileTabActive("/ordens-servico", "/ordens-servico/123")).toBe(true);
+    expect(isMobileTabActive("/pdv", "/vendas")).toBe(true);
+    expect(isMobileTabActive("/clientes", "/financeiro")).toBe(false);
   });
 
   it("Assinatura aparece no menu só para admin", () => {

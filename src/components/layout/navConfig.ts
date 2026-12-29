@@ -1,7 +1,7 @@
 import {
   LayoutDashboard, FileText, BarChart3, DollarSign, Settings, Users, CreditCard, UsersRound,
   Building2, ClipboardList, LifeBuoy, BookOpen, Bell, Wrench, Monitor, Calculator, ShoppingCart, Package, Truck,
-  History, BadgeDollarSign, CalendarClock, TrendingUp, Bot,
+  History, BadgeDollarSign, CalendarClock, TrendingUp, Bot, Home,
   type LucideIcon,
 } from "lucide-react";
 
@@ -195,6 +195,29 @@ export function quickActionsForRoles(roles: string[], blocked: string[] = [], fe
     && canAccessHref(i.href, roles, blocked)
     && (!i.planFeature || !features.planFeatures || features.planFeatures.includes(i.planFeature)),
   );
+}
+
+/** Abas principais do celular: tarefas do balcão, nesta ordem. */
+export const mobileTabs: NavItem[] = [
+  { title: "Início", icon: Home, href: "/dashboard", roles: ALL },
+  { title: "OS", icon: ClipboardList, href: "/ordens-servico", roles: ALL },
+  { title: "Vender", icon: Calculator, href: "/pdv", roles: STAFF },
+  { title: "Clientes", icon: Users, href: "/clientes", roles: ALL },
+];
+
+/** Abas visíveis no celular: mesmo papel, bloqueio e gate de plano do menu. */
+export function mobileTabsForRoles(roles: string[], blocked: string[] = [], features: NavFeatures = {}): NavItem[] {
+  return mobileTabs.filter((i) =>
+    roles.some((r) => i.roles.includes(r))
+    && canAccessHref(i.href, roles, blocked)
+    && (!i.planFeature || !features.planFeatures || features.planFeatures.includes(i.planFeature)),
+  );
+}
+
+/** Rota pertence a uma aba principal? Vendas também acende "Vender". */
+export function isMobileTabActive(href: string, pathname: string): boolean {
+  if (href === "/pdv") return pathname === "/pdv" || pathname.startsWith("/pdv/") || pathname === "/vendas" || pathname.startsWith("/vendas/");
+  return pathname === href || pathname.startsWith(`${href}/`);
 }
 
 /**
