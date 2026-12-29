@@ -9,7 +9,11 @@
 -- e os segredos ficam no Vault (nunca nesta migration):
 --   livreos_functions_url   ex.: https://<project-ref>.supabase.co/functions/v1
 --   livreos_service_role_key  Bearer exigido pelo verify_jwt da função
---   livreos_webhook_secret    mesmo valor do secret WEBHOOK_SECRET da função
+--   livreos_webhook_secret    mesmo valor do secret OVERDUE_CRON_SECRET da
+--                             função check-overdue-tenants (segredo dedicado
+--                             do cron; NÃO é o WEBHOOK_SECRET, que é dos
+--                             webhooks de pagamento Asaas/Mercado Pago e não
+--                             deve ser trocado nem copiado para cá)
 -- Sem os três segredos, a migration apenas registra aviso e não agenda —
 -- criar os segredos no Vault e reaplicar esta migration ativa o job.
 -- Idempotente: reagendar substitui o job de mesmo nome, nunca duplica.
