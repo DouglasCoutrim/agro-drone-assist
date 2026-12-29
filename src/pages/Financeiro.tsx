@@ -46,6 +46,7 @@ export default function Financeiro() {
   const [cobrancaCliente, setCobrancaCliente] = useState<string | undefined>(undefined);
   const [osAbertas, setOsAbertas] = useState<OsCobranca[]>([]);
   const [erroOS, setErroOS] = useState(false);
+  const [loadingOS, setLoadingOS] = useState(true);
   const [categorias, setCategorias] = useState<string[]>([]);
   const [receberOS, setReceberOS] = useState<OsCobranca | null>(null);
   const [receberValor, setReceberValor] = useState(0);
@@ -60,6 +61,7 @@ export default function Financeiro() {
 
   const carregarOSAbertas = useCallback(async () => {
     if (!organization?.id) return;
+    setLoadingOS(true);
     setErroOS(false);
     try {
       const list = await fetchOsComValores(organization.id);
@@ -69,6 +71,8 @@ export default function Financeiro() {
       toast.error("Não foi possível carregar as ordens de serviço em aberto. Tente novamente.");
       setErroOS(true);
       setOsAbertas([]);
+    } finally {
+      setLoadingOS(false);
     }
   }, [organization?.id]);
 
@@ -301,43 +305,48 @@ export default function Financeiro() {
           <KpiCard
             label="Receita do Mês"
             value={formatCurrency(receitaMensal)}
-            trend={{ value: 0, label: "vs mês anterior" }}
+            trend="neste mês"
             icon={TrendingUp}
             color="green"
             delay={0}
+            loading={loading}
           />
           <KpiCard
             label="Despesas do Mês"
             value={formatCurrency(despesaMensal)}
-            trend={{ value: 0, label: "vs mês anterior" }}
+            trend="neste mês"
             icon={TrendingDown}
             color="red"
             delay={100}
+            loading={loading}
           />
           <KpiCard
             label="Lucro Líquido"
             value={formatCurrency(lucroLiquido)}
-            trend={{ value: 0, label: "vs mês anterior" }}
+            trend="neste mês"
             icon={Wallet}
             color={lucroLiquido >= 0 ? "green" : "red"}
             delay={200}
+            loading={loading}
           />
           <KpiCard
             label="Comissões do Mês"
             value={formatCurrency(comissoesMensal)}
-            trend={{ value: 0, label: "vs mês anterior" }}
+            trend="neste mês"
             icon={DollarSign}
             color="yellow"
             delay={300}
+            loading={loading}
           />
           <KpiCard
             label="A Receber (OS)"
             value={formatCurrency(totalAReceber)}
-            trend={{ value: 0, label: "em aberto" }}
+            trend="saldo em aberto"
             icon={ClipboardList}
             color="blue"
             onClick={() => abrirCobranca()}
             delay={400}
+            loading={loadingOS}
           />
         </div>
 
@@ -460,11 +469,11 @@ export default function Financeiro() {
                     case 'actions':
                       return (
                         <div className="flex items-center justify-end gap-1">
-                          <Button size="icon" variant="ghost" className="h-7 w-7" onClick={(e) => { e.stopPropagation(); handleEdit(row); }}>
-                            <Edit className="h-3.5 w-3.5" />
+                          <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={(e) => { e.stopPropagation(); handleEdit(row); }}>
+                            <Edit className="mr-1 h-3.5 w-3.5" />Editar
                           </Button>
-                          <Button size="icon" variant="ghost" className="h-7 w-7" onClick={(e) => { e.stopPropagation(); handleDelete(row.id); }}>
-                            <Trash2 className="h-3.5 w-3.5 text-destructive" />
+                          <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-destructive" onClick={(e) => { e.stopPropagation(); handleDelete(row.id); }}>
+                            <Trash2 className="mr-1 h-3.5 w-3.5" />Excluir
                           </Button>
                         </div>
                       );

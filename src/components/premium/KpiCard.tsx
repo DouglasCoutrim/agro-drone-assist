@@ -1,5 +1,6 @@
 import { LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { Skeleton } from '@/components/ui/skeleton';
 
 interface KpiCardProps {
   label: string;
@@ -11,6 +12,8 @@ interface KpiCardProps {
   onClick?: () => void;
   className?: string;
   delay?: number;
+  /** Durante a carga mostra placeholder, nunca zero. */
+  loading?: boolean;
 }
 
 // Cor do rodapé do indicador (linha pequena abaixo do valor). Sempre por token,
@@ -29,7 +32,9 @@ const toneText: Record<string, string> = {
  * de apoio colorida. Sem ícone e sem fundo tonal — cartão branco com borda,
  * igual às demais superfícies do sistema.
  */
-export function KpiCard({ label, value, trend, color, onClick, className }: KpiCardProps) {
+export function KpiCard({ label, value, trend, color, onClick, className, loading }: KpiCardProps) {
+  const textoValor = String(value);
+  const tamanhoValor = textoValor.length > 16 ? 'text-lg sm:text-xl' : textoValor.length > 12 ? 'text-xl sm:text-2xl' : 'text-2xl';
   return (
     <div
       className={cn(
@@ -40,8 +45,12 @@ export function KpiCard({ label, value, trend, color, onClick, className }: KpiC
       onClick={onClick}
     >
       <p className="text-[13px] font-medium leading-snug text-muted-foreground">{label}</p>
-      <p className="mt-1.5 break-words text-2xl font-bold leading-none tabular-nums tracking-tight text-foreground">{value}</p>
-      {trend && (
+      {loading ? (
+        <Skeleton className="mt-2 h-7 w-24" aria-label="Carregando indicador" />
+      ) : (
+        <p title={textoValor} className={cn('mt-1.5 whitespace-nowrap font-bold leading-none tabular-nums tracking-tight text-foreground', tamanhoValor)}>{value}</p>
+      )}
+      {!loading && trend && (
         <p className={cn('mt-1.5 text-xs', color ? toneText[color] : 'text-muted-foreground')}>
           {typeof trend === 'string' ? (
             trend

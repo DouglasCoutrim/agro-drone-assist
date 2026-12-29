@@ -7,11 +7,12 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Loader2 } from "lucide-react";
+import { AlertTriangle, Download, FileText, Loader2, RefreshCw, Search } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/hooks/useOrganization";
 import { formatCurrency, todayDateInput } from "@/lib/formatters";
-import { FiscalHeader, NotaStatusBadge } from "@/components/fiscal/fiscalShared";
+import { FiscalHeader, NotaStatusBadge, fiscalErrorMessage } from "@/components/fiscal/fiscalShared";
+import { contarNotas, documentoExibicao, notaComErro, notaCorrespondeBusca } from "@/lib/ux-indicadores";
 import { toast } from "sonner";
 import { EstadoErro } from "@/components/listagem/EstadoErro";
 
@@ -40,16 +41,16 @@ export default function NotasFiscais() {
   const [de, setDe] = useState(inicioMes);
   const [ate, setAte] = useState(hoje);
   const [sel, setSel] = useState<any>(null);
+  const [busca, setBusca] = useState("");
+  const [atualizandoId, setAtualizandoId] = useState<string | null>(null);
 
   const carregar = useCallback(async () => {
     if (!organization?.id) return;
     setLoading(true);
     setErro(false);
     try {
-      let q = supabase.from("nota_fiscal_emitida").select("*").eq("organization_id", organization.id)
+      const { data, error } = await supabase.from("nota_fiscal_emitida").select("*").eq("organization_id", organization.id)
         .gte("created_at", `${de}T00:00:00`).lte("created_at", `${ate}T23:59:59`).order("created_at", { ascending: false }).limit(500);
-      if (status !== "todos") q = q.eq("status", status);
-      const { data, error } = await q;
       if (error) throw error;
       setNotas(data || []);
     } catch (err) {
@@ -60,11 +61,39 @@ export default function NotasFiscais() {
     } finally {
       setLoading(false);
     }
-  }, [organization?.id, de, ate, status]);
+  }, [organization?.id, de, ate]);
 
   useEffect(() => { carregar(); }, [carregar]);
 
-  const lista = useMemo(() => notas.filter((n) => tipo === "todos" || tipoNota(n) === tipo), [notas, tipo]);
+  const contadores = useMemo(() => contarNotas(notas), [notas]);
+  const lista = useMemo(() => notas.filter((n) =>
+    (tipo === "todos" || tipoNota(n) === tipo)
+    && (status === "todos" || (status === "erro" ? notaComErro(n) : n.status === status))
+    && notaCorrespondeBusca(n, busca)
+  ), [notas, tipo, status, busca]);
+
+  // "Reenviar" no sentido seguro: reconsultar a situação na Focus (ação
+  // "consultar" já suportada pelas funções de emissão). Reemitir nota
+  // rejeitada não tem suporte genérico no backend, então não há botão disso.
+  const atualizarStatus = async (n: { id: string }) => {
+    const t = tipoNota(n);
+    const funcao = t === "nfse" ? "emitir-nfse-os"
+      : t === "devolucao_venda" ? "emitir-devolucao-venda"
+      : t === "devolucao_compra" ? "emitir-devolucao-compra"
+      : "emitir-nfe-venda";
+    setAtualizandoId(n.id);
+    try {
+      const { data, error } = await supabase.functions.invoke(funcao, { body: { action: "consultar", nf_id: n.id } });
+      if (error || data?.error) {
+        toast.error(await fiscalErrorMessage(error, data, "Não foi possível atualizar a situação da nota."));
+        return;
+      }
+      toast.success("Situação da nota atualizada.");
+      await carregar();
+    } finally {
+      setAtualizandoId(null);
+    }
+  };
 
   return (
     <MainLayout>
@@ -75,7 +104,12 @@ export default function NotasFiscais() {
 
         <div data-bloco="filtros" data-rotulo="Filtros">
         <Card>
-          <CardContent className="grid gap-3 pt-6 sm:grid-cols-4">
+          <CardContent className="grid gap-3 pt-6 sm:grid-cols-2 lg:grid-cols-5">
+            <div className="space-y-1.5 lg:col-span-2"><Label>Buscar</Label>
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input className="pl-9" placeholder="Número, cliente, CPF/CNPJ ou chave" value={busca} onChange={(e) => setBusca(e.target.value)} />
+              </div></div>
             <div className="space-y-1.5"><Label>Tipo</Label>
               <Select value={tipo} onValueChange={setTipo}><SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent><SelectItem value="todos">Todos</SelectItem>{Object.entries(TIPOS).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}</SelectContent>
@@ -84,6 +118,7 @@ export default function NotasFiscais() {
               <Select value={status} onValueChange={setStatus}><SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="todos">Todos</SelectItem>
+                  <SelectItem value="erro">Com erro (rejeitada/denegada)</SelectItem>
                   {["processando", "autorizado", "rejeitado", "cancelado"].map((s) => <SelectItem key={s} value={s}><NotaStatusBadge status={s} /></SelectItem>)}
                 </SelectContent>
               </Select></div>
@@ -91,6 +126,16 @@ export default function NotasFiscais() {
             <div className="space-y-1.5"><Label>Até</Label><Input type="date" value={ate} onChange={(e) => setAte(e.target.value)} /></div>
           </CardContent>
         </Card>
+        </div>
+
+        <div className="flex flex-wrap gap-2" aria-label="Resumo de notas que exigem atenção">
+          <Button type="button" size="sm" variant={status === "erro" ? "destructive" : "outline"} onClick={() => setStatus(status === "erro" ? "todos" : "erro")}>
+            <AlertTriangle className="mr-1.5 h-4 w-4" />Com erro: {contadores.comErro}
+          </Button>
+          <Button type="button" size="sm" variant={status === "processando" ? "default" : "outline"} onClick={() => setStatus(status === "processando" ? "todos" : "processando")}>
+            <Loader2 className="mr-1.5 h-4 w-4" />Processando: {contadores.processando}
+          </Button>
+          <span className="self-center text-sm text-muted-foreground">{lista.length} nota(s) na lista</span>
         </div>
 
         <div data-bloco="lista" data-rotulo="Notas emitidas">
@@ -101,7 +146,7 @@ export default function NotasFiscais() {
             ) : (
               <table className="w-full text-sm">
                 <thead className="bg-muted/50 text-xs text-muted-foreground">
-                  <tr><th className="p-3 text-left">Número</th><th className="p-3 text-left">Tipo</th><th className="p-3 text-left">Cliente / fornecedor</th><th className="p-3 text-left">Data</th><th className="p-3 text-right">Valor</th><th className="p-3 text-left">Status</th></tr>
+                  <tr><th className="p-3 text-left">Número</th><th className="p-3 text-left">Tipo</th><th className="p-3 text-left">Cliente / fornecedor</th><th className="p-3 text-left">Data</th><th className="p-3 text-right">Valor</th><th className="p-3 text-left">Status</th><th className="p-3 text-right">Ações</th></tr>
                 </thead>
                 <tbody>
                   {lista.map((n) => (
@@ -112,9 +157,20 @@ export default function NotasFiscais() {
                       <td className="p-3">{new Date(n.created_at).toLocaleDateString("pt-BR")}</td>
                       <td className="p-3 text-right">{formatCurrency(Number(n.valor_total || 0))}</td>
                       <td className="p-3"><NotaStatusBadge status={n.status} /></td>
+                      <td className="p-3">
+                        <div className="flex flex-wrap justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+                          {n.xml_url && <Button size="sm" variant="ghost" className="h-8 px-2 text-xs" asChild><a href={n.xml_url} target="_blank" rel="noreferrer"><Download className="mr-1 h-4 w-4" /><Download className="mr-1 h-4 w-4" />Baixar XML</a></Button>}
+                          {n.pdf_url && <Button size="sm" variant="ghost" className="h-8 px-2 text-xs" asChild><a href={n.pdf_url} target="_blank" rel="noreferrer"><FileText className="mr-1 h-4 w-4" /><FileText className="mr-1 h-4 w-4" />Baixar DANFE</a></Button>}
+                          {(n.status === "processando" || notaComErro(n)) && (
+                            <Button size="sm" variant="ghost" className="h-8 px-2 text-xs" disabled={atualizandoId === n.id} onClick={() => atualizarStatus(n)}>
+                              {atualizandoId === n.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-1 h-4 w-4" />}Atualizar status
+                            </Button>
+                          )}
+                        </div>
+                      </td>
                     </tr>
                   ))}
-                  {!lista.length && <tr><td colSpan={6} className="p-6 text-center text-muted-foreground">Nenhuma nota no período.</td></tr>}
+                  {!lista.length && <tr><td colSpan={7} className="p-6 text-center text-muted-foreground">{busca || status !== "todos" || tipo !== "todos" ? "Nenhuma nota encontrada com esses filtros." : "Nenhuma nota no período."}</td></tr>}
                 </tbody>
               </table>
             )}
@@ -131,15 +187,15 @@ export default function NotasFiscais() {
             <div className="mt-4 space-y-3 text-sm">
               <NotaStatusBadge status={sel.status} />
               <p><span className="text-muted-foreground">Cliente / fornecedor: </span>{sel.cliente_nome || "-"}</p>
-              <p><span className="text-muted-foreground">CPF/CNPJ: </span>{sel.cliente_cpf_cnpj || "-"}</p>
+              <p><span className="text-muted-foreground">CPF/CNPJ: </span>{documentoExibicao(sel.cliente_cpf_cnpj)}</p>
               <p><span className="text-muted-foreground">Valor: </span>{formatCurrency(Number(sel.valor_total || 0))}</p>
               <p><span className="text-muted-foreground">Ambiente: </span>{sel.ambiente === "producao" ? "Produção" : "Homologação"}</p>
               {sel.chave_acesso && <p className="font-mono text-xs break-all"><span className="text-muted-foreground font-sans">Chave: </span>{sel.chave_acesso}</p>}
               {sel.protocolo && <p><span className="text-muted-foreground">Protocolo: </span>{sel.protocolo}</p>}
               {sel.motivo_rejeicao && <p className="rounded-md border border-destructive/40 bg-destructive/5 p-2 text-destructive">{sel.motivo_rejeicao}</p>}
               <div className="flex gap-2">
-                {sel.xml_url && <Button size="sm" variant="outline" asChild><a href={sel.xml_url} target="_blank" rel="noreferrer">XML</a></Button>}
-                {sel.pdf_url && <Button size="sm" variant="outline" asChild><a href={sel.pdf_url} target="_blank" rel="noreferrer">DANFE</a></Button>}
+                {sel.xml_url && <Button size="sm" variant="outline" asChild><a href={sel.xml_url} target="_blank" rel="noreferrer"><Download className="mr-1 h-4 w-4" />Baixar XML</a></Button>}
+                {sel.pdf_url && <Button size="sm" variant="outline" asChild><a href={sel.pdf_url} target="_blank" rel="noreferrer"><FileText className="mr-1 h-4 w-4" />Baixar DANFE</a></Button>}
               </div>
             </div>
           </>)}

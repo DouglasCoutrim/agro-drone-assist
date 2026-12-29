@@ -21,12 +21,13 @@ import { RecordPagination } from "@/components/RecordPagination";
 import { todayDateInput } from "@/lib/formatters";
 import { useOrganization } from "@/hooks/useOrganization";
 import { inicioPeriodoRelatorio, fimExclusivoRelatorio, resumirFinanceiro, gerarCsvRelatorio, type PeriodoRelatorio } from "@/lib/relatorios";
+import { rotuloEnum } from "@/lib/ux-indicadores";
 
 const COLORS = ['hsl(var(--primary))', 'hsl(var(--success))', 'hsl(var(--warning))', 'hsl(var(--destructive))', '#8884d8', '#82ca9d'];
 
-const STATUS_LABELS: Record<string, string> = {
-  aberta: 'Aberta', em_andamento: 'Em Andamento', aguardando_peca: 'Aguardando Peça',
-  concluida: 'Concluída', entregue: 'Entregue', cancelada: 'Cancelada'
+const EQUIPAMENTO_LABELS: Record<string, string> = {
+  drone_agricola: 'Drone agrícola', drone_convencional: 'Drone de imagem', bateria: 'Bateria',
+  controle: 'Controle remoto', outro: 'Outro equipamento',
 };
 
 export default function Relatorios() {
@@ -79,15 +80,15 @@ export default function Relatorios() {
       // OS by status pie
       const statusCount: Record<string, number> = {};
       os.forEach(o => { statusCount[o.status] = (statusCount[o.status] || 0) + 1; });
-      setOsByStatus(Object.entries(statusCount).map(([k, v]) => ({ name: STATUS_LABELS[k] || k, value: v })));
+      setOsByStatus(Object.entries(statusCount).map(([k, v]) => ({ name: rotuloEnum(k), value: v })));
 
       // OS by equipment type
       const equipCount: Record<string, number> = {};
       os.forEach(o => { equipCount[o.tipo_equipamento] = (equipCount[o.tipo_equipamento] || 0) + 1; });
-      setOsByEquip(Object.entries(equipCount).map(([k, v]) => ({ name: k.replace(/_/g, ' '), value: v })));
+      setOsByEquip(Object.entries(equipCount).map(([k, v]) => ({ name: rotuloEnum(k, EQUIPAMENTO_LABELS), value: v })));
 
       // Financial by category bar chart
-      setFinData(Object.entries(porCategoria).map(([k, v]) => ({ name: k, ...v })));
+      setFinData(Object.entries(porCategoria).map(([k, v]) => ({ name: rotuloEnum(k), ...v })));
 
       // Low stock items
       setLowStock(estoque.filter(i => i.quantidade <= i.estoque_minimo).map(i => ({
@@ -114,6 +115,9 @@ export default function Relatorios() {
   const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] as string));
 
   const periodoLabel = { semana: 'Última Semana', mes: 'Este Mês', trimestre: 'Trimestre', ano: 'Este Ano' }[periodo];
+  const semDados = !osByStatus.length && !osByEquip.length && !finData.length && !lowStock.length && !topClientes.length
+    && Object.values(stats).every((v) => v === 0);
+  const exportarDesabilitado = loading || semDados;
 
   const handleExportCsv = () => {
     const csv = gerarCsvRelatorio({
@@ -184,10 +188,10 @@ export default function Relatorios() {
                 <SelectItem value="ano">Este Ano</SelectItem>
               </SelectContent>
             </Select>
-            <Button variant="outline" onClick={handleExportCsv}>
+            <Button variant="outline" onClick={handleExportCsv} disabled={exportarDesabilitado} title={exportarDesabilitado ? "Aguarde carregar ou escolha um período com dados" : undefined}>
               <Download className="mr-2 h-4 w-4" />Exportar CSV
             </Button>
-            <Button data-tour="relatorios-exportar" className="gradient-primary shadow-medium" onClick={handleExport}>
+            <Button data-tour="relatorios-exportar" className="gradient-primary shadow-medium" onClick={handleExport} disabled={exportarDesabilitado} title={exportarDesabilitado ? "Aguarde carregar ou escolha um período com dados" : undefined}>
               <Download className="mr-2 h-4 w-4" />Exportar PDF
             </Button>
           </div>

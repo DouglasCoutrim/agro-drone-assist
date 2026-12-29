@@ -577,7 +577,7 @@ export default function Vendas() {
                                 onClear={() => handleItemChange(idx, "produto_id", "manual")}
                               />
                             </div>
-                            <Button type="button" variant="ghost" size="icon" className="h-5 w-5 p-0 text-destructive/60 hover:text-destructive shrink-0" title="Remover item" onClick={() => handleRemoveItem(idx)}><Trash2 className="h-3 w-3" /></Button>
+                            <Button type="button" variant="ghost" size="sm" className="h-6 shrink-0 px-1.5 text-[11px] text-destructive/80 hover:text-destructive" onClick={() => handleRemoveItem(idx)}><Trash2 className="mr-0.5 h-3 w-3" />Remover</Button>
                           </div>
                           <div className="grid grid-cols-[32%_14%_20%_14%_1fr] gap-1 items-center">
                             <Input value={item.nome_produto} onChange={(e) => handleItemChange(idx, "nome_produto", e.target.value)} placeholder="Nome do item" className="h-7 w-full min-w-0 px-1.5 text-[11px]" />
@@ -753,7 +753,7 @@ export default function Vendas() {
                 { key: "forma_pagamento", label: "Pagamento", width: "w-[100px]" },
                 { key: "status_pagamento", label: "Status", width: "w-[100px]", align: "center" as const },
                 { key: "nf_numero", label: "NF-e", width: "w-[100px]" },
-                { key: "acoes", label: "Ações", width: "w-[160px]" },
+                { key: "acoes", label: "Ações", width: "w-[300px]" },
               ]}
               renderCell={(item, key) => {
                 if (key === "data_venda") return <span>{formatDate(item.data_venda)}</span>;
@@ -786,16 +786,16 @@ export default function Vendas() {
                 if (key === "acoes") {
                   return (
                     <div className="flex gap-1 justify-end" onClick={(e) => e.stopPropagation()}>
-                      <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setViewingVenda(item)}><Eye className="h-4 w-4" /></Button>
-                      <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleEditVenda(item)}><Edit className="h-4 w-4" /></Button>
+                      <Button variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => setViewingVenda(item)}><Eye className="mr-1 h-4 w-4" />Ver</Button>
+                      <Button variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => handleEditVenda(item)}><Edit className="mr-1 h-4 w-4" />Editar</Button>
                       {!item.nf_numero && item.status_pagamento !== "cancelado" && (item as any).nfe_dados?.emitir_nota === true && (
-                        <Button variant="ghost" size="icon" className="h-8 w-8 text-blue-600" onClick={() => handleEmitirNFe(item.id)} title="Emitir NFe"><FileText className="h-4 w-4" /></Button>
+                        <Button variant="ghost" size="sm" className="h-8 px-2 text-xs text-blue-600" onClick={() => handleEmitirNFe(item.id)}><FileText className="mr-1 h-4 w-4" />Emitir NF-e</Button>
                       )}
                       {item.nf_numero && item.status_pagamento !== "cancelado" && (
-                        <Button variant="ghost" size="icon" className="h-8 w-8 text-red-600" onClick={() => handleCancelarNF(notasFiscais.find((n) => n.venda_id === item.id)!.id)} title="Cancelar NF"><XCircle className="h-4 w-4" /></Button>
+                        <Button variant="ghost" size="sm" className="h-8 px-2 text-xs text-red-600" onClick={() => handleCancelarNF(notasFiscais.find((n) => n.venda_id === item.id)!.id)}><XCircle className="mr-1 h-4 w-4" />Cancelar NF</Button>
                       )}
                       {item.status_pagamento !== "cancelado" && (
-                        <Button variant="ghost" size="icon" className="h-8 w-8 text-red-600" onClick={() => handleCancelarVenda(item.id)}><Trash2 className="h-4 w-4" /></Button>
+                        <Button variant="ghost" size="sm" className="h-8 px-2 text-xs text-red-600" onClick={() => handleCancelarVenda(item.id)}><Trash2 className="mr-1 h-4 w-4" />Cancelar venda</Button>
                       )}
                     </div>
                   );
@@ -910,7 +910,7 @@ export default function Vendas() {
                   { key: "cliente_nome", label: "Cliente", width: "flex-1" },
                   { key: "valor_total", label: "Total", width: "w-[120px]", align: "right" as const },
                   { key: "status", label: "Status", width: "w-[120px]", align: "center" as const },
-                  { key: "acoes", label: "Ações", width: "w-[120px]" },
+                  { key: "acoes", label: "Ações", width: "w-[340px]" },
                 ]}
                 renderCell={(item, key) => {
                   if (key === "tipo") {
@@ -936,25 +936,25 @@ export default function Vendas() {
                       <div className="flex gap-1 justify-end">
                         {item.xml_url && (
                           <a href={item.xml_url} target="_blank" rel="noreferrer">
-                            <Button variant="ghost" size="icon" className="h-8 w-8" title="Ver XML"><Download className="h-4 w-4" /></Button>
+                            <Button variant="ghost" size="sm" className="h-8 px-2 text-xs"><Download className="mr-1 h-4 w-4" />XML</Button>
                           </a>
                         )}
                         {item.pdf_url && (
                           <a href={item.pdf_url} target="_blank" rel="noreferrer">
-                            <Button variant="ghost" size="icon" className="h-8 w-8" title="Ver PDF"><FileText className="h-4 w-4" /></Button>
+                            <Button variant="ghost" size="sm" className="h-8 px-2 text-xs"><FileText className="mr-1 h-4 w-4" />DANFE</Button>
                           </a>
                         )}
                         {item.status === "processando" && (
-                          <Button variant="ghost" size="icon" className="h-8 w-8" title="Atualizar situação da nota" onClick={() => handleReconsultarNF(item)}><RefreshCw className="h-4 w-4" /></Button>
+                          <Button variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => handleReconsultarNF(item)}><RefreshCw className="mr-1 h-4 w-4" />Atualizar status</Button>
                         )}
                         {item.status === "autorizado" && item.pdf_url && (
-                          <Button variant="ghost" size="icon" className="h-8 w-8" title="Enviar nota pelo WhatsApp" onClick={() => {
+                          <Button variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => {
                             const msg = `Olá ${item.cliente_nome || ""}! Segue sua nota fiscal nº ${item.numero || ""}:\n${item.pdf_url}${item.xml_url ? `\nXML: ${item.xml_url}` : ""}`;
                             window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, "_blank");
-                          }}><MessageCircle className="h-4 w-4" /></Button>
+                          }}><MessageCircle className="mr-1 h-4 w-4" />WhatsApp</Button>
                         )}
                         {item.status === "autorizado" && (
-                          <Button variant="ghost" size="icon" className="h-8 w-8 text-red-600" title="Cancelar nota" onClick={() => handleCancelarNF(item.id)}><XCircle className="h-4 w-4" /></Button>
+                          <Button variant="ghost" size="sm" className="h-8 px-2 text-xs text-red-600" onClick={() => handleCancelarNF(item.id)}><XCircle className="mr-1 h-4 w-4" />Cancelar nota</Button>
                         )}
                       </div>
                     );
