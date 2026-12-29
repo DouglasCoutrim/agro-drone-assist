@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
-import { DollarSign, TrendingUp, TrendingDown, Plus, Wallet, Receipt, Loader2, Edit, Trash2, Search, MessageCircle, ClipboardList, CreditCard } from "lucide-react";
+import { DollarSign, TrendingUp, TrendingDown, Plus, Wallet, Receipt, Loader2, Edit, Trash2, Search, MessageCircle, ClipboardList, CreditCard, Pencil } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Tables, Enums } from "@/integrations/supabase/types";
@@ -470,10 +470,10 @@ export default function Financeiro() {
                       return (
                         <div className="flex items-center justify-end gap-1">
                           <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={(e) => { e.stopPropagation(); handleEdit(row); }}>
-                            <Edit className="mr-1 h-3.5 w-3.5" />Editar
+                            <Pencil className="mr-1 h-[18px] w-[18px]" />Editar
                           </Button>
                           <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-destructive" onClick={(e) => { e.stopPropagation(); handleDelete(row.id); }}>
-                            <Trash2 className="mr-1 h-3.5 w-3.5" />Excluir
+                            <Trash2 className="mr-1 h-[18px] w-[18px] text-destructive" />Excluir
                           </Button>
                         </div>
                       );
@@ -511,7 +511,7 @@ export default function Financeiro() {
                 <DialogFooter>
                   <div className="flex gap-2 justify-end w-full p-4">
                     <Button variant="outline" size="sm" onClick={() => { handleEdit(viewingTransacao); setViewingTransacao(null); }}>
-                      <Edit className="mr-1.5 h-3.5 w-3.5" />Editar
+                      <Pencil className="mr-1.5 h-[18px] w-[18px]" />Editar
                     </Button>
                   </div>
                 </DialogFooter>

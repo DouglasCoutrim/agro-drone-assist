@@ -5,6 +5,7 @@ import { MainLayout } from "@/components/layout/MainLayout";
 import { PainelOrdenavel } from "@/components/layout/PainelOrdenavel";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
+import { ActionIconButton, ActionIconGroup } from "@/components/ui/action-icon-button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -251,7 +252,7 @@ export default function Cobrancas() {
                             <p className={`text-sm font-bold ${['RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH'].includes(p.status) ? 'text-success' : p.status === 'OVERDUE' ? 'text-destructive' : 'text-foreground'}`}>
                               {formatCurrency(p.value)}
                             </p>
-                            <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setDetailDialog(p)}><Eye className="h-3.5 w-3.5" /></Button>
+                            <ActionIconButton kind="ver" label="Ver cobrança" onClick={() => setDetailDialog(p)} />
                           </div>
                         </div>
                       );
@@ -286,9 +287,7 @@ export default function Cobrancas() {
                       <p className="text-xs font-medium mb-1.5">Link de Pagamento</p>
                       <div className="flex items-center gap-2">
                         <Input value={detailDialog.invoiceUrl} readOnly className="text-[10px] h-8" />
-                        <Button size="icon" variant="outline" className="h-8 w-8 shrink-0" onClick={() => { if (detailDialog.invoiceUrl) navigator.clipboard.writeText(detailDialog.invoiceUrl); toast.success('Copiado!'); }}>
-                          <Copy className="h-3.5 w-3.5" />
-                        </Button>
+                        <ActionIconButton kind="copiar" label="Copiar link de pagamento" className="border border-border" onClick={() => { if (detailDialog.invoiceUrl) navigator.clipboard.writeText(detailDialog.invoiceUrl); toast.success('Copiado!'); }} />
                       </div>
                     </div>
                   )}

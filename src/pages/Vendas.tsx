@@ -37,8 +37,7 @@ import {
 import {
   Plus, Package, DollarSign, CreditCard, FileText, Search,
   Edit, Trash2, Loader2, Eye, ChevronDown, Truck, User,
-  FileCheck, XCircle, AlertTriangle, Download, RefreshCw, MessageCircle
-} from "lucide-react";
+  FileCheck, XCircle, AlertTriangle, Download, RefreshCw, MessageCircle, Pencil, Ban } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useOrganization } from "@/hooks/useOrganization";
@@ -577,7 +576,7 @@ export default function Vendas() {
                                 onClear={() => handleItemChange(idx, "produto_id", "manual")}
                               />
                             </div>
-                            <Button type="button" variant="ghost" size="sm" className="h-6 shrink-0 px-1.5 text-[11px] text-destructive/80 hover:text-destructive" onClick={() => handleRemoveItem(idx)}><Trash2 className="mr-0.5 h-3 w-3" />Remover</Button>
+                            <Button type="button" variant="ghost" size="sm" className="h-6 shrink-0 px-1.5 text-[11px] text-destructive/80 hover:text-destructive" onClick={() => handleRemoveItem(idx)}><Trash2 className="mr-0.5 h-[18px] w-[18px] text-destructive" />Remover</Button>
                           </div>
                           <div className="grid grid-cols-[32%_14%_20%_14%_1fr] gap-1 items-center">
                             <Input value={item.nome_produto} onChange={(e) => handleItemChange(idx, "nome_produto", e.target.value)} placeholder="Nome do item" className="h-7 w-full min-w-0 px-1.5 text-[11px]" />
@@ -786,16 +785,16 @@ export default function Vendas() {
                 if (key === "acoes") {
                   return (
                     <div className="flex gap-1 justify-end" onClick={(e) => e.stopPropagation()}>
-                      <Button variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => setViewingVenda(item)}><Eye className="mr-1 h-4 w-4" />Ver</Button>
-                      <Button variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => handleEditVenda(item)}><Edit className="mr-1 h-4 w-4" />Editar</Button>
+                      <Button variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => setViewingVenda(item)}><Eye className="mr-1 h-[18px] w-[18px]" />Ver</Button>
+                      <Button variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => handleEditVenda(item)}><Pencil className="mr-1 h-[18px] w-[18px]" />Editar</Button>
                       {!item.nf_numero && item.status_pagamento !== "cancelado" && (item as any).nfe_dados?.emitir_nota === true && (
                         <Button variant="ghost" size="sm" className="h-8 px-2 text-xs text-blue-600" onClick={() => handleEmitirNFe(item.id)}><FileText className="mr-1 h-4 w-4" />Emitir NF-e</Button>
                       )}
                       {item.nf_numero && item.status_pagamento !== "cancelado" && (
-                        <Button variant="ghost" size="sm" className="h-8 px-2 text-xs text-red-600" onClick={() => handleCancelarNF(notasFiscais.find((n) => n.venda_id === item.id)!.id)}><XCircle className="mr-1 h-4 w-4" />Cancelar NF</Button>
+                        <Button variant="ghost" size="sm" className="h-8 px-2 text-xs text-red-600" onClick={() => handleCancelarNF(notasFiscais.find((n) => n.venda_id === item.id)!.id)}><Ban className="mr-1.5 h-[18px] w-[18px] text-destructive" />Cancelar NF</Button>
                       )}
                       {item.status_pagamento !== "cancelado" && (
-                        <Button variant="ghost" size="sm" className="h-8 px-2 text-xs text-red-600" onClick={() => handleCancelarVenda(item.id)}><Trash2 className="mr-1 h-4 w-4" />Cancelar venda</Button>
+                        <Button variant="ghost" size="sm" className="h-8 px-2 text-xs text-red-600" onClick={() => handleCancelarVenda(item.id)}><Ban className="mr-1.5 h-[18px] w-[18px] text-destructive" />Cancelar venda</Button>
                       )}
                     </div>
                   );
@@ -954,7 +953,7 @@ export default function Vendas() {
                           }}><MessageCircle className="mr-1 h-4 w-4" />WhatsApp</Button>
                         )}
                         {item.status === "autorizado" && (
-                          <Button variant="ghost" size="sm" className="h-8 px-2 text-xs text-red-600" onClick={() => handleCancelarNF(item.id)}><XCircle className="mr-1 h-4 w-4" />Cancelar nota</Button>
+                          <Button variant="ghost" size="sm" className="h-8 px-2 text-xs text-red-600" onClick={() => handleCancelarNF(item.id)}><Ban className="mr-1.5 h-[18px] w-[18px] text-destructive" />Cancelar nota</Button>
                         )}
                       </div>
                     );

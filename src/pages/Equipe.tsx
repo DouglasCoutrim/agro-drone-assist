@@ -5,6 +5,7 @@ import { RecordPagination } from "@/components/RecordPagination";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
+import { ActionIconButton, ActionIconGroup } from "@/components/ui/action-icon-button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
@@ -414,23 +415,17 @@ export default function Equipe() {
                   {pagination.items.length === 0 && <p className="p-6 text-center text-sm text-muted-foreground">Nenhum membro encontrado</p>}
                   {pagination.items.map((u) => (
                     <div key={u.id} className="grid grid-cols-1 md:grid-cols-[88px_1.2fr_1.2fr_1fr] items-center gap-2 md:gap-3 data-table-grid-row first:border-t-0 px-4 py-3 text-sm">
-                      <div className="order-last md:order-none flex gap-1">
+                      <ActionIconGroup className="order-last justify-start md:order-none">
                         {isAdmin && (
-                          <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Permissões de ${u.nome}`} onClick={() => setPermUserId(u.id)}>
-                            <Shield className="h-4 w-4 text-primary" />
-                          </Button>
+                          <ActionIconButton kind="permissoes" label={`Permissões de ${u.nome}`} onClick={() => setPermUserId(u.id)} />
                         )}
                         {isAdmin && u.id !== user?.id && (
-                          <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Editar ${u.nome}`} onClick={() => openEditDialog(u)}>
-                            <Pencil className="h-4 w-4 text-primary" />
-                          </Button>
+                          <ActionIconButton kind="editar" label={`Editar ${u.nome}`} onClick={() => openEditDialog(u)} />
                         )}
                         {isAdmin && u.id !== user?.id && (
-                          <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Excluir ${u.nome}`} onClick={() => handleDeleteUser(u.id)}>
-                            <Trash2 className="h-4 w-4 text-destructive" />
-                          </Button>
+                          <ActionIconButton kind="excluir" label={`Excluir ${u.nome}`} onClick={() => handleDeleteUser(u.id)} />
                         )}
-                      </div>
+                      </ActionIconGroup>
                       <div className="flex min-w-0 items-center gap-2">
                         <Avatar className="h-8 w-8 shrink-0">
                           {(u as any).avatar_url ? <AvatarImage src={(u as any).avatar_url} alt={u.nome} /> : null}

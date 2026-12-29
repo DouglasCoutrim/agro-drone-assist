@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { ActionKind } from "@/lib/action-icons";
 
 export type SortDirection = "asc" | "desc";
 
@@ -34,6 +35,8 @@ export interface RecordFilterDef {
  */
 export interface RecordRowAction<T> {
   label: string;
+  /** Ação do mapa único de ícones; quando presente, manda no ícone e na cor. */
+  kind?: ActionKind;
   icon?: React.ComponentType<{ className?: string }>;
   variant?: "default" | "ghost" | "outline" | "destructive";
   disabled?: (item: T) => boolean;
@@ -48,6 +51,7 @@ export interface RecordRowAction<T> {
  */
 export interface RecordBulkAction<T> {
   label: string;
+  kind?: ActionKind;
   icon?: React.ComponentType<{ className?: string }>;
   variant?: "default" | "destructive";
   disabled?: (selected: T[]) => boolean;

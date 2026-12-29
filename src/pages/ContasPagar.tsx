@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from "react";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { PainelOrdenavel } from "@/components/layout/PainelOrdenavel";
 import { Button } from "@/components/ui/button";
+import { ActionIconButton, ActionIconGroup } from "@/components/ui/action-icon-button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { NumberInput } from "@/components/ui/number-input";
@@ -10,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { CalendarClock, TrendingDown, Plus, Wallet, Loader2, Edit, Trash2, Search, CreditCard, AlertTriangle, CheckCircle2, RotateCcw } from "lucide-react";
+import { CalendarClock, TrendingDown, Plus, Wallet, Loader2, Edit, Trash2, Search, CreditCard, AlertTriangle, CheckCircle2, RotateCcw, Pencil } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
@@ -499,19 +500,15 @@ export default function ContasPagar() {
                   return statusBadge(row.status);
                 case "actions":
                   return (
-                    <div className="flex items-center justify-end gap-1">
+                    <ActionIconGroup>
                       {row.status !== "pago" && (
                         <Button size="sm" variant="outline" className="h-7 text-xs" onClick={(e) => { e.stopPropagation(); abrirPagar(row); }}>
                           <CreditCard className="mr-1 h-3 w-3" />Pagar
                         </Button>
                       )}
-                      <Button size="icon" variant="ghost" className="h-7 w-7" onClick={(e) => { e.stopPropagation(); handleEdit(row); }}>
-                        <Edit className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button size="icon" variant="ghost" className="h-7 w-7" onClick={(e) => { e.stopPropagation(); handleDelete(row); }}>
-                        <Trash2 className="h-3.5 w-3.5 text-destructive" />
-                      </Button>
-                    </div>
+                      <ActionIconButton kind="editar" onClick={(e) => { e.stopPropagation(); handleEdit(row); }} />
+                      <ActionIconButton kind="excluir" onClick={(e) => { e.stopPropagation(); handleDelete(row); }} />
+                    </ActionIconGroup>
                   );
                 default:
                   return null;
@@ -557,7 +554,7 @@ export default function ContasPagar() {
                       </Button>
                     )}
                     <Button variant="outline" size="sm" onClick={() => handleEdit(viewing)}>
-                      <Edit className="mr-1.5 h-3.5 w-3.5" />Editar
+                      <Pencil className="mr-1.5 h-[18px] w-[18px]" />Editar
                     </Button>
                   </div>
                 </DialogFooter>

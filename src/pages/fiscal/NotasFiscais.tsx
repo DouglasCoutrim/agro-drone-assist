@@ -159,7 +159,7 @@ export default function NotasFiscais() {
                       <td className="p-3"><NotaStatusBadge status={n.status} /></td>
                       <td className="p-3">
                         <div className="flex flex-wrap justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-                          {n.xml_url && <Button size="sm" variant="ghost" className="h-8 px-2 text-xs" asChild><a href={n.xml_url} target="_blank" rel="noreferrer"><Download className="mr-1 h-4 w-4" /><Download className="mr-1 h-4 w-4" />Baixar XML</a></Button>}
+                          {n.xml_url && <Button size="sm" variant="ghost" className="h-8 px-2 text-xs" asChild><a href={n.xml_url} target="_blank" rel="noreferrer"><Download className="mr-1.5 h-[18px] w-[18px]" />XML</a></Button>}
                           {n.pdf_url && <Button size="sm" variant="ghost" className="h-8 px-2 text-xs" asChild><a href={n.pdf_url} target="_blank" rel="noreferrer"><FileText className="mr-1 h-4 w-4" /><FileText className="mr-1 h-4 w-4" />Baixar DANFE</a></Button>}
                           {(n.status === "processando" || notaComErro(n)) && (
                             <Button size="sm" variant="ghost" className="h-8 px-2 text-xs" disabled={atualizandoId === n.id} onClick={() => atualizarStatus(n)}>
@@ -194,7 +194,7 @@ export default function NotasFiscais() {
               {sel.protocolo && <p><span className="text-muted-foreground">Protocolo: </span>{sel.protocolo}</p>}
               {sel.motivo_rejeicao && <p className="rounded-md border border-destructive/40 bg-destructive/5 p-2 text-destructive">{sel.motivo_rejeicao}</p>}
               <div className="flex gap-2">
-                {sel.xml_url && <Button size="sm" variant="outline" asChild><a href={sel.xml_url} target="_blank" rel="noreferrer"><Download className="mr-1 h-4 w-4" />Baixar XML</a></Button>}
+                {sel.xml_url && <Button size="sm" variant="outline" asChild><a href={sel.xml_url} target="_blank" rel="noreferrer"><Download className="mr-1.5 h-[18px] w-[18px]" />Baixar XML</a></Button>}
                 {sel.pdf_url && <Button size="sm" variant="outline" asChild><a href={sel.pdf_url} target="_blank" rel="noreferrer"><FileText className="mr-1 h-4 w-4" />Baixar DANFE</a></Button>}
               </div>
             </div>

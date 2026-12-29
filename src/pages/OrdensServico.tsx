@@ -1837,7 +1837,7 @@ export default function OrdensServico() {
                   <Button type="button" variant="outline" size="sm" onClick={requestCloseOSForm}>Cancelar</Button>
                   {editingOS && isAdmin && (
                     <Button type="button" variant="ghost" size="sm" onClick={() => handleDeleteOS(editingOS)} className="text-destructive hover:text-destructive hover:bg-destructive/10">
-                      <Trash2 className="h-4 w-4 sm:mr-1.5" /><span className="hidden sm:inline">Deletar</span>
+                      <Trash2 className="h-[18px] w-[18px] sm:mr-1.5 text-destructive" /><span className="hidden sm:inline">Deletar</span>
                     </Button>
                   )}
                 </div>

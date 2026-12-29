@@ -19,11 +19,21 @@ import {
   DataTableToolbar,
 } from "@/components/data-table";
 import { RecordPagination } from "@/components/RecordPagination";
+import { ActionIconButton, ActionIconGroup } from "@/components/ui/action-icon-button";
+import { ACTION_ICONS, ACTION_ICON_CLASS } from "@/lib/action-icons";
 import type { RecordColumn, RecordFilterDef, RecordRowAction, RecordBulkAction, RecordListProps, SortDirection } from "@/lib/record-list.types";
 
 function ChevronIcon({ dir, className }: { dir: SortDirection; className?: string }) {
   const Icon = dir === "asc" ? ChevronUp : ChevronDown;
   return <Icon className={cn("h-4 w-4", className)} />;
+}
+
+/** Ícone da ação pelo mapa único; `kind` manda, `icon` é legado. */
+function actionIcon<T>(action: RecordRowAction<T> | RecordBulkAction<T>) {
+  return action.kind ? ACTION_ICONS[action.kind].icon : action.icon;
+}
+function actionTone<T>(action: RecordRowAction<T> | RecordBulkAction<T>) {
+  return action.kind ? ACTION_ICONS[action.kind].toneClass : undefined;
 }
 
 export function RecordList<T>({
@@ -355,7 +365,7 @@ export function RecordList<T>({
                   disabled={action.disabled?.(items.filter((i) => ids!.has(getRowId(i))))}
                   onClick={() => handleBulkAction(action)}
                 >
-                  {action.icon && <action.icon className="mr-1.5 h-3.5 w-3.5" />}
+                  {(() => { const Icon = actionIcon(action); return Icon ? <Icon className={cn("mr-1.5", ACTION_ICON_CLASS, actionTone(action))} /> : null; })()}
                   {action.label}
                 </Button>
               ))}
@@ -378,7 +388,7 @@ export function RecordList<T>({
               {items.map((item) => {
                 const id = getRowId(item);
                 const [primaryAction, ...secondaryActions] = rowActions;
-                const PrimaryIcon = primaryAction?.icon;
+                const PrimaryIcon = primaryAction ? actionIcon(primaryAction) : undefined;
                 return (
                   <li key={id} className="rounded-2xl border border-emerald-950/[0.08] bg-white p-4 shadow-[0_1px_2px_rgba(3,20,15,0.04),0_18px_44px_-34px_rgba(3,20,15,0.45)]">
                     {bulkActions.length > 0 && onSelectionChange && (
@@ -392,29 +402,36 @@ export function RecordList<T>({
                       <div className="mt-4 flex items-stretch gap-2 border-t border-border/70 pt-3">
                         {primaryAction && (
                           <Button type="button" className="min-h-11 flex-1 gradient-primary" disabled={primaryAction.disabled?.(item)} onClick={(e) => handleRowAction(primaryAction, item, e)}>
-                            {PrimaryIcon && <PrimaryIcon className="mr-2 h-4 w-4" />}
+                            {PrimaryIcon && <PrimaryIcon className={cn("mr-2", ACTION_ICON_CLASS)} />}
                             {primaryAction.label}
                           </Button>
                         )}
                         {secondaryActions.length > 0 && (
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button type="button" variant="outline" className="min-h-11 px-3" aria-label="Mais ações">
-                                <MoreHorizontal className="mr-1.5 h-4 w-4" /> Mais ações
+                          <ActionIconGroup className="shrink-0">
+                            {secondaryActions.map((action) => action.kind ? (
+                              <ActionIconButton
+                                key={action.label}
+                                kind={action.kind}
+                                label={action.label}
+                                disabled={action.disabled?.(item)}
+                                onClick={(e) => handleRowAction(action, item, e)}
+                              />
+                            ) : (
+                              <Button
+                                key={action.label}
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                className="h-10 w-10 shrink-0"
+                                aria-label={action.label}
+                                title={action.label}
+                                disabled={action.disabled?.(item)}
+                                onClick={(e) => handleRowAction(action, item, e)}
+                              >
+                                {action.icon && <action.icon className={ACTION_ICON_CLASS} />}
                               </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="min-w-52">
-                              {secondaryActions.map((action) => {
-                                const disabled = action.disabled?.(item);
-                                return (
-                                  <DropdownMenuItem key={action.label} disabled={disabled} className={cn("min-h-11", disabled && "text-muted-foreground", action.variant === "destructive" && "text-destructive")} onClick={(e) => handleRowAction(action, item, e)}>
-                                    {action.icon && <action.icon className="mr-2 h-4 w-4" />}
-                                    {action.label}
-                                  </DropdownMenuItem>
-                                );
-                              })}
-                            </DropdownMenuContent>
-                          </DropdownMenu>
+                            ))}
+                          </ActionIconGroup>
                         )}
                       </div>
                     )}
@@ -495,29 +512,57 @@ export function RecordList<T>({
                       ))}
                       {rowActions.length > 0 && (
                         <TableCell className="px-4 py-3 text-right">
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button size="icon" variant="ghost" className="h-7 w-7" aria-label="Ações">
-                                <MoreHorizontal className="h-4 w-4" />
+                          <ActionIconGroup>
+                            {rowActions.slice(0, rowActions.length > 5 ? 4 : rowActions.length).map((action) => action.kind ? (
+                              <ActionIconButton
+                                key={action.label}
+                                kind={action.kind}
+                                label={action.label}
+                                disabled={action.disabled?.(item)}
+                                onClick={(e) => handleRowAction(action, item, e)}
+                              />
+                            ) : (
+                              <Button
+                                key={action.label}
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                className="h-10 w-10 shrink-0"
+                                aria-label={action.label}
+                                title={action.label}
+                                disabled={action.disabled?.(item)}
+                                onClick={(e) => handleRowAction(action, item, e)}
+                              >
+                                {action.icon && <action.icon className={cn(ACTION_ICON_CLASS, action.variant === "destructive" && "text-destructive")} />}
                               </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              {rowActions.map((action) => {
-                                const disabled = action.disabled?.(item);
-                                return (
-                                  <DropdownMenuItem
-                                    key={action.label}
-                                    disabled={disabled}
-                                    className={cn(disabled && "text-muted-foreground", action.variant === "destructive" && "text-destructive")}
-                                    onClick={(e) => handleRowAction(action, item, e)}
-                                  >
-                                    {action.icon && <action.icon className="mr-2 h-3.5 w-3.5" />}
-                                    {action.label}
-                                  </DropdownMenuItem>
-                                );
-                              })}
-                            </DropdownMenuContent>
-                          </DropdownMenu>
+                            ))}
+                            {rowActions.length > 5 && (
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <Button size="icon" variant="ghost" className="h-10 w-10 shrink-0" aria-label="Mais ações" title="Mais ações">
+                                    <MoreHorizontal className={ACTION_ICON_CLASS} />
+                                  </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                  {rowActions.slice(4).map((action) => {
+                                    const disabled = action.disabled?.(item);
+                                    const Icon = actionIcon(action);
+                                    return (
+                                      <DropdownMenuItem
+                                        key={action.label}
+                                        disabled={disabled}
+                                        className={cn("min-h-11", disabled && "text-muted-foreground", action.variant === "destructive" && "text-destructive")}
+                                        onClick={(e) => handleRowAction(action, item, e)}
+                                      >
+                                        {Icon && <Icon className={cn("mr-2", ACTION_ICON_CLASS, actionTone(action))} />}
+                                        {action.label}
+                                      </DropdownMenuItem>
+                                    );
+                                  })}
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            )}
+                          </ActionIconGroup>
                         </TableCell>
                       )}
                     </TableRow>

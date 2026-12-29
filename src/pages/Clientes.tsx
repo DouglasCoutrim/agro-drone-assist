@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogSection, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Users, Search, Plus, Phone, Mail, MapPin, User, Building, Edit, Trash2, Loader2, AlertTriangle, Eye } from "lucide-react";
+import { Users, Search, Plus, Phone, Mail, MapPin, User, Building, Edit, Trash2, Loader2, AlertTriangle, Eye, Pencil } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Tables } from "@/integrations/supabase/types";
@@ -286,18 +286,18 @@ export default function Clientes() {
   const rowActions = [
     {
       label: "Ver",
-      icon: Eye,
+      kind: "ver" as const,
       onClick: handleView,
     },
     {
       label: "Editar",
-      icon: Edit,
+      kind: "editar" as const,
       onClick: handleEdit,
     },
     {
       label: "Excluir",
+      kind: "excluir" as const,
       variant: "destructive" as const,
-      icon: Trash2,
       onClick: handleDelete,
       requiresConfirmation: true,
       confirmationTitle: "Excluir cliente",
@@ -513,7 +513,7 @@ export default function Clientes() {
                   <Separator />
                   <div className="flex gap-2 justify-end">
                     <Button variant="outline" size="sm" onClick={() => { handleEdit(viewingCliente); setViewingCliente(null); }}>
-                      <Edit className="mr-1.5 h-3.5 w-3.5" />Editar
+                      <Pencil className="mr-1.5 h-[18px] w-[18px]" />Editar
                     </Button>
                   </div>
                 </div>

@@ -140,4 +140,22 @@ describe("RecordList", () => {
     vi.advanceTimersByTime(300);
     expect(onSearchChange).toHaveBeenCalledWith("Item");
   });
+
+  it("mostra conjunto de ícones de ação visível na linha, sem menu escondido", () => {
+    const onView = vi.fn(); const onEdit = vi.fn(); const onDelete = vi.fn();
+    renderRecordList({
+      rowActions: [
+        { label: "Ver", kind: "ver", onClick: onView },
+        { label: "Editar", kind: "editar", onClick: onEdit },
+        { label: "Excluir", kind: "excluir", variant: "destructive", onClick: onDelete },
+      ],
+    });
+    for (const nome of ["Ver", "Editar", "Excluir"]) {
+      const botoes = screen.getAllByRole("button", { name: nome });
+      expect(botoes.length).toBeGreaterThan(0);
+      expect(botoes[0]).toHaveAttribute("title", nome);
+    }
+    fireEvent.click(screen.getAllByRole("button", { name: "Editar" })[0]);
+    expect(onEdit).toHaveBeenCalledWith(items[0]);
+  });
 });
