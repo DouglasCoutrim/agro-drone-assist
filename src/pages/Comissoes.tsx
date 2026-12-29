@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useTabParam } from "@/hooks/useTabParam";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
@@ -55,7 +56,7 @@ const STATUS: Record<string, { label: string; className: string }> = {
 
 export default function Comissoes() {
   const { config: empresa } = useEmpresaConfig();
-  const [aba, setAba] = useState("faturas");
+  const [aba, setAba] = useTabParam(["faturas","conferencia"], "faturas");
   const [period, setPeriod] = useState<PeriodRange>(() => getPeriodRange("mes"));
   const [faturas, setFaturas] = useState<FaturaAdmin[]>([]);
   const [loading, setLoading] = useState(true);
@@ -175,7 +176,7 @@ export default function Comissoes() {
             </TabsTrigger>
           </TabsList>
 
-          <TabsContent value="faturas" className="space-y-4 pt-4">
+          <TabsContent value="faturas" forceMount className="space-y-4 pt-4 data-[state=inactive]:hidden">
             <div data-tour="comissoes-resumo" className="grid gap-4 sm:grid-cols-3">
               <Resumo rotulo="Total listado" valor={totais.total} />
               <Resumo rotulo="Já pago" valor={totais.pagas} cor="text-blue-600" />
@@ -279,7 +280,7 @@ export default function Comissoes() {
             </div>
           </TabsContent>
 
-          <TabsContent value="conferencia" className="space-y-4 pt-4">
+          <TabsContent value="conferencia" forceMount className="space-y-4 pt-4 data-[state=inactive]:hidden">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-sm text-muted-foreground">
                 Compara o valor gravado em cada OS com o que a regra nova apura. Nada é corrigido em silêncio:

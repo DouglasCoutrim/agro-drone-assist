@@ -25,12 +25,10 @@ const ADMIN = ["admin"];
 /**
  * Menu único usado no computador e no celular.
  *
- * Organizado em nove áreas: Início, Atendimento, Cadastros, Estoque, Inventário,
- * Vendas e Notas, Financeiro, Configurações e Ajuda.
- *
- * O "Estoque" reúne apenas o material de revenda (produtos e peças, importação de
- * NF-e e pedidos de compra). O "Inventário" reúne o que não é revenda: ferramentas e
- * equipamentos e os itens para demonstração.
+ * Organizado por assunto, em oito áreas: Início, Oficina, Vendas, Notas Fiscais,
+ * Estoque, Financeiro, Configurações e Ajuda. Cada assunto mora num lugar só:
+ * nota fiscal (emitir, importar XML e devolver) fica em Notas Fiscais, dinheiro
+ * fica em Financeiro e material, fornecedor e ferramenta ficam em Estoque.
  *
  * Este arquivo define apenas o que aparece no menu. As rotas continuam todas em
  * `src/App.tsx` e seguem acessíveis pela barra de endereços mesmo quando o item não
@@ -48,19 +46,30 @@ export const navSections: NavSection[] = [
     ],
   },
   {
-    title: "Atendimento",
+    title: "Oficina",
     items: [
       { title: "Ordens de Serviço", icon: FileText, href: "/ordens-servico", roles: ALL },
       { title: "Orçamentos", icon: ClipboardList, href: "/orcamentos", roles: STAFF },
+      { title: "Clientes", icon: Users, href: "/clientes", roles: ALL },
+      { title: "Serviços", icon: Wrench, href: "/servicos", roles: ALL },
     ],
   },
   {
-    title: "Cadastros",
+    title: "Vendas",
     items: [
-      { title: "Clientes", icon: Users, href: "/clientes", roles: ALL },
-      { title: "Fornecedores", icon: Building2, href: "/fornecedores", roles: ALL },
-      { title: "Transportadoras", icon: Truck, href: "/transportadoras", roles: ALL },
-      { title: "Serviços", icon: Wrench, href: "/servicos", roles: ALL },
+      { title: "Nova Venda (PDV)", icon: Calculator, href: "/pdv", roles: STAFF },
+      { title: "Pedidos de Venda", icon: ShoppingCart, href: "/vendas", roles: STAFF },
+    ],
+  },
+  {
+    title: "Notas Fiscais",
+    items: [
+      { title: "Notas Fiscais", icon: FileText, href: "/fiscal/notas", roles: STAFF },
+      { title: "NF-e de venda", icon: FileText, href: "/fiscal/nfe/venda", roles: STAFF, planFeature: "fiscal_nfe" },
+      { title: "Nova NFS-e (serviço)", icon: FileText, href: "/fiscal/nfse", roles: STAFF, planFeature: "fiscal_nfse" },
+      { title: "Importar XML (NF-e)", icon: FileText, href: "/estoque/importar-xml", roles: STAFF, planFeature: "fiscal_recepcao" },
+      { title: "Devolução de venda", icon: FileText, href: "/fiscal/nfe/devolucao-venda", roles: ADMIN, planFeature: "fiscal_nfe" },
+      { title: "Devolução de compra", icon: FileText, href: "/fiscal/nfe/devolucao-compra", roles: ADMIN, planFeature: "fiscal_nfe" },
     ],
   },
   {
@@ -68,46 +77,30 @@ export const navSections: NavSection[] = [
     items: [
       { title: "Produtos e Peças", icon: Package, href: "/estoque", roles: ALL },
       { title: "Meu Estoque (técnico)", icon: Package, href: "/meu-estoque", roles: STAFF },
-      { title: "Importar XML (NF-e)", icon: FileText, href: "/estoque/importar-xml", roles: STAFF, planFeature: "fiscal_recepcao" },
       { title: "Pedidos de Compra", icon: ShoppingCart, href: "/compras", roles: STAFF },
-    ],
-  },
-  {
-    title: "Inventário",
-    items: [
+      { title: "Fornecedores", icon: Building2, href: "/fornecedores", roles: ALL },
+      { title: "Transportadoras", icon: Truck, href: "/transportadoras", roles: ALL },
       { title: "Ferramentas e Equipamentos", icon: Wrench, href: "/patrimonio", roles: ADMIN },
       { title: "Itens para Demonstração", icon: Package, href: "/demonstracoes", roles: STAFF },
-    ],
-  },
-  {
-    title: "Vendas e Notas",
-    items: [
-      { title: "Nova Venda (PDV)", icon: Calculator, href: "/pdv", roles: STAFF },
-      { title: "Pedidos de Venda", icon: ShoppingCart, href: "/vendas", roles: STAFF },
-      { title: "Notas Fiscais", icon: FileText, href: "/fiscal/notas", roles: STAFF },
-      { title: "NF-e de venda", icon: FileText, href: "/fiscal/nfe/venda", roles: STAFF, planFeature: "fiscal_nfe" },
-      { title: "Devolução de venda", icon: FileText, href: "/fiscal/nfe/devolucao-venda", roles: ADMIN, planFeature: "fiscal_nfe" },
-      { title: "Devolução de compra", icon: FileText, href: "/fiscal/nfe/devolucao-compra", roles: ADMIN, planFeature: "fiscal_nfe" },
-      { title: "Nova NFS-e (serviço)", icon: FileText, href: "/fiscal/nfse", roles: STAFF, planFeature: "fiscal_nfse" },
     ],
   },
   {
     title: "Financeiro",
     items: [
       { title: "Financeiro", icon: DollarSign, href: "/financeiro", roles: STAFF },
-      { title: "Contas a Pagar", icon: CalendarClock, href: "/contas-pagar", roles: STAFF, planFeature: "contas_pagar" },
       { title: "Contas a Receber", icon: TrendingUp, href: "/contas-receber", roles: STAFF, planFeature: "contas_receber" },
-      { title: "Comissões", icon: BadgeDollarSign, href: "/comissoes", roles: ADMIN },
+      { title: "Contas a Pagar", icon: CalendarClock, href: "/contas-pagar", roles: STAFF, planFeature: "contas_pagar" },
       { title: "Cobranças", icon: CreditCard, href: "/cobrancas", roles: STAFF, planFeature: "cobrancas_asaas" },
+      { title: "Comissões", icon: BadgeDollarSign, href: "/comissoes", roles: ADMIN },
       { title: "Relatórios", icon: BarChart3, href: "/relatorios", roles: ALL },
     ],
   },
   {
     title: "Configurações",
     items: [
-      { title: "Equipe", icon: UsersRound, href: "/equipe", roles: ADMIN },
       { title: "Empresa e fiscal", icon: Building2, href: "/empresa", roles: ADMIN },
       { title: "Configurações gerais", icon: Settings, href: "/configuracoes", roles: ADMIN },
+      { title: "Equipe", icon: UsersRound, href: "/equipe", roles: ADMIN },
       { title: "Checklist de OS", icon: ClipboardList, href: "/admin/configuracao-os", roles: ADMIN, planFeature: "checklists" },
       { title: "Auditoria", icon: History, href: "/auditoria", roles: ADMIN },
       { title: "Assinatura", icon: CreditCard, href: "/assinatura", roles: ADMIN },

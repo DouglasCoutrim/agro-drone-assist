@@ -16,6 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useTabParam } from "@/hooks/useTabParam";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { getErrorMessage } from "@/lib/formatters";
@@ -32,6 +33,7 @@ export default function PedidosCompra() {
   const isAdmin = (roles || []).includes("admin");
   const orgId = organization?.id;
   const qc = useQueryClient();
+  const [aba, setAba] = useTabParam(["pedidos","pendentes","cotacoes","historico"], "pedidos");
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [open, setOpen] = useState(false);
   const [editPedido, setEditPedido] = useState<any>(null);
@@ -234,9 +236,9 @@ export default function PedidosCompra() {
           />
           <Button data-tour="compras-novo" onClick={() => { setEditPedido(null); setOpen(true); }}><Plus className="mr-1 h-4 w-4" />Novo pedido</Button>
         </div>
-        <Tabs defaultValue="pedidos">
+        <Tabs value={aba} onValueChange={setAba}>
           <TabsList data-tour="compras-abas" className="flex-wrap h-auto"><TabsTrigger value="pedidos">Pedidos ({pedidos.length})</TabsTrigger><TabsTrigger value="pendentes">Pendentes ({pendentes.length})</TabsTrigger><TabsTrigger value="cotacoes">Cotações ({cotacoes.length})</TabsTrigger><TabsTrigger value="historico">Histórico</TabsTrigger></TabsList>
-          <TabsContent value="pedidos" className="space-y-2">
+          <TabsContent value="pedidos" forceMount className="space-y-2 data-[state=inactive]:hidden">
             {!pedidos.length && <p className="py-6 text-center text-sm text-muted-foreground">Nenhum pedido criado.</p>}
             {pedidos.map((p: any) => {
               const its = solic.filter((s: any) => s.pedido_id === p.id);
@@ -291,7 +293,7 @@ export default function PedidosCompra() {
               </CardContent>
             </Card>
           </TabsContent>
-          <TabsContent value="cotacoes" className="space-y-2">
+          <TabsContent value="cotacoes" forceMount className="space-y-2 data-[state=inactive]:hidden">
             <Card><CardContent className="grid gap-2 p-3 sm:grid-cols-4">
               <div className="space-y-1"><Label className="text-xs">Situação</Label>
                 <Select value={cotStatus} onValueChange={setCotStatus}><SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
@@ -321,7 +323,7 @@ export default function PedidosCompra() {
               );
             })}
           </TabsContent>
-          <TabsContent value="historico" className="space-y-2">
+          <TabsContent value="historico" forceMount className="space-y-2 data-[state=inactive]:hidden">
             {historico.map((s: any) => <div key={s.id} className="flex justify-between rounded-md border p-3 text-sm"><span>{s.descricao} × {Number(s.quantidade)} — {fornNome(s) || "-"}</span><Badge variant="outline">{statusLabel[s.status]}</Badge></div>)}
           </TabsContent>
         </Tabs>

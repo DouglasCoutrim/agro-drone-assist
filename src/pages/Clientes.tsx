@@ -340,7 +340,7 @@ export default function Clientes() {
       <div className="space-y-4" data-tour="clientes-page">
         {/* Header */}
         <PageHeader
-          eyebrow="Cadastros"
+          eyebrow="Oficina"
           title="Clientes"
           actions={
             <div data-tour="clientes-csv" className="flex items-center gap-2">

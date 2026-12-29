@@ -1353,7 +1353,7 @@ export default function OrdensServico() {
       <div className="space-y-4" data-tour="os-page">
         {/* Header */}
         <PageHeader
-          eyebrow="Atendimento"
+          eyebrow="Oficina"
           title="Ordens de Serviço"
                     actions={
             <>

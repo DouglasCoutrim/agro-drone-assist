@@ -20,6 +20,7 @@ import { PushNotificationsCard } from "@/components/PushNotificationsCard";
 import { formatPhone } from "@/lib/formatters";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FormSkeleton } from "@/components/ui/content-skeleton";
+import { useTabParam } from "@/hooks/useTabParam";
 
 type Profile = Tables<"profiles">;
 export default function Configuracoes() {
@@ -29,6 +30,7 @@ export default function Configuracoes() {
   const [saving, setSaving] = useState(false);
   const [profileForm, setProfileForm] = useState({ nome: "", email: "", telefone: "" });
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [aba, setAba] = useTabParam(["perfil","avisos","seguranca","equipe","segmentos"], "perfil");
   
   useEffect(() => { if (user) fetchProfile(); }, [user]);
 
@@ -101,15 +103,15 @@ export default function Configuracoes() {
           />
         </div>
 
-        <Tabs defaultValue="perfil" className="space-y-6">
-          <TabsList className="flex h-auto flex-wrap justify-start">
+        <Tabs value={aba} onValueChange={setAba} className="space-y-6">
+          <TabsList className="flex h-auto flex-wrap justify-start" aria-label="Seções de configurações">
             <TabsTrigger value="perfil">Meu perfil</TabsTrigger>
             <TabsTrigger value="avisos">Avisos</TabsTrigger>
             <TabsTrigger value="seguranca">Segurança</TabsTrigger>
             <TabsTrigger value="equipe">Equipe</TabsTrigger>
             <TabsTrigger value="segmentos">Segmentos</TabsTrigger>
           </TabsList>
-          <TabsContent value="perfil" className="mt-0">
+          <TabsContent value="perfil" forceMount className="mt-0 data-[state=inactive]:hidden">
         <div className="grid gap-6 lg:grid-cols-3">
           <Card className="lg:col-span-2 shadow-soft">
             <CardHeader><CardTitle className="flex items-center gap-2"><User className="h-5 w-5 text-primary" />Meu Perfil</CardTitle></CardHeader>
@@ -170,10 +172,10 @@ export default function Configuracoes() {
         </div>
 
           </TabsContent>
-          <TabsContent value="avisos" className="mt-0 max-w-2xl">
+          <TabsContent value="avisos" forceMount className="mt-0 max-w-2xl data-[state=inactive]:hidden">
             <PushNotificationsCard />
           </TabsContent>
-          <TabsContent value="seguranca" className="mt-0 max-w-2xl">
+          <TabsContent value="seguranca" forceMount className="mt-0 max-w-2xl data-[state=inactive]:hidden">
             <Card className="shadow-soft">
               <CardHeader><CardTitle className="flex items-center gap-2"><Shield className="h-5 w-5 text-primary" />Segurança</CardTitle></CardHeader>
               <CardContent className="space-y-4">
@@ -187,7 +189,7 @@ export default function Configuracoes() {
               </CardContent>
             </Card>
           </TabsContent>
-          <TabsContent value="equipe" className="mt-0 space-y-4">
+          <TabsContent value="equipe" forceMount className="mt-0 space-y-4 data-[state=inactive]:hidden">
             <p className="max-w-2xl text-sm text-muted-foreground">Quem trabalha na empresa e o que cada pessoa pode ver e fazer.</p>
             <div className="flex flex-wrap gap-3">
         <Button variant="outline" asChild>
@@ -200,7 +202,7 @@ export default function Configuracoes() {
                 )}
             </div>
           </TabsContent>
-          <TabsContent value="segmentos" className="mt-0">
+          <TabsContent value="segmentos" forceMount className="mt-0 data-[state=inactive]:hidden">
         <SegmentosCard />
           </TabsContent>
         </Tabs>
