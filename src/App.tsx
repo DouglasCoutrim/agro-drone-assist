@@ -18,6 +18,7 @@ import { AppEntry, LoginRedirect, RootEntry } from "@/components/routing/HostRou
 // Eager: critical entry pages
 import Auth from "./pages/Auth";
 import Landing from "./pages/Landing";
+import Legal from "./pages/Legal";
 import AdminAuth from "./pages/AdminAuth";
 import ResetPassword from "./pages/ResetPassword";
 import NotFound from "./pages/NotFound";
@@ -163,6 +164,12 @@ const App = () => {
                   <Route path="/admin" element={<Navigate to="/admin/login" replace />} />
                   <Route path="/" element={<RootEntry />} />
                   <Route path="/landing" element={<Landing />} />
+                  <Route path="/privacidade" element={<Legal slug="privacidade" />} />
+                  <Route path="/termos" element={<Legal slug="termos" />} />
+                  <Route path="/reembolso" element={<Legal slug="reembolso" />} />
+                  <Route path="/cookies" element={<Legal slug="cookies" />} />
+                  <Route path="/descadastro" element={<Legal slug="descadastro" />} />
+                  <Route path="/excluir-dados" element={<Legal slug="excluir-dados" />} />
                   <Route path="/dashboard" element={<ProtectedRoute><Index /></ProtectedRoute>} />
                   <Route path="/ordens-servico" element={<ProtectedRoute><OrdensServico /></ProtectedRoute>} />
                   <Route path="/estoque" element={<ProtectedRoute><Estoque /></ProtectedRoute>} />

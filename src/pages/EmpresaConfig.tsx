@@ -236,7 +236,7 @@ export default function EmpresaConfig() {
                   <div className="p-3 border rounded-lg bg-muted/50">
                     <img
                       src={config.logo_url}
-                      alt="Logo"
+                      alt="Logotipo da empresa"
                       className="max-h-16 object-contain"
                       onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
                     />
@@ -334,7 +334,7 @@ export default function EmpresaConfig() {
                       <div className="mt-2 p-3 border rounded-lg bg-muted/50">
                         <img
                           src={logoPreview || form.logo_url}
-                          alt="Preview da logo"
+                          alt="Prévia do logotipo da empresa"
                           className="max-h-16 object-contain"
                           onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
                         />

@@ -17,6 +17,13 @@ export function MainLayout({ children }: MainLayoutProps) {
   useInactivityLogout();
   return (
     <div className="flex h-[100dvh] w-full max-w-[100vw] overflow-hidden bg-background">
+      {/* Navegação por teclado: primeiro Tab pula menu e cabeçalho. */}
+      <a
+        href="#conteudo-principal"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary-foreground"
+      >
+        Pular para o conteúdo
+      </a>
       {/* Desktop Sidebar */}
       <aside className="hidden lg:block sticky top-0 h-[100dvh] z-50">
         <Sidebar />
@@ -35,7 +42,7 @@ export function MainLayout({ children }: MainLayoutProps) {
         <MobileHeader />
         <Header />
 
-        <main className="relative z-10 flex-1 overflow-y-auto overflow-x-hidden w-full scroll-smooth pt-[calc(var(--header-height)+env(safe-area-inset-top))] pb-[calc(var(--bottom-nav-height)+env(safe-area-inset-bottom)+5rem)] lg:pt-0 lg:pb-20 overscroll-contain">
+        <main id="conteudo-principal" tabIndex={-1} className="relative z-10 flex-1 overflow-y-auto overflow-x-hidden w-full scroll-smooth pt-[calc(var(--header-height)+env(safe-area-inset-top))] pb-[calc(var(--bottom-nav-height)+env(safe-area-inset-bottom)+5rem)] lg:pt-0 lg:pb-20 overscroll-contain">
           <div className="mx-auto w-full max-w-[1600px] min-w-0 px-3 py-4 sm:px-6 sm:py-6 lg:px-8 animate-in fade-in duration-500">
             {children}
           </div>

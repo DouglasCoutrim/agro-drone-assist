@@ -460,7 +460,7 @@ export function OSAnexosDialog({
               </Button>
             </DialogHeader>
             <div className="flex-1 overflow-auto flex items-center justify-center p-4 bg-black/50">
-              <img src={previewImage} alt="Preview" className="max-w-full max-h-[70vh] rounded shadow-xl" />
+              <img src={previewImage} alt="Foto anexada à ordem de serviço, ampliada" className="max-w-full max-h-[70vh] rounded shadow-xl" />
             </div>
             {previewDescricao && (
               <div className="p-4 border-t bg-background">
