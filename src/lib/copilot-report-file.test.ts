@@ -265,3 +265,50 @@ describe("executor gerar_relatorio com arquivo", () => {
     expect(decision.allowed).toBe(false);
   });
 });
+
+
+describe("fonte contas a receber no relatório (2026-12-30)", () => {
+  function mockContasCtx() {
+    const { storage, calls } = mockStorage();
+    const filtros: any[] = [];
+    const linhas = [
+      { descricao: "Saldo da OS OS-101", valor: 500, saldo: 500, vencimento: "2026-12-10", status: "aberto" },
+      { descricao: "Saldo da OS OS-102", valor: 800, saldo: 600, vencimento: "2027-01-05", status: "aberto" },
+    ];
+    const chain: any = {
+      select: () => chain,
+      eq: (campo: string, valor: any) => { filtros.push([campo, valor]); return chain; },
+      gte: () => chain,
+      lte: () => chain,
+      ilike: () => chain,
+      order: () => chain,
+      limit: async () => ({ data: linhas, error: null, count: linhas.length }),
+      maybeSingle: async () => ({ data: { nome_empresa: "Oficina Teste", name: "Oficina Teste" }, error: null }),
+    };
+    const admin = { storage, from: () => chain };
+    const caller = { rpc: async () => { throw new Error("contas não usa a RPC do catálogo"); } };
+    return { ctx: { admin, caller, orgId: "org-1", userId: "user-1", reportPdfCtor: jsPDF } as any, filtros, calls };
+  }
+
+  it("PDF das contas a receber gera arquivo só com em aberto por padrão", async () => {
+    const { ctx, filtros } = mockContasCtx();
+    const result = await getAction("gerar_relatorio")!.execute(
+      { fonte: "contas_receber", formato: "pdf" }, ctx,
+    );
+    expect(result.arquivo.formato).toBe("pdf");
+    expect(result.arquivo.nome).toMatch(/^relatorio-contas-receber-/);
+    expect(result.arquivo.linhas).toBe(2);
+    expect(filtros).toContainEqual(["organization_id", "org-1"]);
+    expect(filtros).toContainEqual(["status", "aberto"]);
+    const answer = formatQueryAnswer("gerar_relatorio", result);
+    expect(answer).toContain("Contas a receber");
+    expect(answer).toContain("PDF");
+  });
+
+  it("fonte contas entra no enum do schema", () => {
+    const schema = getAction("gerar_relatorio")!.schema;
+    expect(schema.fonte.enum).toContain("contas_receber");
+    expect(schema.fonte.enum).toContain("contas_pagar");
+    expect(validateArgs(schema, { fonte: "contas_receber", formato: "pdf" }).ok).toBe(true);
+  });
+});

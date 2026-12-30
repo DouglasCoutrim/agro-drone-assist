@@ -425,44 +425,105 @@ async function execListCompras(args: Record<string, unknown>, ctx: ExecCtx) {
   return { tipo: "consulta", entidade: "compras", total: count ?? registros.length, registros };
 }
 
+
+function hojeBr(): string {
+  return new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+}
+
+/**
+ * Resumo das contas em aberto da empresa (total e vencidas) para a resposta
+ * organizada do chat. Respeita os mesmos filtros de cliente/busca da lista.
+ */
+async function resumoContasAbertas(
+  ctx: ExecCtx,
+  tabela: "contas_receber" | "contas_pagar",
+  statusAberto: string,
+  colunaVencimento: string,
+  filtros: { cliente_id?: unknown; termo?: string | null; categoria?: unknown },
+) {
+  let query = ctx.admin
+    .from(tabela)
+    .select(`saldo, ${colunaVencimento}`)
+    .eq("organization_id", ctx.orgId)
+    .eq("status", statusAberto);
+  if (filtros.cliente_id) query = query.eq("cliente_id", filtros.cliente_id);
+  if (filtros.termo) query = query.ilike("descricao", `%${filtros.termo}%`);
+  if (filtros.categoria) query = query.ilike("categoria", `%${String(filtros.categoria).replace(/[%_]/g, "")}%`);
+  const { data, error } = await query.limit(5000);
+  if (error) throw error;
+  const hoje = hojeBr();
+  let totalAberto = 0;
+  let totalVencido = 0;
+  let qtdVencidas = 0;
+  for (const linha of data || []) {
+    const saldo = Number((linha as any).saldo) || 0;
+    totalAberto += saldo;
+    const venc = String((linha as any)[colunaVencimento] ?? "").slice(0, 10);
+    if (venc && venc < hoje) { totalVencido += saldo; qtdVencidas += 1; }
+  }
+  return {
+    hoje,
+    qtd_aberto: (data || []).length,
+    total_aberto: Math.round(totalAberto * 100) / 100,
+    qtd_vencidas: qtdVencidas,
+    total_vencido: Math.round(totalVencido * 100) / 100,
+  };
+}
+
 async function execListContasReceber(args: any, ctx: ExecCtx) {
+  // Por padrão só em aberto: cancelada e quitada misturadas na lista era a
+  // bagunça do print de 2026-12-30. Status explícito continua respeitado.
+  const filtroStatus = typeof args.status === "string" && args.status ? args.status : "aberto";
   let query = ctx.admin
     .from("contas_receber")
     .select("id, descricao, cliente_id, valor, valor_recebido, saldo, vencimento, status, created_at", { count: "exact" })
-    .eq("organization_id", ctx.orgId);
+    .eq("organization_id", ctx.orgId)
+    .eq("status", filtroStatus);
   const termo = buscaTermo(args);
   if (termo) query = query.ilike("descricao", `%${termo}%`);
-  if (args.status) query = query.eq("status", args.status);
   if (args.cliente_id) query = query.eq("cliente_id", args.cliente_id);
   if (args.vencidas === true) {
-    const hoje = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
-    query = query.eq("status", "aberto").lt("vencimento", hoje);
+    query = query.eq("status", "aberto").lt("vencimento", hojeBr());
   }
   const ate = dataValida(args.vencimento_ate);
   if (ate) query = query.lte("vencimento", ate);
   const { data, error, count } = await query.order("vencimento", { ascending: true }).limit(queryLimit(args));
   if (error) throw error;
-  return { tipo: "consulta", entidade: "contas_receber", total: count ?? (data || []).length, registros: data || [] };
+  const resumo = await resumoContasAbertas(ctx, "contas_receber", "aberto", "vencimento", {
+    cliente_id: args.cliente_id, termo,
+  });
+  return {
+    tipo: "consulta", entidade: "contas_receber",
+    total: count ?? (data || []).length, registros: data || [],
+    filtro_status: args.vencidas === true ? "aberto" : filtroStatus, resumo,
+  };
 }
 
 async function execListContasPagar(args: any, ctx: ExecCtx) {
+  const filtroStatus = typeof args.status === "string" && args.status ? args.status : "pendente";
   let query = ctx.admin
     .from("contas_pagar")
     .select("id, descricao, fornecedor_id, categoria, valor, valor_pago, saldo, data_vencimento, status", { count: "exact" })
-    .eq("organization_id", ctx.orgId);
+    .eq("organization_id", ctx.orgId)
+    .eq("status", filtroStatus);
   const termo = buscaTermo(args);
   if (termo) query = query.or(buscaOr(["descricao", "categoria"], termo));
-  if (args.status) query = query.eq("status", args.status);
   if (args.categoria) query = query.ilike("categoria", `%${String(args.categoria).replace(/[%_]/g, "")}%`);
   if (args.vencidas === true) {
-    const hoje = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
-    query = query.eq("status", "pendente").lt("data_vencimento", hoje);
+    query = query.eq("status", "pendente").lt("data_vencimento", hojeBr());
   }
   const ate = dataValida(args.vencimento_ate);
   if (ate) query = query.lte("data_vencimento", ate);
   const { data, error, count } = await query.order("data_vencimento", { ascending: true }).limit(queryLimit(args));
   if (error) throw error;
-  return { tipo: "consulta", entidade: "contas_pagar", total: count ?? (data || []).length, registros: data || [] };
+  const resumo = await resumoContasAbertas(ctx, "contas_pagar", "pendente", "data_vencimento", {
+    termo, categoria: args.categoria,
+  });
+  return {
+    tipo: "consulta", entidade: "contas_pagar",
+    total: count ?? (data || []).length, registros: data || [],
+    filtro_status: args.vencidas === true ? "pendente" : filtroStatus, resumo,
+  };
 }
 
 async function execListFinanceiro(args: any, ctx: ExecCtx) {
@@ -548,13 +609,84 @@ export const RELATORIO_FONTES = [
   "financeiro",
   "nota_fiscal_emitida",
   "fornecedores",
+  // Contas não estão no catálogo da RPC gerar_relatorio; o executor monta
+  // essas fontes direto da tabela, com a mesma permissão da tela. Sem isto,
+  // "PDF das contas a receber" não tinha para onde ir (2026-12-30).
+  "contas_receber",
+  "contas_pagar",
 ] as const;
 
 const RELATORIO_OPERADORES = ["eq", "neq", "gt", "gte", "lt", "lte", "ilike"] as const;
 
+
+/** Fonte de relatório de contas, montada da tabela (fora do catálogo da RPC). */
+async function relatorioContas(
+  args: any,
+  ctx: ExecCtx,
+  fonte: "contas_receber" | "contas_pagar",
+  limite: number,
+): Promise<ReportData> {
+  const receber = fonte === "contas_receber";
+  const statusAberto = receber ? "aberto" : "pendente";
+  const colunaVencimento = receber ? "vencimento" : "data_vencimento";
+  // Filtro de situação explícito é respeitado; sem ele, só em aberto.
+  const filtroStatus = args.filtro_campo === "status" && typeof args.filtro_valor === "string"
+    ? args.filtro_valor.trim().toLowerCase()
+    : null;
+  const statusValidos = receber ? ["aberto", "quitado", "cancelado"] : ["pendente", "pago", "cancelado"];
+  const status = filtroStatus && statusValidos.includes(filtroStatus) ? filtroStatus : statusAberto;
+  let query = ctx.admin
+    .from(fonte)
+    .select(`descricao, valor, saldo, ${colunaVencimento}, status`, { count: "exact" })
+    .eq("organization_id", ctx.orgId)
+    .eq("status", status);
+  const inicio = dataValida(args.data_inicio);
+  const fim = dataValida(args.data_fim);
+  if (inicio) query = query.gte(colunaVencimento, inicio);
+  if (fim) query = query.lte(colunaVencimento, fim);
+  if (args.filtro_campo === "descricao" && typeof args.filtro_valor === "string" && args.filtro_valor.trim()) {
+    query = query.ilike("descricao", `%${args.filtro_valor.trim().replace(/[%_]/g, "")}%`);
+  }
+  const { data, error, count } = await query
+    .order(colunaVencimento, { ascending: true })
+    .limit(limite);
+  if (error) throw error;
+  const rotuloStatus: Record<string, string> = {
+    aberto: "Em aberto", pendente: "Pendente", quitado: "Quitado", pago: "Pago", cancelado: "Cancelado",
+  };
+  const linhas = (data || []).map((linha: any) => ({
+    descricao: linha.descricao,
+    valor: linha.valor,
+    saldo: linha.saldo,
+    vencimento: linha[colunaVencimento],
+    status: rotuloStatus[String(linha.status)] || String(linha.status ?? ""),
+  }));
+  const total = count ?? linhas.length;
+  return {
+    fonte,
+    rotulo: receber ? "Contas a receber" : "Contas a pagar",
+    colunas: [
+      { nome: "descricao", rotulo: "Descrição", tipo: "texto" },
+      { nome: "valor", rotulo: "Valor", tipo: "moeda" },
+      { nome: "saldo", rotulo: "Saldo", tipo: "moeda" },
+      { nome: "vencimento", rotulo: "Vencimento", tipo: "data" },
+      { nome: "status", rotulo: "Situação", tipo: "texto" },
+    ],
+    linhas,
+    total_linhas: total,
+    limitado: total > linhas.length,
+  };
+}
+
 async function execGerarRelatorio(args: any, ctx: ExecCtx) {
   const fonte = RELATORIO_FONTES.includes(args.fonte) ? args.fonte : "vendas";
   const formato: ReportFormat = ["pdf", "csv"].includes(args.formato) ? args.formato : "texto";
+  const tetoFonte = COPILOT_REPORT_LIMITS[formato];
+  const limiteFonte = Math.min(Math.max(Number(args.limite) || (formato === "texto" ? 100 : tetoFonte), 1), tetoFonte);
+  if (fonte === "contas_receber" || fonte === "contas_pagar") {
+    const dadosContas = await relatorioContas(args, ctx, fonte, limiteFonte);
+    return entregarRelatorio(args, ctx, fonte, formato, dadosContas);
+  }
   // Colunas e filtros válidos vêm do catálogo: o modelo não conhece os nomes
   // internos, então coluna inventada é descartada e, sem nenhuma válida,
   // entram as primeiras do catálogo. Sem isto a RPC sempre levantava exceção
@@ -609,6 +741,10 @@ async function execGerarRelatorio(args: any, ctx: ExecCtx) {
     throw new Error(rpc.error.message || "Não consegui gerar esse relatório.");
   }
   const dados = (rpc.data ?? {}) as ReportData;
+  return entregarRelatorio(args, ctx, fonte, formato, dados);
+}
+
+async function entregarRelatorio(args: any, ctx: ExecCtx, fonte: string, formato: ReportFormat, dados: ReportData) {
   if (formato === "texto") {
     return { tipo: "consulta", entidade: "relatorio", dados };
   }
