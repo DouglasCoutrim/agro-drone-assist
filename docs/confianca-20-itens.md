@@ -22,26 +22,24 @@ mudança de preço, regra de negócio e permissão.
 | 14 | Descrição nas imagens | 19 `<img>`, todas com `alt` (decorativas com `alt=""`); 3 descrições genéricas | “Preview”/“Logo” viraram descrições reais (foto da OS ampliada, logotipo da empresa) |
 | 15 | Contraste do texto | `--muted-foreground` em 4,44:1 sobre o fundo (abaixo de 4,5:1); textos da landing em `emerald-100/35–45` entre 2,96:1 e 4,13:1 | Token escurecido para 5,0:1 no fundo e 5,3:1 no branco; textos fracos da landing subiram para `/60` (6,47:1) |
 | 16 | Navegar pelo teclado | Atalhos Ctrl+K e `?`, foco de campo global; sem foco visível garantido em links/botões e sem pular o menu | Foco visível global em links, botões, abas e itens de menu; “Pular para o conteúdo” no app e nas páginas legais |
-| 17 | Dados da empresa | Rodapé mostrava só o contato configurado no painel (padrão vazio no código) | Seção “Dados da empresa” em toda página legal com produto, site e contatos do painel; razão social, CNPJ e endereço marcados como pendentes, sem inventar |
+| 17 | Dados da empresa | Rodapé mostrava só o contato configurado no painel (padrão vazio no código) | Seção “Dados da empresa” em toda página legal com produto, site e contatos do painel; razão social `69.506.589 Douglas Coutrim Silva`, CNPJ `69.506.589/0001-09`, porte Microempreendedor Individual (MEI), abertura em 07/10/2026 e endereço somente `Cristalina-GO`, fornecidos por Douglas em 2026-12-29, sem rua, número, bairro ou CEP |
 | 18 | Link de descadastro | Só o opt-in desmarcado no cadastro; nenhum caminho de saída publicado | `/descadastro` explica o pedido pelo suporte/contatos e o que continua chegando (avisos operacionais). **Pendente de backend**: botão automático e registro do opt-out |
 | 19 | Licença de fontes e imagens | Fontes Plus Jakarta Sans e JetBrains Mono via Google Fonts (OFL); ícones lucide-react (ISC) | Documentado aqui. **Pendente de confirmação**: origem/licença das imagens próprias (`src/assets/logo*.png`, `copilot-mascot.gif`, fundos de login e `public/*.png`) — nada no repo registra a procedência |
 | 20 | Excluir os dados | Exportação CSV/PDF existia; nenhum caminho publicado de exclusão | `/excluir-dados` com exportar antes, pedido pelo administrador, confirmação de identidade e retenção legal. **Pendente de backend**: exclusão automática total |
 
 ## Pendências que dependem de Douglas ou de backend
 
-1. **Razão social, CNPJ e endereço** da empresa responsável pelo LivreOS para
-   preencher `EMPRESA_DADOS_PENDENTES` em `src/lib/legal-content.ts`. Hoje a
-   página mostra “A preencher pela empresa responsável”.
-2. **Contato público no painel**: o padrão no código é vazio; e-mail, WhatsApp,
-   Instagram e endereço exibidos vêm de `site_config`. Conferir se estão
-   preenchidos em produção.
-3. **Descadastro automático** (link em e-mail/mensagem + registro de opt-out) e
+1. **Contato público no painel**: o padrão no código é vazio; e-mail, WhatsApp
+   e Instagram exibidos vêm de `site_config`. Conferir se estão preenchidos em
+   produção. O endereço jurídico exibido nas páginas legais é fixo no código,
+   exatamente `Cristalina-GO`, como Douglas definiu.
+2. **Descadastro automático** (link em e-mail/mensagem + registro de opt-out) e
    **exclusão automática de dados** exigem backend; por enquanto o fluxo é
    pedido atendido e confirmado pela equipe, dito com todas as letras nas
    páginas.
-4. **Procedência das imagens próprias** (logo, mascote, fundos) para fechar o
+3. **Procedência das imagens próprias** (logo, mascote, fundos) para fechar o
    item 19 com evidência.
-5. Revisão jurídica dos textos: eles foram escritos a partir do comportamento
+4. Revisão jurídica dos textos: eles foram escritos a partir do comportamento
    real do sistema, sem inventar dado, mas não substituem revisão de advogado.
 
 ## Arquivos desta rodada
