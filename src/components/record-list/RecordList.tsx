@@ -260,7 +260,7 @@ export function RecordList<T>({
       >
         <div className="flex flex-wrap items-center gap-2">
           {filterDefs.length > 0 && (
-            <div className="flex flex-wrap gap-2">
+            <div className="flex w-full flex-wrap gap-2 sm:w-auto">
               {filterDefs.map((def) => {
                 const value = filters[def.key];
                 const isActive = value !== null && value !== undefined && value !== "";
@@ -273,7 +273,7 @@ export function RecordList<T>({
                         onFilterChange({ ...filters, [def.key]: v === "__all__" ? null : v });
                       }}
                     >
-                      <SelectTrigger className="h-10 min-h-10 w-[150px]" aria-label={def.label}>
+                      <SelectTrigger className="min-h-11 w-full min-w-[140px] flex-1 sm:w-[150px] sm:flex-none" aria-label={def.label}>
                         <SelectValue placeholder={def.label} />
                       </SelectTrigger>
                       <SelectContent>
@@ -296,7 +296,7 @@ export function RecordList<T>({
                         onFilterChange({ ...filters, [def.key]: v === "__all__" ? null : v === "true" });
                       }}
                     >
-                      <SelectTrigger className="h-8 w-[140px]">
+                      <SelectTrigger className="min-h-11 w-full min-w-[140px] flex-1 sm:w-[150px] sm:flex-none" aria-label={def.label}>
                         <SelectValue placeholder={def.label} />
                       </SelectTrigger>
                       <SelectContent>
@@ -308,7 +308,7 @@ export function RecordList<T>({
                   );
                 }
                 return (
-                  <label key={def.key} className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <label key={def.key} className="flex min-w-[140px] flex-1 items-center gap-1.5 text-xs text-muted-foreground sm:flex-none">
                     <span className="sr-only">{def.label}</span>
                     <Input
                       type={def.type === "date" ? "date" : def.type === "number" ? "number" : "text"}
@@ -316,7 +316,7 @@ export function RecordList<T>({
                       placeholder={def.label}
                       value={value === null || value === undefined ? "" : String(value)}
                       onChange={(e) => onFilterChange({ ...filters, [def.key]: e.target.value === "" ? null : def.type === "number" ? Number(e.target.value) : e.target.value })}
-                      className="h-10 min-h-10 w-[160px] text-xs"
+                      className="min-h-11 w-full text-xs sm:w-[160px]"
                     />
                   </label>
                 );
@@ -324,7 +324,7 @@ export function RecordList<T>({
               <Button
                 variant="outline"
                 size="sm"
-                className="min-h-10"
+                className="min-h-11"
                 onClick={() => { onClearFilters?.(); setSearchInput(""); onSearchChange(""); }}
                 disabled={!search && !Object.values(filters).some((v) => v !== null && v !== undefined && v !== "")}
               >
@@ -431,7 +431,7 @@ export function RecordList<T>({
                                 type="button"
                                 variant="ghost"
                                 size="icon"
-                                className="h-10 w-10 shrink-0"
+                                className="h-11 w-11 shrink-0"
                                 aria-label={action.label}
                                 title={action.label}
                                 disabled={action.disabled?.(item)}
@@ -450,7 +450,7 @@ export function RecordList<T>({
             </ul>
           )}
           <div className={cn("overflow-x-auto", mobileCard && "hidden md:block")}>
-            <Table data-listing-table="true">
+            <Table data-listing-table="true" className="min-w-[760px]">
               <TableHeader>
                 <TableRow className="data-table-header-row">
                   {selectAllEnabled && bulkActions.length > 0 && (
@@ -536,7 +536,7 @@ export function RecordList<T>({
                                 type="button"
                                 variant="ghost"
                                 size="icon"
-                                className="h-10 w-10 shrink-0"
+                                className="h-11 w-11 shrink-0"
                                 aria-label={action.label}
                                 title={action.label}
                                 disabled={action.disabled?.(item)}
@@ -548,7 +548,7 @@ export function RecordList<T>({
                             {rowActions.length > 5 && (
                               <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
-                                  <Button size="icon" variant="ghost" className="h-10 w-10 shrink-0" aria-label="Mais ações" title="Mais ações">
+                                  <Button size="icon" variant="ghost" className="h-11 w-11 shrink-0" aria-label="Mais ações" title="Mais ações">
                                     <MoreHorizontal className={ACTION_ICON_CLASS} />
                                   </Button>
                                 </DropdownMenuTrigger>

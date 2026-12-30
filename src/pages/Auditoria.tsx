@@ -504,8 +504,54 @@ export default function Auditoria() {
                 Nenhum registro de auditoria encontrado com esses filtros.
               </p>
             ) : (
-              <div className="overflow-x-auto">
-                <Table>
+              <>
+              <ul className="space-y-3 p-3 md:hidden" aria-label="Auditoria em cartões">
+                {linhas.map((linha) => (
+                  <li key={linha.id} className="rounded-2xl border border-emerald-950/[0.08] bg-white p-4 shadow-[0_1px_2px_rgba(3,20,15,0.04),0_18px_44px_-34px_rgba(3,20,15,0.45)]">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <h3 className="break-words text-base font-bold leading-snug">{nomeTabela(linha.tabela)}</h3>
+                        <p className="mt-0.5 break-words text-sm text-muted-foreground">{linha.usuario_nome || "Sistema"}</p>
+                      </div>
+                      <Badge variant="outline" className={ACOES[linha.acao]?.classe}>
+                        {ACOES[linha.acao]?.label || linha.acao}
+                      </Badge>
+                    </div>
+                    <p className="mt-2 text-sm text-muted-foreground">
+                      {new Date(linha.created_at).toLocaleDateString("pt-BR")} às {new Date(linha.created_at).toLocaleTimeString("pt-BR")}
+                    </p>
+                    {linha.descricao && <p className="mt-2 break-words text-sm">{linha.descricao}</p>}
+                    {(linha.campos || []).length > 0 && (
+                      <div className="mt-3 flex flex-wrap gap-1">
+                        {(linha.campos || []).slice(0, 6).map((campo) => (
+                          <Badge key={campo} variant="secondary" className="text-[10px]">{nomeCampo(campo)}</Badge>
+                        ))}
+                        {(linha.campos || []).length > 6 && (
+                          <Badge variant="secondary" className="text-[10px]">+{(linha.campos || []).length - 6}</Badge>
+                        )}
+                      </div>
+                    )}
+                    <div className="mt-3 flex items-stretch gap-2 border-t border-border/70 pt-3">
+                      <Button type="button" className="min-h-11 flex-1 gradient-primary" onClick={() => setDetalhe(linha)}>
+                        Ver detalhes
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        className="min-h-11 min-w-11 shrink-0"
+                        onClick={() => desfazer(linha)}
+                        title="Desfazer alteração"
+                        aria-label="Desfazer alteração"
+                        disabled={linha.acao === 'DELETE' || desfazendoId === linha.id}
+                      >
+                        {desfazendoId === linha.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />}
+                      </Button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <div className="hidden overflow-x-auto md:block">
+                <Table className="min-w-[900px]">
                   <TableHeader className="data-table-header-row">
                     <TableRow>
                       <TableHead className="w-40">Quando</TableHead>
@@ -569,6 +615,7 @@ export default function Auditoria() {
                                               <Button
                                                 variant="ghost"
                                                 size="icon"
+                                                className="h-11 w-11"
                                                 onClick={() => desfazer(linha)}
                                                 title="Desfazer alteração"
                                                 disabled={linha.acao === 'DELETE'}
@@ -582,6 +629,7 @@ export default function Auditoria() {
                                     </TableBody>
                 </Table>
               </div>
+              </>
             )}
             {total > 0 && (
               <RecordPagination
@@ -625,8 +673,20 @@ export default function Auditoria() {
           {detalhe && camposDoDetalhe.length === 0 ? (
             <p className="text-sm text-muted-foreground">Registro sem campos alterados.</p>
           ) : (
-            <div className="overflow-x-auto border rounded-lg">
-              <Table>
+            <>
+            <ul className="space-y-3 md:hidden" aria-label="Campos alterados">
+              {camposDoDetalhe.map((campo) => (
+                <li key={campo} className="rounded-xl border p-3">
+                  <p className="break-words text-sm font-semibold">{nomeCampo(campo)}</p>
+                  <dl className="mt-2 space-y-1.5 text-sm">
+                    <div className="flex gap-2"><dt className="shrink-0 font-semibold">Antes:</dt><dd className="min-w-0 break-words text-muted-foreground">{mostraValor(detalhe.antes?.[campo])}</dd></div>
+                    <div className="flex gap-2"><dt className="shrink-0 font-semibold">Depois:</dt><dd className="min-w-0 break-words text-muted-foreground">{mostraValor(detalhe.depois?.[campo])}</dd></div>
+                  </dl>
+                </li>
+              ))}
+            </ul>
+            <div className="hidden overflow-x-auto border rounded-lg md:block">
+              <Table className="min-w-[560px]">
                 <TableHeader className="data-table-header-row">
                   <TableRow>
                     <TableHead className="w-48">Campo</TableHead>
@@ -649,6 +709,7 @@ export default function Auditoria() {
                 </TableBody>
               </Table>
             </div>
+            </>
           )}
         </DialogContent>
       </Dialog>

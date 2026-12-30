@@ -66,7 +66,7 @@ export function PremiumTable({
       ) : (
         <>
           <div className="hidden overflow-x-auto md:block">
-            <Table data-listing-table="true">
+            <Table data-listing-table="true" className="min-w-[720px]">
               <TableHeader>
                 <TableRow className="data-table-header-row">
                   {columns.map((column) => (
@@ -152,8 +152,10 @@ function MobileRow({ item, columns, renderCell, onRowClick }: MobileRowProps) {
             <div
               key={column.key}
               className={cn(
-                "min-w-0 truncate text-sm",
-                index === 0 ? "font-semibold text-foreground" : "text-muted-foreground",
+                "min-w-0 text-sm",
+                index === 0
+                  ? "flex-1 break-words font-semibold text-foreground"
+                  : "shrink-0 text-right text-muted-foreground",
               )}
             >
               {renderCell(item, column.key)}

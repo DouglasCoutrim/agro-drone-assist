@@ -27,6 +27,7 @@ import { CsvImportExport, parseNumberBR, emptyToNull } from "@/components/CsvImp
 import { getErrorMessage } from "@/lib/formatters";
 import { PremiumCard, KpiCard, AlertBox } from "@/components/premium";
 import { ProductImageHover, ProductPhotoPanel, buscarFotos } from "@/components/estoque/ProductImage";
+import { ItemEstoqueMobileCard } from "@/components/estoque/ItemEstoqueMobileCard";
 import { useTeamMembers } from "@/hooks/useTeamMembers";
 import { RecordList } from "@/components/record-list";
 import { useUrlState } from "@/hooks/useUrlState";
@@ -57,16 +58,16 @@ const COLUNAS_PRODUTOS: RecordColumn<ItemEstoque>[] = [
   {
     key: "codigo",
     label: "Código",
-    width: "w-[80px]",
+    width: "w-[150px]",
     sortable: true,
-    render: (i) => <span className="text-sm font-mono">{i.codigo}</span>,
+    render: (i) => <span className="break-all text-sm font-mono">{i.codigo}</span>,
   },
   {
     key: "descricao",
     label: "Descrição",
     width: "flex-1",
     sortable: true,
-    render: (i) => <ProductImageHover url={i.imagem_url}><span className="text-sm">{i.descricao}</span></ProductImageHover>,
+    render: (i) => <ProductImageHover url={i.imagem_url}><span className="break-words text-sm">{i.descricao}</span></ProductImageHover>,
   },
   {
     key: "categoria",
@@ -74,7 +75,7 @@ const COLUNAS_PRODUTOS: RecordColumn<ItemEstoque>[] = [
     width: "w-[120px]",
     align: "center",
     sortable: true,
-    render: (i) => <Badge variant="outline">{i.categoria}</Badge>,
+    render: (i) => <Badge variant="outline" className="whitespace-normal break-words text-center">{i.categoria}</Badge>,
   },
   {
     key: "quantidade",
@@ -121,29 +122,22 @@ const COLUNAS_PRODUTOS: RecordColumn<ItemEstoque>[] = [
       );
     },
   },
-  {
-    key: "acoes",
-    label: "Ações",
-    width: "w-[120px]",
-    align: "right",
-    render: () => null,
-  },
 ];
 
 const COLUNAS_INVENTARIO: RecordColumn<ItemEstoque>[] = [
   {
     key: "codigo",
     label: "Código",
-    width: "w-[80px]",
+    width: "w-[150px]",
     sortable: true,
-    render: (i) => <span className="text-sm font-mono">{i.codigo}</span>,
+    render: (i) => <span className="break-all text-sm font-mono">{i.codigo}</span>,
   },
   {
     key: "descricao",
     label: "Descrição",
     width: "flex-1",
     sortable: true,
-    render: (i) => <span className="text-sm">{i.descricao}</span>,
+    render: (i) => <span className="break-words text-sm">{i.descricao}</span>,
   },
   {
     key: "categoria",
@@ -151,7 +145,7 @@ const COLUNAS_INVENTARIO: RecordColumn<ItemEstoque>[] = [
     width: "w-[120px]",
     align: "center",
     sortable: true,
-    render: (i) => <Badge variant="outline">{i.categoria}</Badge>,
+    render: (i) => <Badge variant="outline" className="whitespace-normal break-words text-center">{i.categoria}</Badge>,
   },
   {
     key: "finalidade",
@@ -205,13 +199,6 @@ const COLUNAS_INVENTARIO: RecordColumn<ItemEstoque>[] = [
         </Badge>
       );
     },
-  },
-  {
-    key: "acoes",
-    label: "Ações",
-    width: "w-[120px]",
-    align: "right",
-    render: () => null,
   },
 ];
 
@@ -695,6 +682,7 @@ export default function Estoque() {
                   onClick: (items) => downloadCsv("estoque-selecionado", ESTOQUE_CSV_COLUMNS, items.map((i) => [i.codigo, i.descricao, i.categoria, i.quantidade, i.estoque_minimo, i.custo_unitario, i.preco_venda, i.fornecedor, i.localizacao])),
                 }]}
                 rowActions={rowActionsProdutos}
+                mobileCard={(item) => <ItemEstoqueMobileCard item={item} mostrarPrecoVenda />}
                 emptyMessage="Nenhum produto ou peça encontrado"
                 emptyIcon={<Package className="h-8 w-8" />}
                 emptyAction={{
@@ -736,6 +724,9 @@ export default function Estoque() {
                 onSearchChange={setSearch}
                 debounceMs={120}
                 rowActions={rowActionsInventario}
+                mobileCard={(item) => (
+                  <ItemEstoqueMobileCard item={item} mostrarPrecoVenda={false} finalidadeRotulo={finalidadeLabel(item.finalidade)} />
+                )}
                 emptyMessage="Nenhum item de inventário encontrado"
                 emptyIcon={<Package className="h-8 w-8" />}
                 toastOnError
