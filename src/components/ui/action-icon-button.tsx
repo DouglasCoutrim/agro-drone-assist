@@ -38,7 +38,7 @@ export function ActionIconButton({
         aria-label={rotulo}
         title={rotulo}
         className={cn(
-          "h-10 shrink-0 px-2.5 text-xs font-medium",
+          "h-11 shrink-0 px-2.5 text-xs font-medium",
           def.sensitive && "text-destructive hover:text-destructive",
           className,
         )}

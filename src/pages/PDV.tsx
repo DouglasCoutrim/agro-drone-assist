@@ -314,7 +314,7 @@ export default function PDV() {
   }, [saving, linhas, finalizar]);
 
   return (
-    <div className="p-4 md:p-6 space-y-4 max-w-6xl mx-auto pb-24 bg-slate-100 min-h-screen">
+    <div className="p-4 md:p-6 space-y-4 max-w-6xl mx-auto pb-44 lg:pb-24 bg-slate-100 min-h-screen">
       <div className="flex items-center justify-between gap-2">
         <div data-tour="pdv-topo" className="flex items-center gap-2"><Calculator className="h-6 w-6 text-primary" /><h1 className="text-2xl font-bold">PDV — Nova venda</h1></div>
         <Button variant="ghost" className="gap-2" onClick={() => navigate("/dashboard")} title="Voltar ao Dashboard">
@@ -325,8 +325,8 @@ export default function PDV() {
       <ol className="flex flex-wrap items-center gap-2 text-sm" aria-label="Passos da venda">
         {["1. Itens", "2. Pagamento", "3. Documento"].map((rotulo, i) => (
           <li key={rotulo} aria-current={passo === i + 1 ? "step" : undefined}
-            className={cn("rounded-full border px-3 py-1 font-medium", passo === i + 1 ? "border-primary bg-primary text-primary-foreground" : "border-border bg-white text-muted-foreground")}>
-            {rotulo}
+            className={cn("rounded-full border px-3 py-1 font-medium", passo === i + 1 ? "border-primary bg-primary text-primary-foreground" : passo > i + 1 ? "border-primary/40 bg-primary/10 text-primary" : "border-border bg-white text-muted-foreground")}>
+            {passo > i + 1 ? `✓ ${rotulo}` : rotulo}
           </li>
         ))}
         <li className="ml-auto">
@@ -364,7 +364,7 @@ export default function PDV() {
               }}
               placeholder="Buscar produto ou serviço por código ou nome..."
               autoComplete="off"
-              className="h-9 pl-9 text-sm"
+              className="h-11 pl-9 text-sm"
             />
           </div>
           {resultados.length > 0 && (
@@ -374,7 +374,7 @@ export default function PDV() {
                   key={p.id}
                   type="button"
                   onClick={() => addProduto(p.id)}
-                  className="flex w-full items-center gap-2 border-b border-border/30 px-3 py-2 text-left last:border-b-0 hover:bg-muted/50"
+                  className="flex min-h-11 w-full items-center gap-2 border-b border-border/30 px-3 py-2 text-left last:border-b-0 hover:bg-muted/50"
                 >
                   <span className="shrink-0 font-mono text-[11px] text-muted-foreground">{p.codigo || "—"}</span>
                   <span className="min-w-0 flex-1 truncate text-sm">{p.descricao}</span>
@@ -389,7 +389,7 @@ export default function PDV() {
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {frequentes.map((prod) => (
                   <button key={prod.id} type="button" onClick={() => addProduto(prod.id)}
-                    className="rounded-xl border border-border bg-card p-3 text-left shadow-sm transition hover:border-primary/50 hover:shadow">
+                    className="min-h-11 rounded-xl border border-border bg-card p-3 text-left shadow-sm transition hover:border-primary/50 hover:shadow">
                     <span className="block truncate text-sm font-medium">{prod.descricao}</span>
                     <span className="mt-1 block text-sm font-semibold text-primary">{formatCurrency(prod.preco_venda)}</span>
                   </button>
@@ -405,7 +405,7 @@ export default function PDV() {
             </div>
           )}
           {linhas.length > 0 && (
-            <div className="hidden md:grid md:grid-cols-[minmax(0,1fr)_96px_124px_136px_112px_32px] md:items-center md:gap-3 data-table-grid-header px-3 pt-4 pb-2">
+            <div className="hidden md:grid md:grid-cols-[minmax(0,1fr)_96px_124px_136px_112px_44px] md:items-center md:gap-3 data-table-grid-header px-3 pt-4 pb-2">
               <span>Produto</span>
               <span className="text-right">Qtd</span>
               <span className="text-right">Preço</span>
@@ -416,7 +416,7 @@ export default function PDV() {
           )}
           <div className="divide-y divide-slate-200">
             {linhas.map((l) => { const c = calc(l); return (
-              <div key={l.key} className="data-table-grid-row relative px-2 py-2 md:grid md:grid-cols-[minmax(0,1fr)_96px_124px_136px_112px_32px] md:items-center md:gap-3">
+              <div key={l.key} className="data-table-grid-row relative px-2 py-2 md:grid md:grid-cols-[minmax(0,1fr)_96px_124px_136px_112px_44px] md:items-center md:gap-3">
                 <div className="min-w-0 pr-9 md:pr-0">
                   {l.codigo && <p className="truncate text-xs text-slate-500">{l.codigo}</p>}
                   <p className="truncate text-sm font-medium">{l.nome}</p>
@@ -435,7 +435,7 @@ export default function PDV() {
                     <span className="block text-xs uppercase tracking-wide text-slate-500 md:hidden">Desconto</span>
                     <div className="flex gap-2">
                       <Select value={l.modoDesc} onValueChange={(v) => upd(l.key, { modoDesc: v as ModoDesconto })} >
-                        <SelectTrigger className="h-9 flex-1"><SelectValue placeholder="Modo" /></SelectTrigger>
+                        <SelectTrigger className="h-11 flex-1"><SelectValue placeholder="Modo" /></SelectTrigger>
                         <SelectContent>
                           <SelectItem value="pct">%</SelectItem>
                           <SelectItem value="valor">R$</SelectItem>
@@ -454,7 +454,7 @@ export default function PDV() {
                     {c.desc > 0 && <p className="text-xs text-emerald-700">- {formatCurrency(c.desc)} {l.modoDesc === "pct" ? `(${l.pct}%)` : `(${formatCurrency(l.descValor)})`}</p>}
                   </div>
                 </div>
-                <Button type="button" size="icon" variant="ghost" className="absolute right-2 top-2 h-8 w-8 shrink-0 p-0 text-slate-400 hover:text-destructive md:static md:justify-self-center" title="Remover item" onClick={() => setLinhas((p) => p.filter((x) => x.key !== l.key))}><Trash2 className="h-4 w-4" /></Button>
+                <Button type="button" size="icon" variant="ghost" className="absolute right-1 top-1 h-11 w-11 shrink-0 p-0 text-slate-400 hover:text-destructive md:static md:justify-self-center" title="Remover item" onClick={() => setLinhas((p) => p.filter((x) => x.key !== l.key))}><Trash2 className="h-4 w-4" /></Button>
               </div>
             ); })}
           </div>
@@ -493,8 +493,8 @@ export default function PDV() {
           <div className="space-y-1 text-sm">
             <div className="flex justify-between"><span>Subtotal</span><span>{formatCurrency(subtotal)}</span></div>
             <div className="flex justify-between text-destructive"><span>Descontos</span><span>-{formatCurrency(descontos)}</span></div>
-            <div className="mt-2 flex items-center justify-between border-t pt-2 text-xl font-bold text-primary"><span>Total</span><span>{formatCurrency(total)}</span></div>
-            {troco > 0 && <div className="flex justify-between rounded-md bg-primary/10 px-2 py-1 font-semibold"><span>Troco</span><span>{formatCurrency(troco)}</span></div>}
+            <div className="mt-2 flex items-center justify-between border-t pt-2 text-xl font-bold text-primary" aria-live="polite"><span>Total</span><span className="tabular-nums">{formatCurrency(total)}</span></div>
+            {troco > 0 && <div className="flex justify-between rounded-md bg-primary/10 px-2 py-1 font-semibold" aria-live="polite"><span>Troco</span><span className="tabular-nums">{formatCurrency(troco)}</span></div>}
           </div>
           <div className="space-y-2">
             <Label>Documento</Label>
@@ -530,6 +530,23 @@ export default function PDV() {
           {linhas.length > 0 && !cliente && <p className="text-center text-xs text-muted-foreground">Selecione um cliente cadastrado para emitir a nota fiscal.</p>}
           <p className="text-center text-[11px] text-muted-foreground">Pressione <kbd className="rounded border border-border bg-muted px-1 font-mono text-[10px]">F2</kbd> para finalizar com recibo (sem nota fiscal).</p>
         </aside>
+      </div>
+      {/* Celular: a ação principal fica fixa ao alcance do polegar, sem rolar até o fim. */}
+      <div className="fixed inset-x-0 bottom-[calc(var(--bottom-nav-height)+env(safe-area-inset-bottom))] z-[110] border-t border-border bg-white/95 px-4 py-3 shadow-[0_-14px_40px_-26px_rgba(3,20,15,0.4)] backdrop-blur-xl lg:hidden">
+        <div className="mx-auto flex max-w-xl items-center gap-3">
+          <div className="min-w-0" aria-live="polite">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Total</p>
+            <p className="truncate text-lg font-bold leading-tight text-primary tabular-nums">{formatCurrency(total)}</p>
+          </div>
+          <Button
+            className="h-12 flex-1 gap-2 gradient-primary shadow-soft"
+            disabled={saving || linhas.length === 0}
+            onClick={() => finalizar(false)}
+          >
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Receipt className="h-4 w-4" />}
+            Finalizar com recibo
+          </Button>
+        </div>
       </div>
     </div>
   );

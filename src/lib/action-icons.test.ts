@@ -27,7 +27,7 @@ describe("mapa único de ações", () => {
 
   it("tamanho de ícone e alvo de toque são únicos", () => {
     expect(ACTION_ICON_CLASS).toContain("h-[18px]");
-    expect(ACTION_BUTTON_CLASS).toContain("h-10");
-    expect(ACTION_BUTTON_CLASS).toContain("w-10");
+    expect(ACTION_BUTTON_CLASS).toContain("h-11");
+    expect(ACTION_BUTTON_CLASS).toContain("w-11");
   });
 });

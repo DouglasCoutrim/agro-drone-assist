@@ -55,6 +55,6 @@ export const ACTION_ICONS: Record<ActionKind, ActionIconDef> = {
 /** Tamanho único do ícone de ação em linha/cartão. */
 export const ACTION_ICON_CLASS = "h-[18px] w-[18px] shrink-0";
 /** Alvo de toque único do botão de ação. */
-export const ACTION_BUTTON_CLASS = "h-10 w-10 shrink-0";
+export const ACTION_BUTTON_CLASS = "h-11 w-11 shrink-0";
 /** Espaçamento único do conjunto de ações. */
 export const ACTION_GROUP_CLASS = "flex items-center justify-end gap-1";
