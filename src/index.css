@@ -23,7 +23,9 @@
     --secondary-foreground: 161 80% 22%;
 
     --muted: 152 24% 95%;
-    --muted-foreground: 158 14% 42%;
+    /* 39% de luminosidade: 5,0:1 sobre o fundo e 5,3:1 sobre branco
+       (42% ficava em 4,44:1 sobre o fundo, abaixo dos 4,5:1 do texto comum). */
+    --muted-foreground: 158 14% 39%;
 
     --accent: 152 60% 95%;
     --accent-foreground: 161 80% 22%;
@@ -399,6 +401,15 @@ select:focus-visible,
   outline: 1px solid var(--field-focus, hsl(var(--ring))) !important;
   outline-offset: 0 !important;
   box-shadow: none !important;
+}
+
+/* ===== Foco visível de navegação por teclado =====
+   Links, botões e elementos clicáveis mostram onde o Tab está, mesmo quando
+   o componente não define o próprio anel. :where() mantém a especificidade
+   baixa para telas específicas poderem sobrescrever. */
+:where(a, button, summary, [role="button"], [role="tab"], [role="menuitem"], [tabindex]):focus-visible {
+  outline: 2px solid var(--field-focus, hsl(var(--ring)));
+  outline-offset: 2px;
 }
 
 /* ===== Reflexo de luz na marca (light sweep) =====

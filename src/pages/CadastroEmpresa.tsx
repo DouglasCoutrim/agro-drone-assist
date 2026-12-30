@@ -185,6 +185,7 @@ export default function CadastroEmpresa() {
                     <Label htmlFor="signup-empresa">Nome da empresa *</Label>
                     <Input
                       id="signup-empresa"
+                      autoComplete="organization"
                       data-testid="signup-empresa"
                       required
                       value={form.empresa}
@@ -209,6 +210,7 @@ export default function CadastroEmpresa() {
                     <Label htmlFor="signup-nome">Seu nome *</Label>
                     <Input
                       id="signup-nome"
+                      autoComplete="name"
                       data-testid="signup-nome"
                       required
                       value={form.nome}
@@ -220,6 +222,7 @@ export default function CadastroEmpresa() {
                     <Label htmlFor="signup-email">E-mail *</Label>
                     <Input
                       id="signup-email"
+                      autoComplete="email"
                       data-testid="signup-email"
                       type="email"
                       required
@@ -232,6 +235,7 @@ export default function CadastroEmpresa() {
                     <Label htmlFor="signup-celular">Celular / WhatsApp *</Label>
                     <Input
                       id="signup-celular"
+                      autoComplete="tel"
                       data-testid="signup-celular"
                       required
                       inputMode="tel"
@@ -242,9 +246,10 @@ export default function CadastroEmpresa() {
                     <FieldError id="signup-celular-erro" error={showError('celular')} />
                   </div>
                   <div className="space-y-1.5">
-                    <Label htmlFor="signup-telefone">Telefone fixo</Label>
+                    <Label htmlFor="signup-telefone">Telefone fixo (opcional)</Label>
                     <Input
                       id="signup-telefone"
+                      autoComplete="tel"
                       data-testid="signup-telefone"
                       inputMode="tel"
                       placeholder="(00) 0000-0000"
@@ -266,6 +271,7 @@ export default function CadastroEmpresa() {
                     <Label htmlFor="signup-cep">CEP *</Label>
                     <Input
                       id="signup-cep"
+                      autoComplete="postal-code"
                       data-testid="signup-cep"
                       required
                       inputMode="numeric"
@@ -279,6 +285,7 @@ export default function CadastroEmpresa() {
                     <Label htmlFor="signup-endereco">Rua *</Label>
                     <Input
                       id="signup-endereco"
+                      autoComplete="street-address"
                       data-testid="signup-endereco"
                       required
                       value={form.endereco}
@@ -298,9 +305,10 @@ export default function CadastroEmpresa() {
                     <FieldError id="signup-numero-erro" error={showError('numero')} />
                   </div>
                   <div className="space-y-1.5">
-                    <Label htmlFor="signup-complemento">Complemento</Label>
+                    <Label htmlFor="signup-complemento">Complemento (opcional)</Label>
                     <Input
                       id="signup-complemento"
+                      autoComplete="address-line2"
                       data-testid="signup-complemento"
                       value={form.complemento}
                       onChange={(e) => setForm({ ...form, complemento: e.target.value })}
@@ -321,6 +329,7 @@ export default function CadastroEmpresa() {
                     <Label htmlFor="signup-cidade">Cidade *</Label>
                     <Input
                       id="signup-cidade"
+                      autoComplete="address-level2"
                       data-testid="signup-cidade"
                       required
                       value={form.cidade}
@@ -352,6 +361,7 @@ export default function CadastroEmpresa() {
                   <Label htmlFor="signup-password">Senha *</Label>
                   <Input
                     id="signup-password"
+                    autoComplete="new-password"
                     type="password"
                     required
                     minLength={8}
@@ -478,6 +488,17 @@ export default function CadastroEmpresa() {
                   steps={buildWorkSteps(['Conferir os dados', 'Criar empresa e usuário', 'Preparar o onboarding'], 1, 'Não feche esta tela; leva só alguns segundos.')}
                 />
               ) : null}
+              <p className="text-xs text-center text-muted-foreground">
+                Ao começar o teste, você concorda com os{' '}
+                <a href="/termos" target="_blank" rel="noopener noreferrer" className="text-primary underline">
+                  Termos de uso
+                </a>{' '}
+                e com a{' '}
+                <a href="/privacidade" target="_blank" rel="noopener noreferrer" className="text-primary underline">
+                  Política de privacidade
+                </a>
+                . Pedimos só os dados necessários para criar a conta e emitir a cobrança.
+              </p>
               <Button type="submit" className="w-full" disabled={loading}>
                 {loading ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Criando sua empresa...</> : 'Começar teste grátis'}
               </Button>

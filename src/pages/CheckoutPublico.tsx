@@ -296,6 +296,7 @@ export default function CheckoutPublico() {
                     <Label htmlFor="pagador-nome">Nome ou razão social</Label>
                     <Input
                       id="pagador-nome"
+                      autoComplete="name"
                       value={pagador.nome}
                       onChange={(e) => setPagador({ ...pagador, nome: e.target.value })}
                       placeholder="Ex.: Agro Drones Ltda"
@@ -315,6 +316,7 @@ export default function CheckoutPublico() {
                     <Label htmlFor="pagador-telefone">Telefone (opcional)</Label>
                     <Input
                       id="pagador-telefone"
+                      autoComplete="tel"
                       value={pagador.telefone}
                       onChange={(e) => setPagador({ ...pagador, telefone: formatPhone(e.target.value) })}
                       placeholder="(00) 00000-0000"
@@ -325,6 +327,7 @@ export default function CheckoutPublico() {
                     <Label htmlFor="pagador-email">E-mail</Label>
                     <Input
                       id="pagador-email"
+                      autoComplete="email"
                       type="email"
                       value={pagador.email}
                       onChange={(e) => setPagador({ ...pagador, email: e.target.value })}
@@ -333,6 +336,18 @@ export default function CheckoutPublico() {
                   </div>
                 </div>
 
+                <p className="text-xs text-muted-foreground">
+                  O total desta cobrança é o valor mostrado acima, sem taxa escondida do LivreOS. Ao pagar, você
+                  concorda com os{' '}
+                  <a href="/termos" target="_blank" rel="noopener noreferrer" className="text-primary underline">
+                    Termos de uso
+                  </a>{' '}
+                  e com as{' '}
+                  <a href="/reembolso" target="_blank" rel="noopener noreferrer" className="text-primary underline">
+                    Regras de reembolso
+                  </a>
+                  .
+                </p>
                 <Button className="w-full" onClick={gerarCobranca} disabled={enviando}>
                   {enviando && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
                   Gerar cobrança

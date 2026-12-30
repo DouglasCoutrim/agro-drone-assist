@@ -7,6 +7,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { usePublicPlans } from '@/hooks/usePublicPlans';
 import { useSiteConfig } from '@/hooks/useSiteConfig';
 import { applySiteTokens, instagramUrl, whatsappUrl, type ModuleCardId } from '@/lib/site-config';
+import { LEGAL_LINKS } from '@/lib/legal-content';
 import { PlanComparison } from '@/components/plans/PlanComparison';
 import { GlossaryTabs } from '@/components/landing/GlossaryTabs';
 import {
@@ -133,7 +134,7 @@ function BentoCard({ icon: Icon, title, text, children }: { icon: LucideIcon; ti
 function SalesVisual() {
   return (
     <div className="rounded-xl border border-emerald-900/10 bg-[#03140f] p-4 text-emerald-50 shadow-inner">
-      <div className="flex items-center justify-between text-[10px] text-emerald-100/45">
+      <div className="flex items-center justify-between text-[10px] text-emerald-100/60">
         <span>PDV · Nova venda</span>
         <span className="font-mono">#VND-00241</span>
       </div>
@@ -148,7 +149,7 @@ function SalesVisual() {
         </div>
       </div>
       <div className="mt-3 flex items-center justify-between border-t border-white/10 pt-3">
-        <span className="text-[10px] text-emerald-100/45">Total · Pix</span>
+        <span className="text-[10px] text-emerald-100/60">Total · Pix</span>
         <span className="text-base font-bold text-lime-300">R$ 239,90</span>
       </div>
     </div>
@@ -302,7 +303,7 @@ function DashboardMockup() {
               <span
                 key={index}
                 className={cn(
-                  'flex h-8 w-8 items-center justify-center rounded-lg text-emerald-100/35',
+                  'flex h-8 w-8 items-center justify-center rounded-lg text-emerald-100/60',
                   index === 0 && 'bg-emerald-400/15 text-emerald-300',
                 )}
               >
@@ -337,7 +338,7 @@ function DashboardMockup() {
                 { label: 'OS abertas', value: '08', trend: '2 urgentes' },
               ].map((kpi) => (
                 <div key={kpi.label} className="min-w-0 rounded-xl border border-white/[0.07] bg-white/[0.03] p-2.5 sm:p-3">
-                  <p className="truncate text-[9px] text-emerald-100/45 sm:text-[10px]">{kpi.label}</p>
+                  <p className="truncate text-[9px] text-emerald-100/60 sm:text-[10px]">{kpi.label}</p>
                   <p className="mt-1 truncate text-sm font-bold text-white sm:text-base">{kpi.value}</p>
                   <p className="mt-0.5 flex items-center gap-1 truncate text-[9px] font-medium text-emerald-300 sm:text-[10px]">
                     <TrendingUp className="h-2.5 w-2.5 shrink-0" />
@@ -368,7 +369,7 @@ function DashboardMockup() {
               <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-3">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-semibold text-white/85">Ordens de serviço</span>
-                  <span className="text-[9px] text-emerald-100/40">Hoje</span>
+                  <span className="text-[9px] text-emerald-100/60">Hoje</span>
                 </div>
                 <div className="mt-2.5 space-y-2">
                   {[
@@ -378,7 +379,7 @@ function DashboardMockup() {
                   ].map((os) => (
                     <div key={os.id} className="flex items-center justify-between gap-2 rounded-lg bg-white/[0.03] px-2.5 py-2">
                       <div className="min-w-0">
-                        <p className="font-mono text-[9px] text-emerald-100/40">{os.id}</p>
+                        <p className="font-mono text-[9px] text-emerald-100/60">{os.id}</p>
                         <p className="truncate text-[10px] font-medium text-white/85">{os.title}</p>
                       </div>
                       <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[8px] font-semibold', os.tone)}>{os.status}</span>
@@ -604,7 +605,7 @@ export default function Landing() {
 
           <div>
             <DashboardMockup />
-            <p className="mt-8 text-center text-[11px] text-emerald-100/35">
+            <p className="mt-8 text-center text-[11px] text-emerald-100/60">
               {hero.mockupCaption}
             </p>
           </div>
@@ -1239,7 +1240,22 @@ export default function Landing() {
               </div>
             </div>
           </div>
-          <div className="mt-12 flex flex-col items-center justify-between gap-3 border-t border-white/[0.06] pt-6 text-xs text-emerald-100/40 sm:flex-row">
+          <nav aria-label="Documentos de confiança" className="mt-12 border-t border-white/[0.06] pt-6">
+            <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-emerald-100/60">
+              {LEGAL_LINKS.map((link) => (
+                <li key={link.path}>
+                  <Link
+                    to={link.path}
+                    data-testid={`landing-legal-${link.path.slice(1)}`}
+                    className="transition-colors hover:text-white"
+                  >
+                    {link.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <div className="mt-6 flex flex-col items-center justify-between gap-3 text-xs text-emerald-100/60 sm:flex-row">
             <span>{applySiteTokens(footer.copyright, tokens)}</span>
             <span>{footer.tagline}</span>
           </div>
