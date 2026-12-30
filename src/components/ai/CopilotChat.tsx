@@ -13,6 +13,7 @@ import { AgentActionError } from "@/components/ai/AgentActionError";
 import { getAction, type ActionDefinition } from "@/lib/ai-agent-actions";
 import copilotMascot from "@/assets/copilot-mascot.gif";
 import { getCopilotMessages, setCopilotMessages, getCopilotScreenRecord } from "@/lib/copilot-chat";
+import { functionErrorMessage } from "@/lib/function-error";
 
 type Message = { role: "user" | "assistant"; content: string };
 
@@ -196,7 +197,7 @@ export function CopilotChat({ className }: { className?: string }) {
     try {
       const { data, error } = await supabase.functions.invoke("livreos-agent", { body: { message, history, screen } });
       if (error || data?.error) {
-        const errMsg = data?.error || error?.message || "Não consegui processar sua solicitação.";
+        const errMsg = data?.error || (await functionErrorMessage(error, "Não consegui processar sua solicitação. Tente novamente."));
         setState((s) => ({
           ...s,
           busy: false,
@@ -208,7 +209,7 @@ export function CopilotChat({ className }: { className?: string }) {
       }
       applyAgentResponse(data);
     } catch (err: any) {
-      const errMsg = err?.message || "Erro inesperado ao processar a solicitação.";
+      const errMsg = await functionErrorMessage(err, "Erro inesperado ao processar a solicitação.");
       setState((s) => ({
         ...s,
         busy: false,
@@ -231,22 +232,14 @@ export function CopilotChat({ className }: { className?: string }) {
         const payload: Record<string, any> = { action_name: actionName, action_args: validatedArgs };
         const { data, error } = await supabase.functions.invoke("livreos-agent", { body: payload });
         if (error || data?.error) {
-          setState((s) => ({
-            ...s,
-            busy: false,
-            view: "error",
-            actionError: data?.error || error?.message || "Erro ao processar os dados preenchidos.",
-          }));
+          const errMsg = data?.error || (await functionErrorMessage(error, "Erro ao processar os dados preenchidos."));
+          setState((s) => ({ ...s, busy: false, view: "error", actionError: errMsg }));
           return;
         }
         applyAgentResponse(data);
       } catch (err: any) {
-        setState((s) => ({
-          ...s,
-          busy: false,
-          view: "error",
-          actionError: err?.message || "Erro inesperado ao processar os dados preenchidos.",
-        }));
+        const errMsg = await functionErrorMessage(err, "Erro inesperado ao processar os dados preenchidos.");
+        setState((s) => ({ ...s, busy: false, view: "error", actionError: errMsg }));
       }
     },
     [state.actionName, state.missingFieldsArgs, applyAgentResponse],
@@ -272,12 +265,8 @@ export function CopilotChat({ className }: { className?: string }) {
         });
 
         if (confirmError || confirmData?.error) {
-          setState((s) => ({
-            ...s,
-            busy: false,
-            view: "error",
-            actionError: confirmData?.error || confirmError?.message || "Erro ao confirmar a ação",
-          }));
+          const errMsg = confirmData?.error || (await functionErrorMessage(confirmError, "Erro ao confirmar a ação"));
+          setState((s) => ({ ...s, busy: false, view: "error", actionError: errMsg }));
           return;
         }
 
@@ -286,12 +275,13 @@ export function CopilotChat({ className }: { className?: string }) {
         });
 
         if (execError || execData?.error) {
+          const errMsg = execData?.error || (await functionErrorMessage(execError, "Erro ao executar"));
           setState((s) => ({
             ...s,
             busy: false,
             view: "result",
             action,
-            actionResult: { status: "failed", error: execData?.error || execError?.message || "Erro ao executar" },
+            actionResult: { status: "failed", error: errMsg },
             messages: [...s.messages, { role: "assistant", content: `❌ Falha ao executar "${actionName}".` }],
           }));
           return;
@@ -306,12 +296,13 @@ export function CopilotChat({ className }: { className?: string }) {
           messages: [...s.messages, { role: "assistant", content: `✅ Ação "${actionName}" executada com sucesso.` }],
         }));
       } catch (err: any) {
+        const errMsg = await functionErrorMessage(err, "Erro inesperado");
         setState((s) => ({
           ...s,
           busy: false,
           view: "result",
           action,
-          actionResult: { status: "failed", error: err?.message || "Erro inesperado" },
+          actionResult: { status: "failed", error: errMsg },
         }));
       }
     },
@@ -326,7 +317,7 @@ export function CopilotChat({ className }: { className?: string }) {
 
     try {
       const { error } = await supabase.functions.invoke("livreos-agent", { body: { cancel_action: actionId } });
-      if (error) toast.error(error.message);
+      if (error) toast.error(await functionErrorMessage(error, "Erro ao cancelar"));
       setState((s) => ({
         ...s,
         busy: false,
@@ -338,7 +329,7 @@ export function CopilotChat({ className }: { className?: string }) {
         messages: [...s.messages, { role: "assistant", content: "Ação cancelada." }],
       }));
     } catch (err: any) {
-      toast.error(err?.message || "Erro ao cancelar");
+      toast.error(await functionErrorMessage(err, "Erro ao cancelar"));
       setState((s) => ({ ...s, busy: false, view: "chat" }));
     }
   }, [state.pendingActionId]);

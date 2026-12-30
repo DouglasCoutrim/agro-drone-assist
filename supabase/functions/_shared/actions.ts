@@ -558,16 +558,52 @@ async function execConsultarPlano(args: any, ctx: ExecCtx) {
   return { tipo: "consulta", entidade: "plano", organizacao: org };
 }
 
+/** Fontes válidas do relatório (catálogo public.relatorio_fontes). */
+export const RELATORIO_FONTES = [
+  "ordens_servico",
+  "vendas",
+  "clientes",
+  "itens_estoque",
+  "movimentacoes_estoque",
+  "financeiro",
+  "nota_fiscal_emitida",
+  "fornecedores",
+] as const;
+
 async function execGerarRelatorio(args: any, ctx: ExecCtx) {
+  const fonte = RELATORIO_FONTES.includes(args.fonte) ? args.fonte : "vendas";
+  // Colunas válidas vêm do catálogo: o modelo não conhece os nomes internos,
+  // então coluna inventada é descartada e, sem nenhuma válida, entram as
+  // primeiras do catálogo. Sem isto a RPC sempre levantava exceção
+  // ("Selecione ao menos uma coluna" / "Coluna inválida").
+  const { data: cfg } = await ctx.admin
+    .from("relatorio_fontes")
+    .select("colunas")
+    .eq("id", fonte)
+    .maybeSingle();
+  const catalogo: string[] = Array.isArray(cfg?.colunas)
+    ? cfg.colunas.map((c: any) => String(c?.nome || "")).filter(Boolean)
+    : [];
+  const pedidas: string[] = args.colunas
+    ? (Array.isArray(args.colunas) ? args.colunas : String(args.colunas).split(",")).map((c: any) => String(c).trim()).filter(Boolean)
+    : [];
+  const validas = pedidas.filter((c) => catalogo.includes(c));
+  const colunas = validas.length ? validas : catalogo.slice(0, 6);
+  if (!colunas.length) {
+    throw new Error("Não consegui montar esse relatório agora. Tente pela tela de Relatórios.");
+  }
+  const limite = Math.min(Math.max(Number(args.limite) || 100, 1), 500);
   const rpc = await ctx.caller.rpc("gerar_relatorio", {
-    _fonte: args.fonte || "vendas",
-    _colunas: args.colunas ? (Array.isArray(args.colunas) ? args.colunas : String(args.colunas).split(",").map((c) => c.trim()).filter(Boolean)) : [],
-    _filtros: args.filtros || [],
+    _fonte: fonte,
+    _colunas: colunas,
+    _filtros: [],
     _data_inicio: args.data_inicio || null,
     _data_fim: args.data_fim || null,
-    _limite: args.limite || 5000,
+    _limite: limite,
   });
-  if (rpc.error) throw rpc.error;
+  if (rpc.error) {
+    throw new Error(rpc.error.message || "Não consegui gerar esse relatório.");
+  }
   return { tipo: "consulta", entidade: "relatorio", dados: rpc.data };
 }
 
@@ -1364,7 +1400,7 @@ const queries: QueryEntry[] = [
   { name: "consultar_notas_fiscais", description: "Consulta notas fiscais emitidas por status ou período", permission: "acesso_financeiro", exec: execListNotasFiscais, schema: { limit: listLimit, status: optStr, tipo: optStr, data_inicio: dataStr, data_fim: dataStr } },
   { name: "calcular_comissoes", description: "Comissões dos técnicos no período (sem datas, mês corrente)", permission: "acesso_financeiro", exec: execCalcularComissoes, schema: { data_inicio: dataStr, data_fim: dataStr } },
   { name: "consultar_plano", description: "Plano, assinatura e limites da empresa", permission: "acesso_dashboard", exec: execConsultarPlano, schema: {} },
-  { name: "gerar_relatorio", description: "Gera relatório de uma fonte no período", permission: "acesso_relatorios", exec: execGerarRelatorio, schema: { fonte: optStr, colunas: optStr, data_inicio: dataStr, data_fim: dataStr, limite: { type: "number", min: 1, max: 10000 } } },
+  { name: "gerar_relatorio", description: "Mostra dados de relatório no chat (não gera PDF; PDF/CSV é na tela de Relatórios). Use para pedidos de relatório, listagem completa ou exportação", permission: "acesso_relatorios", exec: execGerarRelatorio, schema: { fonte: { ...optStr, enum: [...RELATORIO_FONTES], description: "fonte do relatório; sem fonte citada, deixe fora (padrão vendas)" }, colunas: { ...optStr, description: "colunas separadas por vírgula; se não souber os nomes internos, deixe fora que o sistema escolhe as principais" }, data_inicio: dataStr, data_fim: dataStr, limite: { type: "number", min: 1, max: 500, description: "máximo de linhas no chat" } } },
   { name: "consultar_indicadores", description: "Indicadores operacionais da oficina", permission: "acesso_dashboard", exec: execConsultarIndicadores, schema: {} },
 ];
 
