@@ -2,13 +2,14 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
 import { Loader2, CheckCircle2, ArrowRight } from 'lucide-react';
 import { usePublicPlans } from '@/hooks/usePublicPlans';
 import { supabase } from '@/integrations/supabase/client';
 import { mensagemDoErroFuncao } from '@/lib/functionsError';
+import { Progress } from '@/components/ui/progress';
+import { progressoOnboarding, type EtapaOnboarding } from '@/lib/onboarding-progress';
 import {
   BILLING_CYCLES,
   NOTAS_FISCAIS_MODULE,
@@ -32,11 +33,10 @@ export default function Onboarding() {
   const [loading, setLoading] = useState(false);
   const { plans } = usePublicPlans();
   const [checkoutToken, setCheckoutToken] = useState<string | null>(null);
-  const [empresa, setEmpresa] = useState('');
   const [planoSelecionado, setPlanoSelecionado] = useState<PublicPlanSlug>('bronze');
   const [ciclo, setCiclo] = useState<BillingCycle>('mensal');
   const [notasFiscais, setNotasFiscais] = useState(false);
-  const [etapa, setEtapa] = useState<'boas-vindas' | 'perfil' | 'dados' | 'plano' | 'pagamento' | 'concluido'>('boas-vindas');
+  const [etapa, setEtapa] = useState<EtapaOnboarding | 'concluido'>('boas-vindas');
   const [segmento, setSegmento] = useState(() => { try { return localStorage.getItem('livreos:segmento') ?? ''; } catch { return ''; } });
   const [perfil, setPerfil] = useState(() => { try { return localStorage.getItem('livreos:perfil') ?? ''; } catch { return ''; } });
   const salvarPerfil = () => {
@@ -44,7 +44,7 @@ export default function Onboarding() {
       if (segmento) localStorage.setItem('livreos:segmento', segmento);
       if (perfil) localStorage.setItem('livreos:perfil', perfil);
     } catch { /* segue sem persistir */ }
-    setEtapa('dados');
+    setEtapa('plano');
   };
 
   useEffect(() => {
@@ -53,8 +53,6 @@ export default function Onboarding() {
     if (token) {
       setCheckoutToken(token);
     }
-    const emp = searchParams.get('empresa');
-    if (emp) setEmpresa(emp);
     const plano = searchParams.get('plano');
     if (isPublicPlanSlug(plano)) setPlanoSelecionado(plano);
     const cicloParam = searchParams.get('ciclo');
@@ -138,8 +136,11 @@ export default function Onboarding() {
               <br />
               Depois você poderá cadastrar produtos, registrar uma venda ou criar uma Ordem de Serviço.
             </p>
-            <Button className="w-full mt-6" onClick={irParaDashboard}>
-              Acessar painel <ArrowRight className="ml-2 h-4 w-4" />
+            <Button className="w-full mt-6" onClick={() => navigate('/clientes')}>
+              Cadastrar primeiro cliente <ArrowRight className="ml-2 h-4 w-4" />
+            </Button>
+            <Button variant="ghost" className="w-full mt-2" onClick={irParaDashboard}>
+              Ir para o painel
             </Button>
           </CardContent>
         </Card>
@@ -150,6 +151,26 @@ export default function Onboarding() {
   return (
     <div className="min-h-screen bg-background flex items-center justify-center p-4">
       <div className="w-full max-w-2xl">
+        {(() => {
+          const progresso = progressoOnboarding(etapa);
+          return (
+            <div className="mb-4" role="status" aria-live="polite">
+              <div className="flex items-baseline justify-between gap-3 text-sm">
+                <p className="font-semibold">
+                  Etapa {progresso.atual} de {progresso.total} · {progresso.rotuloAtual}
+                </p>
+                <p className="text-muted-foreground">
+                  {progresso.proxima ? `Depois: ${progresso.proxima}` : 'Última etapa'}
+                </p>
+              </div>
+              <Progress
+                value={progresso.percentual}
+                className="mt-2 h-2"
+                aria-label={`Progresso da configuração: etapa ${progresso.atual} de ${progresso.total}`}
+              />
+            </div>
+          );
+        })()}
         {etapa === 'boas-vindas' && (
           <Card>
             <CardHeader>
@@ -170,11 +191,11 @@ export default function Onboarding() {
                 </ul>
               </div>
               <div className="flex flex-col sm:flex-row gap-3 pt-4">
-                <Button variant="outline" onClick={() => setEtapa('perfil')} className="flex-1">
-                  Configurar agora
-                </Button>
-                <Button onClick={() => setEtapa('concluido')} className="flex-1">
+                <Button variant="ghost" onClick={() => setEtapa('concluido')} className="flex-1">
                   Pular e acessar painel
+                </Button>
+                <Button onClick={() => setEtapa('perfil')} className="flex-1">
+                  Configurar agora
                 </Button>
               </div>
             </CardContent>
@@ -211,41 +232,13 @@ export default function Onboarding() {
                 </div>
               </div>
               <div className="flex flex-col sm:flex-row gap-3 pt-2">
-                <Button variant="outline" onClick={() => setEtapa('dados')} className="flex-1">Pular</Button>
+                <Button variant="ghost" onClick={() => setEtapa('plano')} className="flex-1">Pular</Button>
                 <Button onClick={salvarPerfil} className="flex-1">Continuar</Button>
               </div>
             </CardContent>
           </Card>
         )}
 
-        {etapa === 'dados' && (
-          <Card>
-            <CardHeader>
-              <CardTitle>Dados da empresa</CardTitle>
-              <CardDescription>Confirme os dados da sua empresa.</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid sm:grid-cols-2 gap-4">
-                <div>
-                  <Label>Nome da empresa</Label>
-                  <Input value={empresa} disabled />
-                </div>
-                <div>
-                  <Label>Plano selecionado</Label>
-                  <Input value={selectedPlan?.name ?? 'Essencial'} disabled />
-                </div>
-              </div>
-              <div className="flex flex-col sm:flex-row gap-3 pt-4">
-                <Button variant="outline" onClick={() => setEtapa('perfil')} className="flex-1">
-                  Voltar
-                </Button>
-                <Button onClick={() => setEtapa('plano')} className="flex-1">
-                  Continuar
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        )}
 
         {etapa === 'plano' && (
           <Card>
@@ -335,7 +328,7 @@ export default function Onboarding() {
                 );
               })}
               <div className="flex flex-col sm:flex-row gap-3 pt-4">
-                <Button variant="outline" onClick={() => setEtapa('dados')} className="flex-1">
+                <Button variant="outline" onClick={() => setEtapa('perfil')} className="flex-1">
                   Voltar
                 </Button>
                 <Button onClick={() => setEtapa('pagamento')} className="flex-1">

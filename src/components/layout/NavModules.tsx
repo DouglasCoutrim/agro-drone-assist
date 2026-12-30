@@ -80,7 +80,7 @@ function Module({ section, open, activeHref, onToggle, onNavigate, dark }: Modul
       <Button
         variant="ghost"
         className={cn(
-          'h-10 w-full justify-start gap-3 rounded-lg px-3 font-medium',
+          'h-11 w-full justify-start gap-3 rounded-lg px-3 font-medium',
           active ? (dark ? 'text-sidebar-accent-foreground' : 'text-primary') : base,
         )}
         aria-expanded={open}
@@ -95,7 +95,7 @@ function Module({ section, open, activeHref, onToggle, onNavigate, dark }: Modul
           {section.items.map((item) => {
             const on = item.href === activeHref;
             const itemClass = cn(
-              'relative h-auto min-h-9 w-full justify-start whitespace-normal rounded-lg px-3 py-2 text-left text-[13px] font-normal',
+              'relative h-auto min-h-11 w-full justify-start whitespace-normal rounded-lg px-3 py-2 text-left text-[13px] font-normal',
               on
                 ? dark
                   ? 'bg-sidebar-accent font-semibold text-sidebar-accent-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
@@ -155,7 +155,7 @@ function FlatModule({ section, activeHref }: { section: NavSection; activeHref: 
               to={item.href}
               aria-current={on ? 'page' : undefined}
               className={cn(
-                'relative flex touch-manipulation items-center gap-3 rounded-xl px-3 py-2 text-[14px] transition-colors duration-75 active:scale-[0.99]',
+                'relative flex min-h-11 touch-manipulation items-center gap-3 rounded-xl px-3 py-2 text-[14px] transition-colors duration-75 active:scale-[0.99]',
                 on
                   ? 'bg-sidebar-accent font-semibold text-sidebar-accent-foreground'
                   : 'text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',

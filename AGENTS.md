@@ -863,3 +863,21 @@ LivreOS, pensadas para o balcão não esperar enfeite:
   `npm run test:e2e`, exige navegador do Playwright instalado localmente; não
   faz parte do gate rápido). Cobertura/Codecov só como configuração preparada
   (`codecov.yml`), sem envio de dado sem aprovação.
+
+## Leis de UX (2026-12-29)
+
+Auditoria completa em `docs/leis-ux.md`. Regras permanentes:
+
+- **Alvo de toque mínimo de 44px** (`min-h-11`, token `ds.touchTarget`) em
+  botão, campo, select, aba, item de menu, fechar de diálogo e ação de
+  linha. Botão `sm` (40px) é só ação secundária densa em tabela no
+  computador, nunca ação principal nem alvo único no celular.
+- **Fluxo com mais de 2 etapas mostra progresso**: etapa atual, total e
+  próxima (gradiente de meta). Modelo: onboarding
+  (`src/lib/onboarding-progress.ts`) e passos do PDV.
+- **Fim de fluxo aponta o próximo passo concreto** em destaque (pico-fim);
+  pular/sair é ação quieta (`ghost`), nunca a primária.
+- **Etapa sem decisão não existe** (Occam/Tesler): tela que só mostra dado
+  desabilitado vira resumo na etapa seguinte ou sai.
+- Uma ação principal por tela, menu por assunto e ícones padronizados
+  continuam valendo (Hick, Miller, Jakob, Von Restorff).
