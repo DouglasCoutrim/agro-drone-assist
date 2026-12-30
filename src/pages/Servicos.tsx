@@ -472,6 +472,20 @@ export default function Servicos() {
             onClick: (items) => downloadCsv("servicos-selecionados", SERVICOS_CSV_COLUMNS, items.map((s) => [s.descricao, s.preco, s.tempo_estimado])),
           }]}
           rowActions={rowActions}
+          mobileCard={(servico) => (
+            <div className="min-w-0">
+              <div className="flex items-start justify-between gap-3">
+                <h3 className="min-w-0 break-words text-base font-bold leading-snug">{servico.descricao}</h3>
+                <p className="shrink-0 text-base font-bold tabular-nums text-primary">{formatCurrency(servico.preco)}</p>
+              </div>
+              <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+                {servico.tempo_estimado && (
+                  <span className="inline-flex items-center gap-1"><Clock className="h-3.5 w-3.5" />{servico.tempo_estimado}</span>
+                )}
+                <span>Nível {servico.nivel_minimo}</span>
+              </p>
+            </div>
+          )}
           emptyMessage={search ? "Nenhum serviço encontrado" : "Nenhum serviço cadastrado"}
           emptyAction={{
             label: "Cadastrar serviço",

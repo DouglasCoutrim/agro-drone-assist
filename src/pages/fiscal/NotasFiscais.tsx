@@ -96,6 +96,18 @@ export default function NotasFiscais() {
     }
   };
 
+  const acoesNota = (n: { id: string; xml_url?: string | null; pdf_url?: string | null; status: string }) => (
+    <div className="flex flex-wrap gap-1" onClick={(e) => e.stopPropagation()}>
+      {n.xml_url && <Button size="sm" variant="ghost" className="min-h-11 px-2 text-xs" asChild><a href={n.xml_url} target="_blank" rel="noreferrer"><Download className="mr-1.5 h-[18px] w-[18px]" />XML</a></Button>}
+      {n.pdf_url && <Button size="sm" variant="ghost" className="min-h-11 px-2 text-xs" asChild><a href={n.pdf_url} target="_blank" rel="noreferrer"><FileText className="mr-1 h-4 w-4" />Baixar DANFE</a></Button>}
+      {(n.status === "processando" || notaComErro(n)) && (
+        <Button size="sm" variant="ghost" className="min-h-11 px-2 text-xs" disabled={atualizandoId === n.id} onClick={() => atualizarStatus(n)}>
+          {atualizandoId === n.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-1 h-4 w-4" />}Atualizar status
+        </Button>
+      )}
+    </div>
+  );
+
   return (
     <MainLayout>
       <div className="space-y-4 py-6">
@@ -147,11 +159,35 @@ export default function NotasFiscais() {
 
         <div data-bloco="lista" data-rotulo="Notas emitidas">
         <Card>
-          <CardContent className="p-0 overflow-x-auto">
+          <CardContent className="p-0">
             {loading ? <div className="flex justify-center p-8"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div> : erro ? (
               <EstadoErro mensagem="Não foi possível carregar as notas fiscais." aoTentarNovamente={carregar} />
             ) : (
-              <table className="w-full text-sm">
+              <>
+              <ul className="space-y-3 p-3 md:hidden" aria-label="Notas em cartões">
+                {lista.map((n) => (
+                  <li key={n.id} className="rounded-2xl border border-emerald-950/[0.08] bg-white p-4 shadow-[0_1px_2px_rgba(3,20,15,0.04),0_18px_44px_-34px_rgba(3,20,15,0.45)]">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="font-mono text-sm font-bold tabular-nums text-primary">{TIPOS[tipoNota(n)]}{n.numero ? ` ${n.numero}` : ""}</p>
+                        <h3 className="mt-1 break-words text-base font-bold leading-snug">{n.cliente_nome || "Cliente não informado"}</h3>
+                      </div>
+                      <p className="shrink-0 text-base font-bold tabular-nums">{formatCurrency(Number(n.valor_total || 0))}</p>
+                    </div>
+                    <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                      <NotaStatusBadge status={n.status} />
+                      <span>{new Date(n.created_at).toLocaleDateString("pt-BR")}</span>
+                    </div>
+                    <div className="mt-3 flex flex-wrap items-center gap-1 border-t border-border/70 pt-2">
+                      <Button type="button" size="sm" className="min-h-11 flex-1 gradient-primary" onClick={() => setSel(n)}>Ver detalhes</Button>
+                      {acoesNota(n)}
+                    </div>
+                  </li>
+                ))}
+                {!lista.length && <li className="p-6 text-center text-sm text-muted-foreground">{busca || status !== "todos" || tipo !== "todos" ? "Nenhuma nota encontrada com esses filtros." : "Nenhuma nota no período."}</li>}
+              </ul>
+              <div className="hidden overflow-x-auto md:block">
+              <table className="w-full min-w-[760px] text-sm">
                 <thead className="bg-muted/50 text-xs text-muted-foreground">
                   <tr><th className="p-3 text-left">Número</th><th className="p-3 text-left">Tipo</th><th className="p-3 text-left">Cliente / fornecedor</th><th className="p-3 text-left">Data</th><th className="p-3 text-right">Valor</th><th className="p-3 text-left">Status</th><th className="p-3 text-right">Ações</th></tr>
                 </thead>
@@ -164,22 +200,14 @@ export default function NotasFiscais() {
                       <td className="p-3">{new Date(n.created_at).toLocaleDateString("pt-BR")}</td>
                       <td className="p-3 text-right">{formatCurrency(Number(n.valor_total || 0))}</td>
                       <td className="p-3"><NotaStatusBadge status={n.status} /></td>
-                      <td className="p-3">
-                        <div className="flex flex-wrap justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-                          {n.xml_url && <Button size="sm" variant="ghost" className="h-8 px-2 text-xs" asChild><a href={n.xml_url} target="_blank" rel="noreferrer"><Download className="mr-1.5 h-[18px] w-[18px]" />XML</a></Button>}
-                          {n.pdf_url && <Button size="sm" variant="ghost" className="h-8 px-2 text-xs" asChild><a href={n.pdf_url} target="_blank" rel="noreferrer"><FileText className="mr-1 h-4 w-4" />Baixar DANFE</a></Button>}
-                          {(n.status === "processando" || notaComErro(n)) && (
-                            <Button size="sm" variant="ghost" className="h-8 px-2 text-xs" disabled={atualizandoId === n.id} onClick={() => atualizarStatus(n)}>
-                              {atualizandoId === n.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-1 h-4 w-4" />}Atualizar status
-                            </Button>
-                          )}
-                        </div>
-                      </td>
+                      <td className="p-3"><div className="flex justify-end">{acoesNota(n)}</div></td>
                     </tr>
                   ))}
                   {!lista.length && <tr><td colSpan={7} className="p-6 text-center text-muted-foreground">{busca || status !== "todos" || tipo !== "todos" ? "Nenhuma nota encontrada com esses filtros." : "Nenhuma nota no período."}</td></tr>}
                 </tbody>
               </table>
+              </div>
+              </>
             )}
           </CardContent>
         </Card>

@@ -49,6 +49,9 @@ const renderRecordList = (props: Partial<RecordListProps<Item>>) => {
       onClearFilters={props.onClearFilters}
       filterDefs={props.filterDefs}
       mobileCard={props.mobileCard}
+      bulkActions={props.bulkActions}
+      selectedIds={props.selectedIds}
+      onSelectionChange={props.onSelectionChange}
       mobilePrimaryAction={props.mobilePrimaryAction}
       emptyMessage="Nenhum registro encontrado"
       searchPlaceholder={props.searchPlaceholder}
@@ -152,6 +155,28 @@ describe("RecordList", () => {
     expect(onView).toHaveBeenCalledWith(items[0]);
     fireEvent.click(screen.getByRole("button", { name: "Novo item" }));
     expect(onCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it("com cartão mobile, a tabela larga fica só no desktop e a seleção funciona no cartão", () => {
+    // Regressão 2026-12-29: Produtos e Peças no celular cortava a categoria
+    // e apertava código/descrição na tabela larga com rolagem escondida.
+    const onSelectionChange = vi.fn();
+    const { container } = renderRecordList({
+      mobileCard: (item) => <div><strong>{item.nome}</strong><span>{item.status}</span></div>,
+      bulkActions: [{ label: "Exportar selecionados", onClick: vi.fn() }],
+      selectedIds: new Set<string>(),
+      onSelectionChange,
+      rowActions: [
+        { label: "Ver", kind: "ver", onClick: vi.fn() },
+        { label: "Editar", kind: "editar", onClick: vi.fn() },
+      ],
+    });
+    const cartoes = screen.getByLabelText("Lista em cartões");
+    expect(cartoes).toHaveClass("md:hidden");
+    const tabela = container.querySelector("table");
+    expect(tabela?.closest("div.overflow-x-auto")).toHaveClass("hidden", "md:block");
+    fireEvent.click(screen.getAllByRole("checkbox", { name: "Selecionar 1" })[0]);
+    expect(onSelectionChange).toHaveBeenCalledWith(new Set(["1"]));
   });
 
   it("aplica debounce na busca quando debounceMs > 0", () => {
