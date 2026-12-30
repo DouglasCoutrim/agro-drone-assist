@@ -105,6 +105,13 @@ automaticamente ao salvar.
   reexecutar. Índice único parcial na migration
   `drizzle/migrations/0037_copiloto_pendentes_idempotencia.sql` (que também
   versiona `ai_agent_pending_actions`); ordem de deploy no arquivo.
+- **Execução confirmada não falha na resposta (2026-12-30)**: o desfecho de
+  `ai-agent-action` mora em `_shared/copilot-action-execution.ts`. A duração é
+  calculada uma vez e sai como `duration_ms: durationMs` na auditoria e na
+  resposta; nunca usar a forma abreviada `duration_ms` sem variável com esse
+  nome, pois a mutação já gravou quando a resposta quebra. Erro interno ou em
+  inglês vira português claro sem nome de variável, e falha ao gravar
+  auditoria depois da execução não transforma sucesso em erro para o usuário.
 - **Arquivo de relatório no chat (Lote 2, 2026-12-30)**: `gerar_relatorio`
   aceita `formato` texto/pdf/csv e filtro validado contra o catálogo da fonte.
   PDF/CSV são gerados no servidor (`_shared/copilot-report-file.ts`, jsPDF
