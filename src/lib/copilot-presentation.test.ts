@@ -25,6 +25,9 @@ describe("linguagem do Copiloto", () => {
 
   it("traduz erro cru em inglês e remove UUID", () => {
     expect(sanitizeCopilotText("Edge Function returned a non-2xx status code")).toContain("Não consegui concluir");
+    const erroInterno = sanitizeCopilotText("duration_ms is not defined");
+    expect(erroInterno).toContain("Não consegui concluir agora");
+    expect(erroInterno).not.toContain("duration");
     expect(
       sanitizeCopilotText("Cliente 123e4567-e89b-12d3-a456-426614174000 atualizado"),
     ).not.toContain("123e4567");

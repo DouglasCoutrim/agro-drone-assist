@@ -283,6 +283,14 @@ export function sanitizeCopilotText(input: unknown): string {
   if (readableJson) return readableJson;
 
   text = text
+    .replace(
+      /\b[\w ]+ is not defined\.?/gi,
+      "Não consegui concluir agora. Confira os dados e tente novamente.",
+    )
+    .replace(
+      /\b(?:ReferenceError|TypeError|SyntaxError|RangeError)\b:?[^.]*\.?/gi,
+      "Não consegui concluir agora. Confira os dados e tente novamente.",
+    )
     .replace(/Edge Function returned a non-2xx status code\.?/gi, "Não consegui concluir agora. Tente novamente.")
     .replace(/status de erro \(não 2xx\)/gi, "uma falha temporária")
     .replace(/status não 2xx/gi, "falha temporária")

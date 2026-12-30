@@ -9,6 +9,10 @@ import {
   getUserOrg,
 } from "../_shared/actions.ts";
 import { loadCopilotAccessContext, decideCopilotAccess } from "../_shared/copilot-access.ts";
+import {
+  copilotActionErrorMessage,
+  executeConfirmedCopilotAction,
+} from "../_shared/copilot-action-execution.ts";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -47,7 +51,7 @@ serve(async (req) => {
     const { action_id, action_name } = body;
 
     if (!action_id || !action_name) {
-      return json({ error: "action_id e action_name são obrigatórios" }, 400);
+      return json({ error: "Faltam dados para executar esta ação." }, 400);
     }
 
     // A ação pendente precisa pertencer à organização e ao usuário da sessão.
@@ -91,13 +95,13 @@ serve(async (req) => {
       .eq("status", "executed")
       .maybeSingle();
     if (existingExecuted && existingExecuted.id !== action_id) {
-      return json({ error: "Esta ação já foi executada (idempotência)", id: existingExecuted.id }, 409);
+      return json({ error: "Esta ação já foi executada.", id: existingExecuted.id }, 409);
     }
 
     const actionDef = getAction(action_name);
     if (!actionDef) return json({ error: "Não reconheci esta ação." }, 400);
     if (pending.action_name !== action_name) {
-      return json({ error: "Nome da ação não confere com a ação pendente" }, 400);
+      return json({ error: "Esta confirmação não corresponde à ação pendente." }, 400);
     }
 
     const accessDecision = decideCopilotAccess(accessCtx, actionDef.access);
@@ -131,9 +135,9 @@ serve(async (req) => {
     if (currentHash !== pending.payload_hash) {
       await admin
         .from("ai_agent_pending_actions")
-        .update({ status: "failed", error_message: "Payload foi alterado após a confirmação", updated_at: new Date().toISOString() })
+        .update({ status: "failed", error_message: "Os dados mudaram depois da confirmação.", updated_at: new Date().toISOString() })
         .eq("id", action_id);
-      return json({ error: "Payload foi alterado após a confirmação. A ação foi rejeitada por segurança." }, 400);
+      return json({ error: "Os dados mudaram depois da confirmação. Por segurança, peça novamente." }, 400);
     }
 
     // Claim atômico: só sai de "confirmed" uma única vez, mesmo com requisições concorrentes.
@@ -150,65 +154,19 @@ serve(async (req) => {
     }
 
     const ctx = { admin, caller, orgId, userId: user.id };
-    const startTime = Date.now();
-
-    try {
-      const result = await actionDef.execute(validation.data, ctx);
-      const durationMs = Date.now() - startTime;
-
-      await admin
-        .from("ai_agent_pending_actions")
-        .update({ status: "executed", executed_at: new Date().toISOString(), updated_at: new Date().toISOString() })
-        .eq("id", action_id);
-
-      await admin.from("ai_agent_audit").insert({
-        organization_id: orgId,
-        user_id: user.id,
-        action: action_name,
-        model: "agent-action",
-        status: "success",
-        details: {
-          pending_action_id: action_id,
-          idempotency_key: pending.idempotency_key,
-          risk_level: actionDef.risk,
-          duration_ms: durationMs,
-          origem: "copiloto",
-          result_summary: typeof result === "object" && result !== null
-            ? { id: (result as any).id ?? null, entidade: (result as any).entidade ?? null }
-            : null,
-        },
-      });
-
-      return json({ ok: true, status: "executed", action_id, result, duration_ms });
-    } catch (execError: any) {
-      const durationMs = Date.now() - startTime;
-      const errorMessage = execError instanceof Error ? execError.message : String(execError);
-
-      await admin
-        .from("ai_agent_pending_actions")
-        .update({ status: "failed", error_message: errorMessage, updated_at: new Date().toISOString() })
-        .eq("id", action_id);
-
-      await admin.from("ai_agent_audit").insert({
-        organization_id: orgId,
-        user_id: user.id,
-        action: action_name,
-        model: "agent-action",
-        status: "error",
-        details: {
-          pending_action_id: action_id,
-          idempotency_key: pending.idempotency_key,
-          risk_level: actionDef.risk,
-          duration_ms: durationMs,
-          origem: "copiloto",
-          error: errorMessage,
-        },
-      });
-
-      return json({ error: errorMessage, status: "failed", action_id }, 500);
-    }
+    const outcome = await executeConfirmedCopilotAction({
+      admin,
+      actionId: action_id,
+      actionName: action_name,
+      risk: actionDef.risk,
+      idempotencyKey: pending.idempotency_key,
+      orgId,
+      userId: user.id,
+      execute: () => actionDef.execute(validation.data, ctx),
+    });
+    return json(outcome.body, outcome.status);
   } catch (error: any) {
     console.error("[ai-agent-action]", error);
-    return json({ error: error instanceof Error ? error.message : "Não foi possível executar a ação" }, 500);
+    return json({ error: copilotActionErrorMessage(error) }, 500);
   }
 });
