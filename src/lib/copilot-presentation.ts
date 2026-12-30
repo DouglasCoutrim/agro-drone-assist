@@ -398,7 +398,7 @@ export function copilotSuggestions(route: string, entity?: string | null): strin
     return ["Listar produtos e estoque", "Cadastrar produto", "Consultar compras"];
   }
   if (route.startsWith("/relatorios")) {
-    return ["Gerar relatório financeiro", "Gerar relatório de vendas", "Indicadores da empresa"];
+    return ["Relatório financeiro em PDF", "Relatório de vendas em CSV", "Indicadores da empresa"];
   }
   if (route.startsWith("/pdv") || route.startsWith("/vendas")) {
     return ["Consultar vendas", "Listar produtos e estoque", "Consultar contas a receber"];

@@ -81,8 +81,8 @@ describe("contexto, chips e estados", () => {
     expect(copilotContextLabel("/clientes", "cliente")).toBe("em Clientes · cliente aberto");
   });
 
-  it("chips mudam conforme a tela e não prometem arquivo", () => {
-    expect(copilotSuggestions("/relatorios")).toContain("Gerar relatório financeiro");
+  it("chips mudam conforme a tela e oferecem arquivo onde ele existe", () => {
+    expect(copilotSuggestions("/relatorios")).toContain("Relatório financeiro em PDF");
     expect(copilotSuggestions("/clientes")).toContain("Cadastrar cliente");
     expect(copilotSuggestions("/dashboard").join(" ")).not.toContain("PDF");
   });

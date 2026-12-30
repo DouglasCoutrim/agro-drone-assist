@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { jsPDF } from "https://esm.sh/jspdf@4.2.1";
 import { corsHeaders } from "../_shared/cors.ts";
 import { copilotHabilitado } from "../_shared/copilot-gate.ts";
 import {
@@ -155,7 +156,7 @@ serve(async (req) => {
     const orgId = await getUserOrg(admin, user.id);
     // Permissão igual à da tela: papel + telas bloqueadas + empresa + plano.
     const accessCtx = await loadCopilotAccessContext(admin, user.id, orgId);
-    const ctx = { admin, caller, orgId, userId: user.id, roles: accessCtx.roles };
+    const ctx = { admin, caller, orgId, userId: user.id, roles: accessCtx.roles, reportPdfCtor: jsPDF };
 
     const body = await req.json();
     const { message, action_name, action_args, cancel_action, history: rawHistory, screen: rawScreen } = body;
@@ -488,7 +489,16 @@ serve(async (req) => {
         const result = await actionDef.execute(args, ctx);
         const durationMs = Date.now() - startTime;
         const answer = formatQueryAnswer(chosenAction, result);
-        await audit(chosenAction, "success", { tipo: "consulta", duration_ms: durationMs, total: result && typeof result === "object" && "total" in result ? (result as { total?: unknown }).total ?? null : null });
+        const arquivoMeta = result && typeof result === "object" && "arquivo" in result
+          ? (result as { arquivo?: { formato?: string; tamanho_bytes?: number; linhas?: number; limitado?: boolean } }).arquivo
+          : undefined;
+        await audit(chosenAction, "success", {
+          tipo: "consulta",
+          duration_ms: durationMs,
+          total: result && typeof result === "object" && "total" in result ? (result as { total?: unknown }).total ?? null : null,
+          // Arquivo: só metadados, nunca URL assinada nem caminho no bucket.
+          ...(arquivoMeta ? { arquivo_formato: arquivoMeta.formato, arquivo_tamanho_bytes: arquivoMeta.tamanho_bytes, arquivo_linhas: arquivoMeta.linhas, arquivo_limitado: arquivoMeta.limitado, origem: "copiloto" } : {}),
+        });
         return json({ type: "consulta", action: chosenAction, answer, data: result, model, aviso_modelo: resolved.warning });
       } catch (queryError: any) {
         const msg = errorMessage(queryError, "Não consegui fazer essa consulta.");

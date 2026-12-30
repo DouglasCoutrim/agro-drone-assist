@@ -305,7 +305,7 @@ export function buildSystemPrompt(ctx: PromptContext): string {
     "- Use somente os valores de enum listados nos campos. Datas sempre em AAAA-MM-DD; período citado (\"este mês\", \"em novembro\", \"até o final de dezembro\") vira data_inicio/data_fim nas ações que aceitam; sem período citado, deixe as datas fora de args.",
     "- Em consultas, preencha os filtros que o usuário citou (busca por nome/texto, status, período, vencimento). Não liste tudo quando ele pediu algo específico.",
     "- Use os nomes exatos de campo da lista acima.",
-    "- Você NÃO gera PDF nem arquivo ainda: relatório aqui devolve os dados no chat. Se pedirem PDF ou CSV, escolha gerar_relatorio para mostrar os dados agora e avise com honestidade, em uma frase curta, que o arquivo para baixar ainda é gerado em Relatórios. Nunca prometa entregar arquivo no chat.",
+    "- Relatório em PDF ou CSV você entrega aqui no chat: escolha gerar_relatorio com formato pdf ou csv quando pedirem arquivo, planilha ou download, e formato fora quando só quiserem ver os dados. Nunca mande o usuário para a tela Relatórios para baixar o que você consegue gerar aqui, e nunca prometa formato diferente do pedido.",
     "- Nunca invente causa de erro nem função que não existe. Se o histórico mostra um erro e o usuário pergunta o que foi, diga apenas que a consulta falhou e ofereça tentar de novo; se ele disser para tentar novamente, repita a ação anterior do histórico.",
     "- Na response, fale como funcionário da empresa, curto e direto. Nunca cite nome interno de ação, campo, tabela ou permissão, nunca use crase em volta de nome técnico e nunca use jargão como backend, frontend, payload ou status não 2xx.",
     "- Não mande o usuário para outra tela sem antes oferecer o que você já consegue fazer aqui. Se algo ainda não dá para fazer no chat, diga o limite em uma frase e ofereça o caminho mais próximo que existe.",
@@ -438,10 +438,18 @@ function formatComissoes(dados: Row): string {
 }
 
 /** Relatório da RPC gerar_relatorio: rótulo, total e primeiras linhas legíveis. */
-function formatRelatorio(dados: Row): string {
+function formatRelatorio(dados: Row, arquivo?: Row): string {
   const rotulo = typeof dados.rotulo === "string" && dados.rotulo ? dados.rotulo : "Relatório";
   const linhas = Array.isArray(dados.linhas) ? dados.linhas.filter(isRow) : [];
   const total = typeof dados.total_linhas === "number" ? dados.total_linhas : linhas.length;
+  if (arquivo && typeof arquivo.formato === "string") {
+    const formatoLabel = arquivo.formato === "pdf" ? "PDF" : "CSV";
+    const noArquivo = typeof arquivo.linhas === "number" ? arquivo.linhas : linhas.length;
+    const parcial = arquivo.limitado && total > noArquivo
+      ? ` Atenção: o arquivo traz as primeiras ${noArquivo} de ${total} linhas encontradas; reduza o período ou o filtro para ver o restante${arquivo.formato === "pdf" ? ", ou peça em CSV, que cabe mais linhas" : ""}.`
+      : "";
+    return `Relatório de ${rotulo} pronto em ${formatoLabel} — ${noArquivo} registro(s) no arquivo. Baixe no cartão abaixo; o link vale por 15 minutos.${parcial}`;
+  }
   if (total === 0) return `Relatório de ${rotulo}: nenhum registro no período.`;
   const colunas = Array.isArray(dados.colunas) ? dados.colunas.filter(isRow) : [];
   const shown = linhas.slice(0, 10).map((linha) => {
@@ -464,7 +472,7 @@ function formatRelatorio(dados: Row): string {
     return "• " + (partes.join(" — ") || summarizeObject(linha, 6).replace(/\n/g, "; "));
   });
   const extra = total > shown.length
-    ? `\n... e mais ${total - shown.length} registro(s). Posso refinar o período ou o filtro para mostrar outra parte aqui. Para baixar em PDF ou CSV, hoje o arquivo é gerado em Relatórios.`
+    ? `\n... e mais ${total - shown.length} registro(s). Posso refinar o período ou o filtro, ou gerar esse relatório em PDF ou CSV para baixar aqui.`
     : "";
   return `Relatório de ${rotulo} — ${total} registro(s):\n${shown.join("\n")}${extra}`;
 }
@@ -516,7 +524,7 @@ export function formatQueryAnswer(actionName: string, result: unknown): string {
   }
 
   if (result.entidade === "relatorio" && isRow(result.dados)) {
-    return formatRelatorio(result.dados);
+    return formatRelatorio(result.dados, isRow(result.arquivo) ? result.arquivo : undefined);
   }
 
   if (Array.isArray(result.registros)) {

@@ -16,6 +16,15 @@ import {
   type CopilotActionAccess,
 } from "./copilot-access.ts";
 import type { EntityKind } from "./copilot-entities.ts";
+import {
+  COPILOT_REPORT_LIMITS,
+  buildReportCsv,
+  buildReportPdfBytes,
+  reportFileName,
+  uploadReportFile,
+  type ReportData,
+  type ReportFormat,
+} from "./copilot-report-file.ts";
 
 export type RiskLevel = "normal" | "financial" | "fiscal" | "critical";
 
@@ -46,6 +55,8 @@ export interface ExecCtx {
   userId: string;
   /** Papéis do usuário (para não expor custo a quem não é admin). */
   roles?: string[];
+  /** Construtor do jsPDF injetado pela Edge Function (relatório em PDF). */
+  reportPdfCtor?: any;
 }
 
 export interface ActionPreviewData {
@@ -539,33 +550,57 @@ export const RELATORIO_FONTES = [
   "fornecedores",
 ] as const;
 
+const RELATORIO_OPERADORES = ["eq", "neq", "gt", "gte", "lt", "lte", "ilike"] as const;
+
 async function execGerarRelatorio(args: any, ctx: ExecCtx) {
   const fonte = RELATORIO_FONTES.includes(args.fonte) ? args.fonte : "vendas";
-  // Colunas válidas vêm do catálogo: o modelo não conhece os nomes internos,
-  // então coluna inventada é descartada e, sem nenhuma válida, entram as
-  // primeiras do catálogo. Sem isto a RPC sempre levantava exceção
+  const formato: ReportFormat = ["pdf", "csv"].includes(args.formato) ? args.formato : "texto";
+  // Colunas e filtros válidos vêm do catálogo: o modelo não conhece os nomes
+  // internos, então coluna inventada é descartada e, sem nenhuma válida,
+  // entram as primeiras do catálogo. Sem isto a RPC sempre levantava exceção
   // ("Selecione ao menos uma coluna" / "Coluna inválida").
   const { data: cfg } = await ctx.admin
     .from("relatorio_fontes")
-    .select("colunas")
+    .select("colunas, filtros")
     .eq("id", fonte)
     .maybeSingle();
-  const catalogo: string[] = Array.isArray(cfg?.colunas)
-    ? cfg.colunas.map((c: any) => String(c?.nome || "")).filter(Boolean)
-    : [];
+  const catalogoMeta: any[] = Array.isArray(cfg?.colunas) ? cfg.colunas : [];
+  const catalogo: string[] = catalogoMeta.map((c: any) => String(c?.nome || "")).filter(Boolean);
   const pedidas: string[] = args.colunas
     ? (Array.isArray(args.colunas) ? args.colunas : String(args.colunas).split(",")).map((c: any) => String(c).trim()).filter(Boolean)
     : [];
   const validas = pedidas.filter((c) => catalogo.includes(c));
-  const colunas = validas.length ? validas : catalogo.slice(0, 6);
+  // Arquivo leva mais colunas que o texto do chat, sem despejar a fonte inteira.
+  const colunas = validas.length ? validas : catalogo.slice(0, formato === "texto" ? 6 : 10);
   if (!colunas.length) {
     throw new Error("Não consegui montar esse relatório agora. Tente novamente em instantes.");
   }
-  const limite = Math.min(Math.max(Number(args.limite) || 100, 1), 500);
+
+  // Filtro opcional validado contra o catálogo da fonte: campo fora da lista
+  // de filtros ou operador desconhecido é descartado, nunca vai cru à RPC.
+  const filtrosPermitidos: string[] = Array.isArray(cfg?.filtros)
+    ? cfg.filtros.map((f: any) => String(f || "")).filter(Boolean)
+    : [];
+  const filtros: { campo: string; operador: string; valor: string }[] = [];
+  const filtroCampo = typeof args.filtro_campo === "string" ? args.filtro_campo.trim() : "";
+  const filtroValor = typeof args.filtro_valor === "string" ? args.filtro_valor.trim() : "";
+  const filtroOperador = RELATORIO_OPERADORES.includes(args.filtro_operador)
+    ? args.filtro_operador
+    : "ilike";
+  if (filtroCampo && filtroValor && filtrosPermitidos.includes(filtroCampo)) {
+    const tipo = String(catalogoMeta.find((c: any) => c?.nome === filtroCampo)?.tipo || "texto");
+    const valor = tipo === "numero" || tipo === "moeda"
+      ? filtroValor.replace(/R\$\s*/i, "").trim().replace(/\./g, "").replace(",", ".")
+      : filtroValor;
+    filtros.push({ campo: filtroCampo, operador: filtroOperador, valor });
+  }
+
+  const teto = COPILOT_REPORT_LIMITS[formato];
+  const limite = Math.min(Math.max(Number(args.limite) || (formato === "texto" ? 100 : teto), 1), teto);
   const rpc = await ctx.caller.rpc("gerar_relatorio", {
     _fonte: fonte,
     _colunas: colunas,
-    _filtros: [],
+    _filtros: filtros,
     _data_inicio: args.data_inicio || null,
     _data_fim: args.data_fim || null,
     _limite: limite,
@@ -573,7 +608,67 @@ async function execGerarRelatorio(args: any, ctx: ExecCtx) {
   if (rpc.error) {
     throw new Error(rpc.error.message || "Não consegui gerar esse relatório.");
   }
-  return { tipo: "consulta", entidade: "relatorio", dados: rpc.data };
+  const dados = (rpc.data ?? {}) as ReportData;
+  if (formato === "texto") {
+    return { tipo: "consulta", entidade: "relatorio", dados };
+  }
+
+  const linhas = Array.isArray(dados.linhas) ? dados.linhas : [];
+  const totalLinhas = typeof dados.total_linhas === "number" ? dados.total_linhas : linhas.length;
+  const limitado = Boolean(dados.limitado) || totalLinhas > linhas.length;
+  const now = new Date();
+  const filename = reportFileName(fonte, formato, now);
+  let bytes: Uint8Array;
+  if (formato === "csv") {
+    bytes = new TextEncoder().encode(buildReportCsv(dados));
+  } else {
+    const { data: emp } = await ctx.admin
+      .from("empresa_config")
+      .select("nome_empresa, cnpj, telefone, endereco")
+      .eq("organization_id", ctx.orgId)
+      .maybeSingle();
+    const { data: org } = await ctx.admin
+      .from("organizations")
+      .select("name")
+      .eq("id", ctx.orgId)
+      .maybeSingle();
+    const periodo = args.data_inicio || args.data_fim
+      ? `Período: ${args.data_inicio || "início"} a ${args.data_fim || "hoje"}`
+      : "Período: todos os registros";
+    if (!ctx.reportPdfCtor) {
+      throw new Error("Não consegui gerar o PDF agora. Peça em CSV ou tente novamente em instantes.");
+    }
+    bytes = buildReportPdfBytes(ctx.reportPdfCtor, dados, {
+      empresaNome: emp?.nome_empresa || org?.name || "Empresa",
+      empresaDetalhes: [
+        [emp?.cnpj ? `CNPJ: ${emp.cnpj}` : "", emp?.telefone ? `Tel: ${emp.telefone}` : ""]
+          .filter(Boolean)
+          .join("  |  "),
+        emp?.endereco || "",
+      ],
+      periodoLabel: periodo,
+      emitidoEm: now.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }),
+    });
+  }
+  const arquivo = await uploadReportFile(ctx.admin, {
+    orgId: ctx.orgId,
+    userId: ctx.userId,
+    filename,
+    formato,
+    bytes,
+    linhas: linhas.length,
+    totalLinhas,
+    limitado,
+    now,
+  });
+  // Não devolve as linhas junto do arquivo: o cartão basta e o histórico do
+  // chat não carrega a lista inteira nem a URL assinada para o modelo.
+  return {
+    tipo: "consulta",
+    entidade: "relatorio",
+    dados: { fonte, rotulo: dados.rotulo, total_linhas: totalLinhas, limitado },
+    arquivo,
+  };
 }
 
 async function execConsultarIndicadores(args: any, ctx: ExecCtx) {
@@ -1639,7 +1734,7 @@ const queries: QueryEntry[] = [
   { name: "consultar_notas_fiscais", description: "Consulta notas fiscais emitidas por status ou período", permission: "notas_fiscais.read", access: { href: "/fiscal/notas", roles: ROLES_EQUIPE, operation: "leitura" }, exec: execListNotasFiscais, schema: { limit: listLimit, status: optStr, tipo: optStr, data_inicio: dataStr, data_fim: dataStr } },
   { name: "calcular_comissoes", description: "Comissões dos técnicos no período (sem datas, mês corrente)", permission: "comissoes.read", access: { href: "/comissoes", roles: ROLES_ADMIN, operation: "leitura" }, exec: execCalcularComissoes, schema: { data_inicio: dataStr, data_fim: dataStr } },
   { name: "consultar_plano", description: "Plano, assinatura e limites da empresa", permission: "assinatura.read", access: { href: "/assinatura", roles: ROLES_ADMIN, operation: "leitura" }, exec: execConsultarPlano, schema: {} },
-  { name: "gerar_relatorio", description: "Mostra dados de relatório no chat (não gera PDF; PDF/CSV é na tela de Relatórios). Use para pedidos de relatório, listagem completa ou exportação", permission: "relatorios.read", access: { href: "/relatorios", roles: ROLES_TODOS, operation: "leitura" }, exec: execGerarRelatorio, schema: { fonte: { ...optStr, enum: [...RELATORIO_FONTES], description: "fonte do relatório; sem fonte citada, deixe fora (padrão vendas)" }, colunas: { ...optStr, description: "colunas separadas por vírgula; se não souber os nomes internos, deixe fora que o sistema escolhe as principais" }, data_inicio: dataStr, data_fim: dataStr, limite: { type: "number", min: 1, max: 500, description: "máximo de linhas no chat" } } },
+  { name: "gerar_relatorio", description: "Relatório no chat ou arquivo PDF/CSV para baixar no próprio chat. Use para pedidos de relatório, listagem completa ou exportação; se pedirem PDF, CSV, planilha ou arquivo, preencha formato", permission: "relatorios.read", access: { href: "/relatorios", roles: ROLES_TODOS, operation: "leitura" }, exec: execGerarRelatorio, schema: { fonte: { ...optStr, enum: [...RELATORIO_FONTES], description: "fonte do relatório; sem fonte citada, deixe fora (padrão vendas)" }, formato: { ...optStr, enum: ["texto", "pdf", "csv"], description: "pdf ou csv quando pedirem arquivo para baixar; sem pedido de arquivo, deixe fora" }, colunas: { ...optStr, description: "colunas separadas por vírgula; se não souber os nomes internos, deixe fora que o sistema escolhe as principais" }, filtro_campo: { ...optStr, description: "campo do filtro citado pelo usuário; se não souber o nome interno, deixe fora" }, filtro_operador: { ...optStr, enum: ["eq", "neq", "gt", "gte", "lt", "lte", "ilike"], description: "eq igual, ilike contém; sem certeza, deixe fora" }, filtro_valor: { ...optStr, description: "valor do filtro como o usuário falou, ex.: despesa, pago, Cristalina" }, data_inicio: dataStr, data_fim: dataStr, limite: { type: "number", min: 1, max: 5000, description: "máximo de linhas; PDF até 1000, CSV até 5000, texto até 500" } } },
   { name: "consultar_indicadores", description: "Indicadores operacionais da oficina", permission: "oficina.read", access: { href: "/workshop/live", roles: ROLES_TODOS, operation: "leitura" }, exec: execConsultarIndicadores, schema: {} },
 ];
 

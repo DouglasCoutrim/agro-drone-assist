@@ -39,9 +39,22 @@ export function useCopilotChatOpen() {
   return useSyncExternalStore(subscribe, isCopilotChatOpen, () => false);
 }
 
+/** Arquivo gerado pelo Copiloto para baixar no chat (link assinado curto). */
+export interface CopilotFile {
+  nome: string;
+  formato: "pdf" | "csv";
+  tamanho_bytes: number;
+  url: string;
+  expira_em: string;
+  linhas: number;
+  total_linhas: number;
+  limitado: boolean;
+}
+
 export interface CopilotMessage {
   role: "user" | "assistant";
   content: string;
+  arquivo?: CopilotFile;
 }
 
 export interface CopilotScreenRecord {

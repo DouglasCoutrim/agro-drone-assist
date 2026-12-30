@@ -10,10 +10,11 @@ import { AgentConfirmationDialog } from "@/components/ai/AgentConfirmationDialog
 import { AgentMissingFields } from "@/components/ai/AgentMissingFields";
 import { AgentActionResult } from "@/components/ai/AgentActionResult";
 import { AgentActionError } from "@/components/ai/AgentActionError";
+import { AgentFileCard } from "@/components/ai/AgentFileCard";
 import { CopilotMessageContent } from "@/components/ai/CopilotMessageContent";
 import { getAction, type ActionDefinition } from "@/lib/ai-agent-actions";
 import copilotMascot from "@/assets/copilot-mascot.gif";
-import { getCopilotMessages, setCopilotMessages, getCopilotScreenRecord } from "@/lib/copilot-chat";
+import { getCopilotMessages, setCopilotMessages, getCopilotScreenRecord, type CopilotFile } from "@/lib/copilot-chat";
 import { functionErrorMessage } from "@/lib/function-error";
 import {
   copilotBusyLabel,
@@ -22,7 +23,7 @@ import {
   sanitizeCopilotText,
 } from "@/lib/copilot-presentation";
 
-type Message = { role: "user" | "assistant"; content: string };
+type Message = { role: "user" | "assistant"; content: string; arquivo?: CopilotFile };
 
 type ViewState =
   | "chat"
@@ -184,12 +185,24 @@ export function CopilotChat({
     }
 
     if (["conversa", "consulta", "nao_encontrado", "ja_executada", "ja_em_andamento"].includes(data.type)) {
+      const rawArquivo = data.data?.arquivo;
+      const arquivo: CopilotFile | undefined =
+        rawArquivo &&
+        typeof rawArquivo.nome === "string" &&
+        (rawArquivo.formato === "pdf" || rawArquivo.formato === "csv") &&
+        typeof rawArquivo.url === "string" &&
+        rawArquivo.url.startsWith("https://")
+          ? rawArquivo
+          : undefined;
       setState((s) => ({
         ...s,
         busy: false,
         view: "chat",
         lastFailedMessage: null,
-        messages: [...s.messages, { role: "assistant", content: data.answer || "Concluído." }],
+        messages: [
+          ...s.messages,
+          { role: "assistant", content: data.answer || "Concluído.", ...(arquivo ? { arquivo } : {}) },
+        ],
       }));
       return;
     }
@@ -610,8 +623,15 @@ export function CopilotChat({
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center" aria-hidden="true">
                   {showAvatar && <img src={copilotMascot} alt="" className="h-7 w-7 object-contain" />}
                 </span>
-                <div className="min-w-0 max-w-[calc(100%-2.25rem)] rounded-2xl rounded-tl-md border border-border/80 bg-card px-3.5 py-2.5 shadow-sm sm:max-w-[86%]">
-                  <CopilotMessageContent content={message.content} />
+                <div className="min-w-0 max-w-[calc(100%-2.25rem)] sm:max-w-[86%]">
+                  <div className="rounded-2xl rounded-tl-md border border-border/80 bg-card px-3.5 py-2.5 shadow-sm">
+                    <CopilotMessageContent content={message.content} />
+                  </div>
+                  {message.arquivo && (
+                    <div className="mt-2">
+                      <AgentFileCard arquivo={message.arquivo} />
+                    </div>
+                  )}
                 </div>
               </div>
             );

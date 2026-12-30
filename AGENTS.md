@@ -105,6 +105,18 @@ automaticamente ao salvar.
   reexecutar. Índice único parcial na migration
   `drizzle/migrations/0037_copiloto_pendentes_idempotencia.sql` (que também
   versiona `ai_agent_pending_actions`); ordem de deploy no arquivo.
+- **Arquivo de relatório no chat (Lote 2, 2026-12-30)**: `gerar_relatorio`
+  aceita `formato` texto/pdf/csv e filtro validado contra o catálogo da fonte.
+  PDF/CSV são gerados no servidor (`_shared/copilot-report-file.ts`, jsPDF
+  injetado pela `livreos-agent`) a partir da RPC chamada com o JWT do usuário,
+  com a mesma permissão da tela e da fonte, e entregues em cartão de arquivo
+  com URL assinada de 15 minutos do bucket privado `copiloto-arquivos`
+  (migration 0038, sem policy para anon/authenticated, caminho
+  `{organization_id}/{user_id}/{uuid}`, limpeza oportunista após 24h).
+  Limites: texto 500 linhas, PDF 1.000, CSV 5.000, arquivo até 5 MB; relatório
+  maior volta parcial com aviso, nunca promete o que não gerou. Auditoria
+  grava só formato/tamanho/linhas, nunca URL nem caminho. Não mandar o usuário
+  para a tela Relatórios para baixar o que o chat já gera.
 - **Preview nunca executa e é fiel**: funções `prev*` só leem e montam
   `{ summary, warnings }` com tudo que será gravado — itens e total em
   venda/orçamento (preço do catálogo), antes → depois em edição, saldo

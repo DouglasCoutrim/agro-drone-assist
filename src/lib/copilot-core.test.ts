@@ -231,9 +231,10 @@ describe("relatório do Copiloto e erro legível (regressão 2026-12-30)", () =>
     expect(errorMessage(null, "fallback")).toBe("fallback");
   });
 
-  it("prompt avisa que não gera PDF e não inventa causa de erro", () => {
+  it("prompt entrega PDF/CSV no chat e não inventa causa de erro", () => {
     const prompt = buildSystemPrompt({ todayBr: "2026-12-30", catalog: "- gerar_relatorio" });
-    expect(prompt).toContain("NÃO gera PDF");
+    expect(prompt).toContain("formato pdf ou csv");
+    expect(prompt).toContain("Nunca mande o usuário para a tela Relatórios");
     expect(prompt).toContain("Nunca invente causa de erro");
   });
 
@@ -242,7 +243,7 @@ describe("relatório do Copiloto e erro legível (regressão 2026-12-30)", () =>
     expect(prompt).toContain("Nunca cite nome interno de ação");
     expect(prompt).toContain("nunca use jargão como backend");
     expect(prompt).toContain("Não mande o usuário para outra tela sem antes oferecer");
-    expect(prompt).toContain("Nunca prometa entregar arquivo no chat");
+    expect(prompt).toContain("nunca prometa formato diferente do pedido");
   });
 
   it("fonte do relatório tem enum fechado; fonte inventada é rejeitada", () => {
