@@ -35,6 +35,15 @@ const FIELD_LABELS: Record<string, string> = {
   nome_fantasia: "Nome fantasia",
   cliente: "Cliente",
   cliente_nome: "Cliente",
+  cliente_ref: "Cliente (nome, telefone ou documento)",
+  tecnico_ref: "Técnico (nome ou e-mail)",
+  fornecedor_ref: "Fornecedor (nome ou CNPJ)",
+  os_ref: "OS (número ou equipamento)",
+  conta_ref: "Conta (descrição)",
+  item_ref: "Produto (descrição ou código)",
+  lancamento_ref: "Lançamento (descrição)",
+  venda_ref: "Venda (número ou cliente)",
+  registro_ref: "Registro (nome, número ou código)",
   tecnico: "Técnico",
   fornecedor: "Fornecedor",
   telefone: "Telefone",
@@ -190,7 +199,7 @@ export function formatCopilotValue(value: unknown, key = ""): string {
     if (value.length === 0) return "Nenhum item";
     const primitives = value.filter((item) => ["string", "number", "boolean"].includes(typeof item));
     if (primitives.length === value.length) {
-      return primitives.slice(0, 6).map((item) => formatCopilotValue(item, key)).join(", ");
+      return primitives.slice(0, 30).map((item) => formatCopilotValue(item, key)).join(", ");
     }
     return `${value.length} item(ns)`;
   }

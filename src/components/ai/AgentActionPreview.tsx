@@ -22,7 +22,7 @@ export function AgentActionPreview({ preview, action, onConfirm, onEdit, onCance
         hour: "2-digit",
         minute: "2-digit",
       });
-  const entries = presentationEntries(preview.summary, 10);
+  const entries = presentationEntries(preview.summary, 30);
   const warnings = preview.warnings.map((warning) => sanitizeCopilotText(warning)).filter(Boolean);
 
   return (

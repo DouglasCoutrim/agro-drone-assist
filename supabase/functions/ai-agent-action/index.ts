@@ -2,15 +2,13 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { corsHeaders } from "../_shared/cors.ts";
 import { copilotHabilitado } from "../_shared/copilot-gate.ts";
-import { verificarAcessoUsuario } from "../_shared/user-access.ts";
 import {
   getAction,
   validateArgs,
   hashPayload,
   getUserOrg,
-  checkPermission,
-  checkPlanLimit,
 } from "../_shared/actions.ts";
+import { loadCopilotAccessContext, decideCopilotAccess } from "../_shared/copilot-access.ts";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -42,12 +40,8 @@ serve(async (req) => {
       return json({ error: "O LivreOS Copiloto não está habilitado nesta empresa." }, 403);
     }
 
-    // Executar ação do Copiloto é escrita operacional: empresa bloqueada,
-    // cancelada ou com trial vencido não executa, mesmo com ação confirmada.
-    const acesso = await verificarAcessoUsuario(admin, user.id, orgId, {
-      allowedRoles: ["admin", "tecnico", "consulta"],
-    });
-    if (!acesso.allowed) return json({ error: acesso.message }, 403);
+    // Permissão igual à da tela é revalidada abaixo, por ação, antes de executar.
+    const accessCtx = await loadCopilotAccessContext(admin, user.id, orgId);
 
     const body = await req.json();
     const { action_id, action_name } = body;
@@ -78,13 +72,14 @@ serve(async (req) => {
     }
 
     if (pending.status === "executed") {
-      return json({ error: "Ação já foi executada anteriormente" }, 409);
+      // Executar duas vezes (retry/duplo toque) não repete a mutação.
+      return json({ ok: true, status: "executed", action_id, ja_executada: true });
     }
     if (pending.status === "cancelled") return json({ error: "Ação foi cancelada" }, 409);
     if (pending.status === "failed") return json({ error: "Ação falhou anteriormente" }, 409);
     if (pending.status === "expired") return json({ error: "Ação expirada" }, 410);
     if (pending.status !== "confirmed") {
-      return json({ error: "Ação não está confirmada para execução" }, 409);
+      return json({ error: "Esta ação ainda não foi confirmada." }, 409);
     }
 
     // Idempotência: nunca executa duas vezes a mesma chave.
@@ -100,27 +95,26 @@ serve(async (req) => {
     }
 
     const actionDef = getAction(action_name);
-    if (!actionDef) return json({ error: `Ação desconhecida: ${action_name}` }, 400);
+    if (!actionDef) return json({ error: "Não reconheci esta ação." }, 400);
     if (pending.action_name !== action_name) {
       return json({ error: "Nome da ação não confere com a ação pendente" }, 400);
     }
 
-    const hasPerm = await checkPermission(admin, user.id, actionDef.permission);
-    if (!hasPerm) {
+    const accessDecision = decideCopilotAccess(accessCtx, actionDef.access);
+    if (!accessDecision.allowed) {
       await admin
         .from("ai_agent_pending_actions")
-        .update({ status: "failed", error_message: "Permissão insuficiente", updated_at: new Date().toISOString() })
+        .update({ status: "failed", error_message: accessDecision.message, updated_at: new Date().toISOString() })
         .eq("id", action_id);
-      return json({ error: `Permissão necessária: ${actionDef.permission}` }, 403);
-    }
-
-    const planOk = await checkPlanLimit(admin, orgId);
-    if (!planOk.ok) {
-      await admin
-        .from("ai_agent_pending_actions")
-        .update({ status: "failed", error_message: planOk.message, updated_at: new Date().toISOString() })
-        .eq("id", action_id);
-      return json({ error: planOk.message }, 403);
+      await admin.from("ai_agent_audit").insert({
+        organization_id: orgId,
+        user_id: user.id,
+        action: action_name,
+        model: "agent-action",
+        status: "blocked",
+        details: { pending_action_id: action_id, motivo: accessDecision.reason, origem: "copiloto" },
+      });
+      return json({ error: accessDecision.message }, 403);
     }
 
     const validation = validateArgs(actionDef.schema, pending.payload);
@@ -178,6 +172,7 @@ serve(async (req) => {
           idempotency_key: pending.idempotency_key,
           risk_level: actionDef.risk,
           duration_ms: durationMs,
+          origem: "copiloto",
           result_summary: typeof result === "object" && result !== null
             ? { id: (result as any).id ?? null, entidade: (result as any).entidade ?? null }
             : null,
@@ -205,6 +200,7 @@ serve(async (req) => {
           idempotency_key: pending.idempotency_key,
           risk_level: actionDef.risk,
           duration_ms: durationMs,
+          origem: "copiloto",
           error: errorMessage,
         },
       });

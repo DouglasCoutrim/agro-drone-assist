@@ -48,6 +48,13 @@ interface CopilotState {
   actionError: string | null;
   missingFieldsArgs: Record<string, any> | null;
   clarifyOptions: { action: string; description: string }[] | null;
+  disambiguation: {
+    action: string;
+    field: string;
+    itemIndex?: number;
+    args: Record<string, any>;
+    candidates: { id: string; label: string; detail: string }[];
+  } | null;
 }
 
 const GREETING =
@@ -81,6 +88,7 @@ export function CopilotChat({
     actionError: null,
     missingFieldsArgs: null,
     clarifyOptions: null,
+    disambiguation: null,
   });
   const location = useLocation();
   const avisoModeloMostrado = useRef(false);
@@ -106,7 +114,7 @@ export function CopilotChat({
       el.scrollTop = el.scrollHeight;
     });
     return () => cancelAnimationFrame(frame);
-  }, [state.messages, state.busy, state.view, state.clarifyOptions]);
+  }, [state.messages, state.busy, state.view, state.clarifyOptions, state.disambiguation]);
 
   // Entrada cresce até um teto e depois rola por dentro.
   useEffect(() => {
@@ -153,7 +161,29 @@ export function CopilotChat({
       return;
     }
 
-    if (data.type === "conversa" || data.type === "consulta") {
+    if (data.type === "desambiguacao" && Array.isArray(data.candidates)) {
+      setState((s) => ({
+        ...s,
+        busy: false,
+        view: "chat",
+        lastFailedMessage: null,
+        clarifyOptions: null,
+        disambiguation: {
+          action: data.action,
+          field: data.field,
+          itemIndex: typeof data.item_index === "number" ? data.item_index : undefined,
+          args: data.args ?? {},
+          candidates: data.candidates,
+        },
+        messages: [
+          ...s.messages,
+          { role: "assistant", content: data.answer || "Encontrei mais de um registro parecido. Qual deles é?" },
+        ],
+      }));
+      return;
+    }
+
+    if (["conversa", "consulta", "nao_encontrado", "ja_executada", "ja_em_andamento"].includes(data.type)) {
       setState((s) => ({
         ...s,
         busy: false,
@@ -246,6 +276,7 @@ export function CopilotChat({
         busyLabel: copilotBusyLabel("chat"),
         view: "chat",
         clarifyOptions: null,
+        disambiguation: null,
         messages: retry ? baseMessages : [...s.messages, { role: "user", content: message }],
         actionError: null,
         actionResult: null,
@@ -331,6 +362,58 @@ export function CopilotChat({
       }
     },
     [state.actionName, applyAgentResponse],
+  );
+
+  const handleCandidateChoose = useCallback(
+    async (candidate: { id: string; label: string; detail: string }) => {
+      const dis = state.disambiguation;
+      if (!dis || state.busy) return;
+      const args: Record<string, any> = { ...dis.args };
+      if (typeof dis.itemIndex === "number" && typeof args.itens === "string") {
+        try {
+          const itens = JSON.parse(args.itens);
+          if (Array.isArray(itens) && itens[dis.itemIndex]) {
+            itens[dis.itemIndex] = { ...itens[dis.itemIndex], [dis.field]: candidate.id, nome_produto: candidate.label };
+            args.itens = JSON.stringify(itens);
+          }
+        } catch {
+          /* itens inválidos são barrados pelo servidor */
+        }
+      } else {
+        args[dis.field] = candidate.id;
+      }
+      setState((s) => ({
+        ...s,
+        busy: true,
+        busyLabel: copilotBusyLabel("chat"),
+        disambiguation: null,
+        messages: [
+          ...s.messages,
+          { role: "user", content: candidate.detail ? `${candidate.label} (${candidate.detail})` : candidate.label },
+        ],
+      }));
+      // Mesmo caminho dos campos faltantes: continuação sem passar pelo modelo.
+      setState((s) => ({ ...s, actionName: dis.action }));
+      try {
+        const { data, error } = await supabase.functions.invoke("livreos-agent", {
+          body: { action_name: dis.action, action_args: args },
+        });
+        if (error || data?.error) {
+          const errMsg = sanitizeCopilotText(
+            data?.error || (await functionErrorMessage(error, "Não consegui continuar com esse registro.")),
+          );
+          setState((s) => ({ ...s, busy: false, view: "error", actionError: errMsg, lastFailedMessage: null }));
+          return;
+        }
+        applyAgentResponse(data);
+      } catch (err: any) {
+        const errMsg = sanitizeCopilotText(
+          await functionErrorMessage(err, "Não consegui continuar com esse registro."),
+        );
+        setState((s) => ({ ...s, busy: false, view: "error", actionError: errMsg, lastFailedMessage: null }));
+      }
+    },
+    [state.disambiguation, state.busy, applyAgentResponse],
   );
 
   const handleConfirmAction = useCallback(() => {
@@ -561,6 +644,27 @@ export function CopilotChat({
                   onClick={() => void send(`Quero: ${sanitizeCopilotText(option.description)}`)}
                 >
                   {sanitizeCopilotText(option.description)}
+                </Button>
+              ))}
+            </div>
+          )}
+
+          {state.disambiguation && state.view === "chat" && !state.busy && (
+            <div className="ml-9 grid gap-2">
+              {state.disambiguation.candidates.map((candidate) => (
+                <Button
+                  key={candidate.id}
+                  type="button"
+                  variant="outline"
+                  className="min-h-11 justify-start whitespace-normal rounded-xl bg-card px-3 py-2 text-left text-sm font-medium"
+                  onClick={() => void handleCandidateChoose(candidate)}
+                >
+                  <span>
+                    {candidate.label}
+                    {candidate.detail && (
+                      <span className="block text-xs font-normal text-muted-foreground">{candidate.detail}</span>
+                    )}
+                  </span>
                 </Button>
               ))}
             </div>
