@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AgentActionError } from "./AgentActionError";
+import { AgentFileCard, formatFileSize } from "./AgentFileCard";
 import { AgentActionPreview } from "./AgentActionPreview";
 import { AgentActionResult } from "./AgentActionResult";
 import { AgentConfirmationDialog } from "./AgentConfirmationDialog";
@@ -120,5 +121,38 @@ describe("cartões do Copiloto", () => {
     expect(button.disabled).toBe(false);
     fireEvent.click(button);
     expect(onConfirm).toHaveBeenCalledWith("CONFIRMAR");
+  });
+});
+
+describe("cartão de arquivo do Copiloto", () => {
+  it("mostra nome, formato, tamanho, registros e baixar com alvo tocável", () => {
+    const { container } = render(
+      <AgentFileCard
+        arquivo={{
+          nome: "relatorio-vendas-2026-12-30.pdf",
+          formato: "pdf",
+          tamanho_bytes: 2048,
+          url: "https://example.supabase.co/storage/v1/object/sign/copiloto-arquivos/x.pdf?token=abc",
+          expira_em: "2026-12-30T15:15:00-03:00",
+          linhas: 12,
+          total_linhas: 12,
+          limitado: false,
+        }}
+      />,
+    );
+    expect(screen.getByText("relatorio-vendas-2026-12-30.pdf")).toBeTruthy();
+    expect(container.textContent).toContain("PDF");
+    expect(container.textContent).toContain("2 KB");
+    expect(container.textContent).toContain("12 registro(s)");
+    expect(container.textContent).toContain("Link vale até");
+    const baixar = screen.getByRole("link", { name: /Baixar PDF/ });
+    expect(baixar.getAttribute("href")).toContain("token=abc");
+    expect(baixar.className).toContain("min-h-11");
+  });
+
+  it("formata tamanho em português", () => {
+    expect(formatFileSize(512)).toBe("512 B");
+    expect(formatFileSize(1536)).toContain("KB");
+    expect(formatFileSize(2 * 1024 * 1024)).toContain("MB");
   });
 });
