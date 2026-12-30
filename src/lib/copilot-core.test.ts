@@ -226,6 +226,14 @@ describe("relatório do Copiloto e erro legível (regressão 2026-12-30)", () =>
     expect(prompt).toContain("Nunca invente causa de erro");
   });
 
+  it("prompt proíbe bastidor na resposta e mandar para outra tela sem oferecer caminho", () => {
+    const prompt = buildSystemPrompt({ todayBr: "2026-12-30", catalog: "- gerar_relatorio" });
+    expect(prompt).toContain("Nunca cite nome interno de ação");
+    expect(prompt).toContain("nunca use jargão como backend");
+    expect(prompt).toContain("Não mande o usuário para outra tela sem antes oferecer");
+    expect(prompt).toContain("Nunca prometa entregar arquivo no chat");
+  });
+
   it("fonte do relatório tem enum fechado; fonte inventada é rejeitada", () => {
     const schema = getAction("gerar_relatorio")!.schema;
     expect(schema.fonte.enum).toContain("vendas");

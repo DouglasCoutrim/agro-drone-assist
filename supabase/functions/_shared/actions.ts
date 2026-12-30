@@ -590,7 +590,7 @@ async function execGerarRelatorio(args: any, ctx: ExecCtx) {
   const validas = pedidas.filter((c) => catalogo.includes(c));
   const colunas = validas.length ? validas : catalogo.slice(0, 6);
   if (!colunas.length) {
-    throw new Error("Não consegui montar esse relatório agora. Tente pela tela de Relatórios.");
+    throw new Error("Não consegui montar esse relatório agora. Tente novamente em instantes.");
   }
   const limite = Math.min(Math.max(Number(args.limite) || 100, 1), 500);
   const rpc = await ctx.caller.rpc("gerar_relatorio", {

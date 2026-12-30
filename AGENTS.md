@@ -115,14 +115,19 @@ automaticamente ao salvar.
   empresa, segmentos configurados, plano, usuário/papel e catálogo filtrado
   por permissão com descrição e enums. Auditoria grava confiança, tokens
   (`input_tokens`/`output_tokens`) e metadados, sem a mensagem nem args.
-- **Janela de chat, não página**: o Copiloto abre numa janelinha flutuante
-  (`CopilotChatPopup` + `CopilotChat`) controlada pelo estado global
-  `src/lib/copilot-chat.ts` (`openCopilotChat`/`closeCopilotChat`,
-  `useCopilotChatOpen`). O mascote `src/assets/copilot-mascot.gif` é o botão
-  flutuante (`FloatingCopilotButton`) e o ícone do Copiloto; o item do menu
-  (`NavModules`, `feature: "copilot"`) chama `openCopilotChat()` em vez de
-  navegar. `/copiloto` só abre a janela e redireciona para `/dashboard` (ou
-  mostra “Copiloto não habilitado”); não recriar uma página de chat.
+- **Chat sobre a tela, não página**: o Copiloto abre em tela cheia no celular
+  e em painel lateral largo no desktop (`CopilotChatPopup` + `CopilotChat`),
+  controlado pelo estado global `src/lib/copilot-chat.ts`
+  (`openCopilotChat`/`closeCopilotChat`, `useCopilotChatOpen`). O mascote
+  `src/assets/copilot-mascot.gif` é o botão flutuante (`FloatingCopilotButton`)
+  e o ícone do Copiloto; o item do menu (`NavModules`, `feature: "copilot"`)
+  chama `openCopilotChat()` em vez de navegar. `/copiloto` só abre o chat e
+  redireciona para `/dashboard` (ou mostra “Copiloto não habilitado”); não
+  recriar uma página de chat nem voltar à janelinha parcial que cobria ações
+  da tela atrás. Texto do chat nunca expõe nome interno de ação/campo, UUID,
+  JSON cru ou jargão; a tradução para português claro mora em
+  `src/lib/copilot-presentation.ts` e o markdown é renderizado por
+  `CopilotMessageContent`.
 
 ### Observações técnicas
 
