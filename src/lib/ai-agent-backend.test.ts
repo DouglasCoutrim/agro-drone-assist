@@ -5,8 +5,6 @@ import {
   validateArgs,
   hashPayload,
   getUserOrg,
-  checkPermission,
-  checkPlanLimit,
 } from "../../supabase/functions/_shared/actions.ts";
 
 type QueryCall = { table: string; method: string };
@@ -97,11 +95,22 @@ describe("catálogo do backend — invariantes de segurança", () => {
     }
   });
 
-  it("ações de consulta não declaram permissões de mutação", () => {
+  it("toda ação declara acesso igual ao da tela (href, papéis, operação)", () => {
     for (const action of listActions()) {
+      expect(action.access.href.startsWith("/"), action.name).toBe(true);
+      expect(action.access.roles.length, action.name).toBeGreaterThan(0);
       if (QUERY_ACTIONS.has(action.name)) {
-        expect(action.permission.startsWith("acesso_"), action.name).toBe(true);
+        expect(action.access.operation, action.name).toBe("leitura");
+      } else {
+        // Consulta nunca muta pelo Copiloto.
+        expect(action.access.roles, action.name).not.toContain("consulta");
       }
+    }
+  });
+
+  it("nenhuma ação usa as flags legadas acesso_* como permissão", () => {
+    for (const action of listActions()) {
+      expect(action.permission.startsWith("acesso_"), action.name).toBe(false);
     }
   });
 });
@@ -164,50 +173,6 @@ describe("getUserOrg", () => {
   });
 });
 
-describe("checkPermission", () => {
-  it("usa os padrões do app quando não há linha em user_permissions", async () => {
-    const { admin } = mockAdmin({});
-    await expect(checkPermission(admin, "u1", "acesso_clientes")).resolves.toBe(true);
-    await expect(checkPermission(admin, "u1", "acesso_financeiro")).resolves.toBe(false);
-  });
-
-  it("respeita a linha de permissões do usuário", async () => {
-    const { admin } = mockAdmin({ user_permissions: { acesso_financeiro: true } });
-    await expect(checkPermission(admin, "u1", "recebimento.registrar")).resolves.toBe(true);
-  });
-
-  it("mapeia permissões de ação para a coluna correta", async () => {
-    const { admin } = mockAdmin({ user_permissions: { acesso_financeiro: false, acesso_os: true } });
-    await expect(checkPermission(admin, "u1", "os.cancelar")).resolves.toBe(true);
-    await expect(checkPermission(admin, "u1", "venda.cancelar")).resolves.toBe(false);
-  });
-
-  it("nega permissão desconhecida", async () => {
-    const { admin } = mockAdmin({});
-    await expect(checkPermission(admin, "u1", "root.acesso_total")).resolves.toBe(false);
-  });
-});
-
-describe("checkPlanLimit", () => {
-  it("bloqueia organização com status blocked", async () => {
-    const { admin } = mockAdmin({ organizations: { status: "blocked", blocked_at: null, active: true } });
-    const res = await checkPlanLimit(admin, "org-1");
-    expect(res.ok).toBe(false);
-  });
-
-  it("libera organização ativa", async () => {
-    const { admin } = mockAdmin({ organizations: { status: "active", blocked_at: null, active: true } });
-    const res = await checkPlanLimit(admin, "org-1");
-    expect(res.ok).toBe(true);
-  });
-
-  it("bloqueia quando a organização não existe", async () => {
-    const { admin } = mockAdmin({});
-    const res = await checkPlanLimit(admin, "org-inexistente");
-    expect(res.ok).toBe(false);
-  });
-});
-
 describe("previews — nunca alteram dados", () => {
   it("prévia de criar_cliente não chama insert/update/delete", async () => {
     const { admin, calls } = mockAdmin();
@@ -241,7 +206,7 @@ describe("previews — nunca alteram dados", () => {
     const action = getAction("criar_ordem_servico")!;
     await expect(
       action.preview({ cliente_id: "c-de-outra-org", descricao_problema: "hélice" }, ctxOf(admin)),
-    ).rejects.toThrow(/Cliente não encontrado/);
+    ).rejects.toThrow(/Não encontrei esse cliente/);
     expect(calls).toEqual([]);
   });
 
@@ -250,6 +215,6 @@ describe("previews — nunca alteram dados", () => {
     const action = getAction("excluir_registro")!;
     await expect(
       action.preview({ tabela: "organizations", registro_id: "x" }, ctxOf(admin)),
-    ).rejects.toThrow(/não permitida/);
+    ).rejects.toThrow(/não pode ser excluído/);
   });
 });

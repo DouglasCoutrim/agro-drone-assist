@@ -2,7 +2,8 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { corsHeaders } from "../_shared/cors.ts";
 import { copilotHabilitado } from "../_shared/copilot-gate.ts";
-import { getAction, hashPayload, getUserOrg, checkPermission, checkPlanLimit } from "../_shared/actions.ts";
+import { getAction, hashPayload, getUserOrg } from "../_shared/actions.ts";
+import { loadCopilotAccessContext, decideCopilotAccess } from "../_shared/copilot-access.ts";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -63,15 +64,26 @@ serve(async (req) => {
       return json({ error: "Ação expirada. Não pode ser confirmada." }, 410);
     }
 
-    // Verificar status
+    // Confirmar duas vezes (duplo toque/retry) é idempotente: já confirmada
+    // ou executada responde sucesso sem executar de novo.
+    if (pending.status === "confirmed" || pending.status === "executing" || pending.status === "executed") {
+      return json({
+        ok: true,
+        status: pending.status,
+        action_id,
+        action_name: pending.action_name,
+        ja_confirmada: true,
+        message: "Ação já confirmada.",
+      });
+    }
     if (pending.status !== "awaiting_confirmation") {
-      return json({ error: `Ação não está aguardando confirmação (status: ${pending.status})` }, 409);
+      return json({ error: "Esta ação não está mais aguardando confirmação." }, 409);
     }
 
     // Validar que a ação existe no catálogo
     const actionDef = getAction(pending.action_name);
     if (!actionDef) {
-      return json({ error: `Ação desconhecida: ${pending.action_name}` }, 400);
+      return json({ error: "Não reconheci esta ação." }, 400);
     }
 
     // Para ações críticas, exigir confirmação digitada "CONFIRMAR"
@@ -79,24 +91,23 @@ serve(async (req) => {
       return json({ error: "Esta ação crítica requer digitar CONFIRMAR para confirmar" }, 400);
     }
 
-    // Revalidar permissão
-    const hasPerm = await checkPermission(admin, user.id, actionDef.permission);
-    if (!hasPerm) {
+    // Revalidar permissão igual à da tela (papel, tela bloqueada, empresa, plano)
+    const accessCtx = await loadCopilotAccessContext(admin, user.id, orgId);
+    const accessDecision = decideCopilotAccess(accessCtx, actionDef.access);
+    if (!accessDecision.allowed) {
       await admin
         .from("ai_agent_pending_actions")
-        .update({ status: "failed", error_message: "Permissão insuficiente", updated_at: new Date().toISOString() })
+        .update({ status: "failed", error_message: accessDecision.message, updated_at: new Date().toISOString() })
         .eq("id", action_id);
-      return json({ error: `Permissão necessária: ${actionDef.permission}` }, 403);
-    }
-
-    // Revalidar limite do plano
-    const planOk = await checkPlanLimit(admin, orgId);
-    if (!planOk.ok) {
-      await admin
-        .from("ai_agent_pending_actions")
-        .update({ status: "failed", error_message: planOk.message, updated_at: new Date().toISOString() })
-        .eq("id", action_id);
-      return json({ error: planOk.message }, 403);
+      await admin.from("ai_agent_audit").insert({
+        organization_id: orgId,
+        user_id: user.id,
+        action: pending.action_name,
+        model: "agent-confirm",
+        status: "blocked",
+        details: { pending_action_id: action_id, motivo: accessDecision.reason, origem: "copiloto" },
+      });
+      return json({ error: accessDecision.message }, 403);
     }
 
     // Verificar hash do payload (não foi alterado entre a prévia e a confirmação)
@@ -138,6 +149,7 @@ serve(async (req) => {
         idempotency_key: pending.idempotency_key,
         risk_level: actionDef.risk,
         requires_typed_confirmation: Boolean(actionDef.requiresTypedConfirmation),
+        origem: "copiloto",
       },
     });
 

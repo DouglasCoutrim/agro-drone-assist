@@ -279,7 +279,7 @@ export function buildSystemPrompt(ctx: PromptContext): string {
     lines.push(`Usuário: ${[ctx.userName, ctx.userRole && `papel ${ctx.userRole}`].filter(Boolean).join(", ")}.`);
   }
   if (ctx.allowedPermissions?.length) {
-    lines.push(`Áreas que este usuário pode acessar: ${ctx.allowedPermissions.join(", ")}. Só escolha ações dessa lista; se o pedido estiver fora, use action: null e explique.`);
+    lines.push(`Telas que este usuário pode acessar: ${ctx.allowedPermissions.join(", ")}. O catálogo abaixo já vem filtrado por essa permissão; se o pedido estiver fora dele, use action: null e explique sem citar permissão.`);
   }
   if (ctx.screen) {
     const record = ctx.screen.entity && ctx.screen.recordId
@@ -300,7 +300,7 @@ export function buildSystemPrompt(ctx: PromptContext): string {
     '{"action": "nome_da_acao_ou_null", "args": {parametro: valor}, "confidence": 0.0-1.0, "alternatives": ["outra_acao_plausivel"], "response": "texto para o usuário em português"}',
     "",
     "Regras:",
-    "- Nunca invente valores nem IDs. Se um parâmetro não estiver na conversa, no histórico ou no contexto da tela, deixe-o fora de args.",
+    "- Nunca invente valores nem IDs. Para identificar cliente, OS, produto, conta ou outro registro, use o campo de referência (terminado em _ref) com o nome, número, telefone ou documento exatamente como o usuário falou; o sistema resolve para o registro certo e pergunta se houver mais de um. Campo terminado em _id só com id vindo do contexto da tela. Se um parâmetro não estiver na conversa, no histórico ou no contexto da tela, deixe-o fora de args.",
     "- confidence é sua certeza real na ação escolhida. Se estiver em dúvida entre duas ações, confidence abaixo de 0.6 e liste a outra em alternatives.",
     "- Use somente os valores de enum listados nos campos. Datas sempre em AAAA-MM-DD; período citado (\"este mês\", \"em novembro\", \"até o final de dezembro\") vira data_inicio/data_fim nas ações que aceitam; sem período citado, deixe as datas fora de args.",
     "- Em consultas, preencha os filtros que o usuário citou (busca por nome/texto, status, período, vencimento). Não liste tudo quando ele pediu algo específico.",

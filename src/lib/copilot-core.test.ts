@@ -12,7 +12,8 @@ import {
   auditDetails,
   errorMessage,
 } from "../../supabase/functions/_shared/copilot-core.ts";
-import { getAction, listActions, validateArgs, canUseAction } from "../../supabase/functions/_shared/actions.ts";
+import { getAction, listActions, validateArgs } from "../../supabase/functions/_shared/actions.ts";
+import { decideCopilotAccess } from "../../supabase/functions/_shared/copilot-access.ts";
 
 const VALID = new Set(["listar_clientes", "criar_cliente", "consultar_ordens_servico"]);
 
@@ -197,10 +198,20 @@ describe("catálogo backend — etapa 0 e 1", () => {
   });
 
   it("catálogo filtrável por permissão", () => {
-    const allowed = new Set(["acesso_clientes"]);
-    expect(canUseAction(allowed, "acesso_clientes")).toBe(true);
-    expect(canUseAction(allowed, "acesso_financeiro")).toBe(false);
-    expect(canUseAction(allowed, "clientes.create")).toBe(true);
+    // Permissão igual à tela: Financeiro bloqueado sai do catálogo e do executor.
+    const ctx = {
+      roles: ["tecnico"],
+      blockedHrefs: ["/financeiro"],
+      orgStatus: "active",
+      trialEndsAt: null,
+      isVip: false,
+      cortesiaAte: null,
+      planFeatures: ["contas_receber", "contas_pagar"] as const,
+      maxOsPerMonth: 100,
+    };
+    expect(decideCopilotAccess(ctx as any, getAction("listar_clientes")!.access).allowed).toBe(true);
+    expect(decideCopilotAccess(ctx as any, getAction("consultar_financeiro")!.access).allowed).toBe(false);
+    expect(decideCopilotAccess(ctx as any, getAction("criar_cliente")!.access).allowed).toBe(true);
   });
 
   it("auditoria leva confiança e metadados, sem mensagem", () => {

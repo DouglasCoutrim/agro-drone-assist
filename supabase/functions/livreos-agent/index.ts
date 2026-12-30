@@ -8,11 +8,19 @@ import {
   validateArgs,
   hashPayload,
   getUserOrg,
-  checkPermission,
-  getUserPermissions,
-  canUseAction,
-  checkPlanLimit,
+  deriveIdempotencyKey,
+  pendingReuseDecision,
+  DELETE_TABLE_KIND,
+  type EntityFieldSpec,
 } from "../_shared/actions.ts";
+import {
+  loadCopilotAccessContext,
+  decideCopilotAccess,
+} from "../_shared/copilot-access.ts";
+import {
+  resolveActionEntities,
+  resolveSaleItems,
+} from "../_shared/copilot-entities.ts";
 import {
   resolveCopilotModel,
   parseClassification,
@@ -146,6 +154,8 @@ serve(async (req) => {
     const admin = createClient(url, service);
     const orgId = await getUserOrg(admin, user.id);
     const ctx = { admin, caller, orgId, userId: user.id };
+    // Permissão igual à da tela: papel + telas bloqueadas + empresa + plano.
+    const accessCtx = await loadCopilotAccessContext(admin, user.id, orgId);
 
     const body = await req.json();
     const { message, action_name, action_args, cancel_action, history: rawHistory, screen: rawScreen } = body;
@@ -247,17 +257,15 @@ serve(async (req) => {
 
       // Contexto real: empresa, segmento configurado, plano, usuário, papel
       // e catálogo só com o que este usuário pode executar.
-      const [orgRes, profileRes, roleRes, allowed] = await Promise.all([
+      const [orgRes, profileRes] = await Promise.all([
         admin.from("organizations").select("name, plan, settings").eq("id", orgId).maybeSingle(),
         admin.from("profiles").select("nome").eq("id", user.id).maybeSingle(),
-        admin.from("user_roles").select("role").eq("user_id", user.id).limit(1).maybeSingle(),
-        getUserPermissions(admin, user.id),
       ]);
       const org = orgRes.data as { name?: string; plan?: string; settings?: { segmentos?: unknown } } | null;
       const segments = Array.isArray(org?.settings?.segmentos)
         ? org.settings.segmentos.filter((x: unknown) => typeof x === "string").slice(0, 10)
         : [];
-      const allowedActions = listActions().filter((a) => canUseAction(allowed, a.permission));
+      const allowedActions = listActions().filter((a) => decideCopilotAccess(accessCtx, a.access).allowed);
       const validActions = new Set(allowedActions.map((a) => a.name));
       const catalog = buildActionCatalog(
         allowedActions.map((a) => ({
@@ -279,8 +287,8 @@ serve(async (req) => {
         segments,
         plan: org?.plan ?? null,
         userName: (profileRes.data as { nome?: string } | null)?.nome ?? null,
-        userRole: (roleRes.data as { role?: string } | null)?.role ?? null,
-        allowedPermissions: [...allowed],
+        userRole: accessCtx.roles[0] ?? null,
+        allowedPermissions: [...new Set(allowedActions.map((a) => a.access.href))],
         screen,
         catalog,
       });
@@ -337,43 +345,110 @@ serve(async (req) => {
 
     const actionDef = getAction(chosenAction);
     if (!actionDef) {
-      return json({ error: `Ação não reconhecida: ${chosenAction}` }, 400);
+      return json({ error: "Não reconheci esse pedido. Pode reformular?" }, 400);
     }
 
-    // Permissão real no banco (nunca confia no frontend)
-    const hasPerm = await checkPermission(admin, user.id, actionDef.permission);
-    if (!hasPerm) {
-      await audit(chosenAction, "blocked", { motivo: "Sem permissão", permission: actionDef.permission });
-      return json({
-        error: `Você não tem permissão para executar esta ação (${actionDef.permission}).`,
-        type: "permissao_negada",
-        permission: actionDef.permission,
-      }, 403);
-    }
-
-    // Limite/bloqueio da organização
-    const planOk = await checkPlanLimit(admin, orgId);
-    if (!planOk.ok) {
-      return json({ error: planOk.message, type: "plano_bloqueado" }, 403);
+    // Permissão igual à da tela, revalidada no servidor (nunca confia no front).
+    const accessDecision = decideCopilotAccess(accessCtx, actionDef.access);
+    if (!accessDecision.allowed) {
+      await audit(chosenAction, "blocked", { motivo: accessDecision.reason, origem: "copiloto" });
+      return json({ error: accessDecision.message, type: "permissao_negada" }, 403);
     }
 
     // Sanitiza argumentos: só aceita campos do schema
     const sanitized = coerceArgs(actionDef.schema, pickKnown(actionDef.schema, rawArgs));
 
-    const missing = missingRequired(actionDef.schema, sanitized);
-    if (missing.length > 0) {
+    // Resolução de entidade sem UUID: nome/número/telefone/documento ou
+    // registro aberto na tela viram id interno; ambiguidade pergunta em
+    // botões, nunca chute. Excluir resolve pelo tipo de registro escolhido.
+    const entityFields: EntityFieldSpec[] = chosenAction === "excluir_registro" && sanitized.tabela
+      ? [{
+          field: "registro_id",
+          refField: "registro_ref",
+          kind: DELETE_TABLE_KIND[String(sanitized.tabela)] ?? "cliente",
+          required: true,
+          label: "Registro",
+        }]
+      : (actionDef.entityFields ?? []);
+    const resolution = await resolveActionEntities(admin, orgId, entityFields, sanitized, screen);
+    if (resolution.status === "ambiguous") {
+      await audit(chosenAction, "blocked", { motivo: "entidade_ambigua", campo: resolution.field, origem: "copiloto" });
+      return json({
+        type: "desambiguacao",
+        action: chosenAction,
+        field: resolution.field,
+        label: resolution.label,
+        candidates: resolution.candidates,
+        args: resolution.args,
+        answer: `Encontrei mais de um registro para ${resolution.label.toLowerCase()}. Qual deles é?`,
+        model,
+        aviso_modelo: resolved.warning,
+      });
+    }
+    if (resolution.status === "not_found") {
+      await audit(chosenAction, "blocked", { motivo: "entidade_nao_encontrada", origem: "copiloto" });
+      return json({
+        type: "nao_encontrado",
+        answer: `Não encontrei ${resolution.label.toLowerCase()} "${resolution.ref}" nesta empresa. Confira o nome ou número, ou cadastre antes de continuar. Nada foi alterado.`,
+        model,
+        aviso_modelo: resolved.warning,
+      });
+    }
+    const resolvedArgs: Record<string, any> =
+      resolution.status === "ok" ? { ...resolution.args } : { ...sanitized };
+
+    // Itens de venda falados pelo nome resolvem para o catálogo.
+    if (chosenAction === "criar_venda" && typeof resolvedArgs.itens === "string" && resolvedArgs.itens.trim()) {
+      let itensParsed: any[] = [];
+      try {
+        const parsed = JSON.parse(resolvedArgs.itens);
+        if (Array.isArray(parsed)) itensParsed = parsed;
+      } catch {
+        itensParsed = [];
+      }
+      if (itensParsed.length) {
+        const itensRes = await resolveSaleItems(admin, orgId, itensParsed);
+        if (itensRes.status === "ambiguous") {
+          await audit(chosenAction, "blocked", { motivo: "item_ambiguo", origem: "copiloto" });
+          return json({
+            type: "desambiguacao",
+            action: chosenAction,
+            field: itensRes.idField,
+            item_index: itensRes.itemIndex,
+            label: itensRes.label,
+            candidates: itensRes.candidates,
+            args: resolvedArgs,
+            answer: `Encontrei mais de um item parecido com "${itensRes.label}". Qual deles entra na venda?`,
+            model,
+            aviso_modelo: resolved.warning,
+          });
+        }
+        resolvedArgs.itens = JSON.stringify(itensRes.itens);
+      }
+    }
+
+    const missing = missingRequired(actionDef.schema, resolvedArgs);
+    const missingLabels = resolution.status === "missing" ? resolution.labels : [];
+    if (missing.length > 0 || missingLabels.length > 0) {
+      const missingFields = [
+        ...entityFields
+          .filter((f) => missingLabels.includes(f.label))
+          .map((f) => f.refField),
+        ...missing,
+      ];
+      await audit(chosenAction, "blocked", { motivo: "dados_faltantes", campos: missingFields, origem: "copiloto" });
       return json({
         type: "dados_faltantes",
         action: chosenAction,
-        missing,
-        message: llmResponse || `Para continuar com "${chosenAction}", preciso preencher: ${missing.join(", ")}.`,
-        args_parcialmente_preenchidos: sanitized,
+        missing: missingFields,
+        message: llmResponse || "Para continuar, preciso de algumas informações.",
+        args_parcialmente_preenchidos: resolvedArgs,
         model,
         aviso_modelo: resolved.warning,
       });
     }
 
-    const validation = validateArgs(actionDef.schema, sanitized);
+    const validation = validateArgs(actionDef.schema, resolvedArgs);
     if (!validation.ok) {
       return json({ error: validation.error, type: "validacao" }, 400);
     }
@@ -394,6 +469,25 @@ serve(async (req) => {
       }
     }
 
+    // Limite do plano igual ao da tela: OS por mês.
+    if (chosenAction === "criar_ordem_servico" && accessCtx.maxOsPerMonth && accessCtx.isVip !== true) {
+      const inicioMes = new Date();
+      inicioMes.setDate(1);
+      inicioMes.setHours(0, 0, 0, 0);
+      const { count } = await admin
+        .from("ordens_servico")
+        .select("id", { count: "exact", head: true })
+        .eq("organization_id", orgId)
+        .gte("created_at", inicioMes.toISOString());
+      if ((count ?? 0) >= accessCtx.maxOsPerMonth) {
+        await audit(chosenAction, "blocked", { motivo: "limite_os_mes", origem: "copiloto" });
+        return json({
+          error: `Você atingiu o limite de ${accessCtx.maxOsPerMonth} ordens de serviço deste mês no seu plano. Faça upgrade na tela Assinatura para abrir novas OS.`,
+          type: "plano_bloqueado",
+        }, 403);
+      }
+    }
+
     // --- MUTAÇÃO: gera preview e cria ação pendente ---
     let previewData: { summary: Record<string, any>; warnings: string[] };
     try {
@@ -405,28 +499,82 @@ serve(async (req) => {
       }, 400);
     }
 
-    const idempotencyKey = crypto.randomUUID();
+    // Idempotência derivada: mesmo pedido no mesmo dia reaproveita a
+    // pendente existente em vez de criar outra executável.
+    const idempotencyKey = await deriveIdempotencyKey(orgId, user.id, chosenAction, args);
     const payloadHash = await hashPayload(args);
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
 
-    const { data: pendingAction, error: insertError } = await admin
+    const { data: existingPending } = await admin
       .from("ai_agent_pending_actions")
-      .insert({
-        organization_id: orgId,
-        user_id: user.id,
-        action_name: chosenAction,
-        payload: args,
-        payload_hash: payloadHash,
-        preview: previewData,
-        risk_level: actionDef.risk,
-        status: "awaiting_confirmation",
-        idempotency_key: idempotencyKey,
-        expires_at: expiresAt,
-      })
-      .select()
-      .single();
+      .select("*")
+      .eq("organization_id", orgId)
+      .eq("user_id", user.id)
+      .eq("idempotency_key", idempotencyKey)
+      .in("status", ["awaiting_confirmation", "confirmed", "executing", "executed"])
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    const reuse = pendingReuseDecision(
+      existingPending && new Date(existingPending.expires_at) > new Date() ? existingPending : null,
+    );
+    if (existingPending && reuse === "already_executed") {
+      await audit(chosenAction, "blocked", { motivo: "ja_executada_idempotencia", origem: "copiloto" });
+      return json({
+        type: "ja_executada",
+        answer: "Esse pedido idêntico já foi executado hoje. Se você quer fazer de novo de propósito, mude algum dado ou peça novamente amanhã — assim eu não duplico lançamento por engano.",
+        model,
+        aviso_modelo: resolved.warning,
+      });
+    }
+    if (existingPending && reuse === "in_progress") {
+      return json({
+        type: "ja_em_andamento",
+        answer: "Esse pedido idêntico já foi confirmado e está em andamento. Aguarde concluir antes de pedir de novo.",
+        model,
+        aviso_modelo: resolved.warning,
+      });
+    }
 
-    if (insertError) throw insertError;
+    let pendingAction = reuse === "reuse_preview" ? existingPending : null;
+    if (!pendingAction) {
+      const { data: inserted, error: insertError } = await admin
+        .from("ai_agent_pending_actions")
+        .insert({
+          organization_id: orgId,
+          user_id: user.id,
+          action_name: chosenAction,
+          payload: args,
+          payload_hash: payloadHash,
+          preview: previewData,
+          risk_level: actionDef.risk,
+          status: "awaiting_confirmation",
+          idempotency_key: idempotencyKey,
+          expires_at: expiresAt,
+        })
+        .select()
+        .single();
+      if (insertError) {
+        // Corrida entre dois pedidos iguais: o índice único barra o segundo
+        // e ele reaproveita a pendente que venceu.
+        const { data: raced } = await admin
+          .from("ai_agent_pending_actions")
+          .select("*")
+          .eq("organization_id", orgId)
+          .eq("user_id", user.id)
+          .eq("idempotency_key", idempotencyKey)
+          .in("status", ["awaiting_confirmation", "confirmed", "executing"])
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (!raced) throw insertError;
+        pendingAction = raced;
+      } else {
+        pendingAction = inserted;
+      }
+    }
+    const effectivePreview = pendingAction.preview ?? previewData;
+    const effectiveExpires = pendingAction.expires_at ?? expiresAt;
 
     const preview = {
       type: "action_preview",
@@ -435,9 +583,9 @@ serve(async (req) => {
       risk_level: actionDef.risk,
       requires_confirmation: Boolean(actionDef.requiresConfirmation),
       requires_typed_confirmation: Boolean(actionDef.requiresTypedConfirmation),
-      expires_at: expiresAt,
-      summary: previewData.summary || {},
-      warnings: previewData.warnings || [],
+      expires_at: effectiveExpires,
+      summary: effectivePreview.summary || {},
+      warnings: effectivePreview.warnings || [],
       available_actions: ["confirm", "edit", "cancel"],
     };
 
@@ -445,9 +593,11 @@ serve(async (req) => {
     await audit(chosenAction, "success", {
       pending_action_id: pendingAction.id,
       idempotency_key: idempotencyKey,
+      payload_hash: payloadHash,
       risk_level: actionDef.risk,
       duration_ms: durationMs,
-      preview: previewData,
+      origem: "copiloto",
+      reaproveitada: reuse === "reuse_preview",
     });
 
     return json({
@@ -458,11 +608,11 @@ serve(async (req) => {
       risk_level: actionDef.risk,
       requires_confirmation: Boolean(actionDef.requiresConfirmation),
       requires_typed_confirmation: Boolean(actionDef.requiresTypedConfirmation),
-      expires_at: expiresAt,
+      expires_at: effectiveExpires,
       preview,
       model,
       aviso_modelo: resolved.warning,
-      message: llmResponse || `Ação "${chosenAction}" preparada. Confirme para executar.`,
+      message: llmResponse || "Preparei a ação. Confira a prévia antes de confirmar.",
     });
   } catch (error: any) {
     console.error("[livreos-agent]", error);

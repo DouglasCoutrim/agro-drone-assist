@@ -87,12 +87,23 @@ const campoDataVencimento: ActionField = { type: "string", required: true, label
 // Registro de ações
 // ---------------------------------------------------------------------------
 
+const campoRefCliente = { type: "string" as const, label: "Cliente (nome, telefone ou documento)", placeholder: "Ex.: Maria Silva" };
+const campoRefTecnico = { type: "string" as const, label: "Técnico (nome ou e-mail)" };
+const campoRefFornecedor = { type: "string" as const, label: "Fornecedor (nome ou CNPJ)" };
+const campoRefOs = { type: "string" as const, label: "OS (número ou equipamento)", placeholder: "Ex.: 123" };
+const campoRefConta = { type: "string" as const, label: "Conta (descrição)", placeholder: "Ex.: conta de energia" };
+const campoRefItem = { type: "string" as const, label: "Produto (descrição ou código)" };
+const campoRefLancamento = { type: "string" as const, label: "Lançamento (descrição)" };
+const campoRefVenda = { type: "string" as const, label: "Venda (número ou cliente)" };
+const campoRefRegistro = { type: "string" as const, label: "Registro (nome, número ou código)" };
+const campoIdInterno = { type: "string" as const, label: "Registro" };
+
 export const ACTION_REGISTRY: Record<string, ActionDefinition> = {
   // Consultas (sem confirmação)
   listar_clientes: {
     name: "listar_clientes",
     risk: "normal",
-    permission: "acesso_clientes",
+    permission: "clientes.read",
     requiresConfirmation: false,
     schema: { limit: { type: "number", label: "Limite de registros", min: 1, max: 100 } },
     label: "Listar clientes",
@@ -101,16 +112,16 @@ export const ACTION_REGISTRY: Record<string, ActionDefinition> = {
   consultar_cliente: {
     name: "consultar_cliente",
     risk: "normal",
-    permission: "acesso_clientes",
+    permission: "clientes.read",
     requiresConfirmation: false,
-    schema: { cliente_id: { type: "string", required: true, label: "ID do cliente" } },
+    schema: { cliente_id: campoIdInterno, cliente_ref: campoRefCliente },
     label: "Consultar cliente",
     description: "Consulta os dados de um cliente específico",
   },
   listar_fornecedores: {
     name: "listar_fornecedores",
     risk: "normal",
-    permission: "acesso_clientes",
+    permission: "fornecedores.read",
     requiresConfirmation: false,
     schema: { limit: { type: "number", label: "Limite de registros", min: 1, max: 100 } },
     label: "Listar fornecedores",
@@ -119,7 +130,7 @@ export const ACTION_REGISTRY: Record<string, ActionDefinition> = {
   listar_produtos_estoque: {
     name: "listar_produtos_estoque",
     risk: "normal",
-    permission: "acesso_estoque",
+    permission: "produtos.read",
     requiresConfirmation: false,
     schema: { limit: { type: "number", label: "Limite de registros", min: 1, max: 100 } },
     label: "Listar produtos e estoque",
@@ -128,7 +139,7 @@ export const ACTION_REGISTRY: Record<string, ActionDefinition> = {
   listar_servicos: {
     name: "listar_servicos",
     risk: "normal",
-    permission: "acesso_servicos",
+    permission: "servicos.read",
     requiresConfirmation: false,
     schema: { limit: { type: "number", label: "Limite de registros", min: 1, max: 100 } },
     label: "Listar serviços",
@@ -137,11 +148,13 @@ export const ACTION_REGISTRY: Record<string, ActionDefinition> = {
   consultar_ordens_servico: {
     name: "consultar_ordens_servico",
     risk: "normal",
-    permission: "acesso_os",
+    permission: "ordens_servico.read",
     requiresConfirmation: false,
     schema: {
       limit: { type: "number", label: "Limite de registros", min: 1, max: 100 },
       status: { type: "string", label: "Filtrar por status" },
+      cliente_id: campoIdInterno,
+      cliente_ref: campoRefCliente,
     },
     label: "Consultar ordens de serviço",
     description: "Consulta as ordens de serviço da empresa",
@@ -149,7 +162,7 @@ export const ACTION_REGISTRY: Record<string, ActionDefinition> = {
   consultar_vendas: {
     name: "consultar_vendas",
     risk: "normal",
-    permission: "acesso_financeiro",
+    permission: "vendas.read",
     requiresConfirmation: false,
     schema: { limit: { type: "number", label: "Limite de registros", min: 1, max: 100 } },
     label: "Consultar vendas",
@@ -158,7 +171,7 @@ export const ACTION_REGISTRY: Record<string, ActionDefinition> = {
   consultar_compras: {
     name: "consultar_compras",
     risk: "normal",
-    permission: "acesso_estoque",
+    permission: "pedidos_compra.read",
     requiresConfirmation: false,
     schema: { limit: { type: "number", label: "Limite de registros", min: 1, max: 100 } },
     label: "Consultar compras",
@@ -167,16 +180,20 @@ export const ACTION_REGISTRY: Record<string, ActionDefinition> = {
   consultar_contas_receber: {
     name: "consultar_contas_receber",
     risk: "normal",
-    permission: "acesso_financeiro",
+    permission: "contas_receber.read",
     requiresConfirmation: false,
-    schema: { limit: { type: "number", label: "Limite de registros", min: 1, max: 100 } },
+    schema: {
+      limit: { type: "number", label: "Limite de registros", min: 1, max: 100 },
+      cliente_id: campoIdInterno,
+      cliente_ref: campoRefCliente,
+    },
     label: "Consultar contas a receber",
     description: "Consulta contas a receber em aberto",
   },
   consultar_contas_pagar: {
     name: "consultar_contas_pagar",
     risk: "normal",
-    permission: "acesso_financeiro",
+    permission: "contas_pagar.read",
     requiresConfirmation: false,
     schema: { limit: { type: "number", label: "Limite de registros", min: 1, max: 100 } },
     label: "Consultar contas a pagar",
@@ -185,7 +202,7 @@ export const ACTION_REGISTRY: Record<string, ActionDefinition> = {
   consultar_financeiro: {
     name: "consultar_financeiro",
     risk: "normal",
-    permission: "acesso_financeiro",
+    permission: "financeiro.read",
     requiresConfirmation: false,
     schema: { limit: { type: "number", label: "Limite de registros", min: 1, max: 100 } },
     label: "Consultar financeiro",
@@ -194,7 +211,7 @@ export const ACTION_REGISTRY: Record<string, ActionDefinition> = {
   listar_usuarios: {
     name: "listar_usuarios",
     risk: "normal",
-    permission: "acesso_equipe",
+    permission: "equipe.read",
     requiresConfirmation: false,
     schema: {},
     label: "Listar usuários",
@@ -203,7 +220,7 @@ export const ACTION_REGISTRY: Record<string, ActionDefinition> = {
   consultar_notas_fiscais: {
     name: "consultar_notas_fiscais",
     risk: "normal",
-    permission: "acesso_financeiro",
+    permission: "notas_fiscais.read",
     requiresConfirmation: false,
     schema: { limit: { type: "number", label: "Limite de registros", min: 1, max: 100 } },
     label: "Consultar notas fiscais",
@@ -212,7 +229,7 @@ export const ACTION_REGISTRY: Record<string, ActionDefinition> = {
   calcular_comissoes: {
     name: "calcular_comissoes",
     risk: "normal",
-    permission: "acesso_financeiro",
+    permission: "comissoes.read",
     requiresConfirmation: false,
     schema: {
       data_inicio: { type: "string", label: "Data inicial", placeholder: "YYYY-MM-DD" },
@@ -224,7 +241,7 @@ export const ACTION_REGISTRY: Record<string, ActionDefinition> = {
   consultar_plano: {
     name: "consultar_plano",
     risk: "normal",
-    permission: "acesso_dashboard",
+    permission: "assinatura.read",
     requiresConfirmation: false,
     schema: {},
     label: "Consultar plano",
@@ -233,7 +250,7 @@ export const ACTION_REGISTRY: Record<string, ActionDefinition> = {
   gerar_relatorio: {
     name: "gerar_relatorio",
     risk: "normal",
-    permission: "acesso_relatorios",
+    permission: "relatorios.read",
     requiresConfirmation: false,
     schema: {
       fonte: { type: "string", label: "Fonte do relatório" },
@@ -247,7 +264,7 @@ export const ACTION_REGISTRY: Record<string, ActionDefinition> = {
   consultar_indicadores: {
     name: "consultar_indicadores",
     risk: "normal",
-    permission: "acesso_dashboard",
+    permission: "oficina.read",
     requiresConfirmation: false,
     schema: {},
     label: "Consultar indicadores",
@@ -280,7 +297,8 @@ export const ACTION_REGISTRY: Record<string, ActionDefinition> = {
     permission: "clientes.update",
     requiresConfirmation: true,
     schema: {
-      cliente_id: { type: "string", required: true, label: "ID do cliente" },
+      cliente_id: campoIdInterno,
+      cliente_ref: campoRefCliente,
       nome: { ...campoNome, required: false },
       telefone: { ...campoTelefone, required: false },
       email: campoEmail,
@@ -331,6 +349,14 @@ export const ACTION_REGISTRY: Record<string, ActionDefinition> = {
       preco_venda: campoValorOpcional,
       quantidade: { type: "number", label: "Quantidade inicial", min: 0 },
       estoque_minimo: { type: "number", label: "Estoque mínimo", min: 0 },
+      unidade: { type: "string", label: "Unidade" },
+      ncm: { type: "string", label: "NCM" },
+      cest: { type: "string", label: "CEST" },
+      cfop: { type: "string", label: "CFOP" },
+      csosn: { type: "string", label: "CSOSN" },
+      origem: { type: "number", label: "Origem", min: 0 },
+      gtin: { type: "string", label: "GTIN" },
+      emite_nfe: { type: "boolean", label: "Emite NF-e" },
     },
     label: "Criar produto",
     description: "Cadastra um novo produto no estoque",
@@ -347,6 +373,10 @@ export const ACTION_REGISTRY: Record<string, ActionDefinition> = {
       tipo_cobranca: { type: "string", label: "Tipo de cobrança" },
       valor_fixo: { type: "number", label: "Valor fixo", min: 0 },
       valor_hora: { type: "number", label: "Valor por hora", min: 0 },
+      hora_minima: { type: "number", label: "Hora mínima", min: 0 },
+      fracionamento: { type: "number", label: "Fracionamento", min: 0 },
+      nivel_minimo: { type: "string", label: "Nível mínimo do técnico" },
+      desconto_maximo_percentual: { type: "number", label: "Desconto máximo (%)", min: 0 },
     },
     label: "Criar serviço",
     description: "Cadastra um novo serviço no catálogo",
@@ -357,13 +387,15 @@ export const ACTION_REGISTRY: Record<string, ActionDefinition> = {
     permission: "ordens_servico.create",
     requiresConfirmation: true,
     schema: {
-      cliente_id: { type: "string", required: true, label: "ID do cliente" },
+      cliente_id: campoIdInterno,
+      cliente_ref: campoRefCliente,
       tipo_equipamento: { type: "string", label: "Tipo de equipamento" },
       modelo_equipamento: { type: "string", label: "Modelo do equipamento" },
       numero_serie: { type: "string", label: "Número de série" },
       descricao_problema: { type: "string", required: true, label: "Descrição do problema" },
       diagnostico: { type: "string", label: "Diagnóstico" },
-      tecnico_id: { type: "string", label: "ID do técnico" },
+      tecnico_id: campoIdInterno,
+      tecnico_ref: campoRefTecnico,
       prioridade: { type: "string", label: "Prioridade" },
       valor_orcamento: { type: "number", label: "Valor do orçamento", min: 0 },
       valor_final: { type: "number", label: "Valor final", min: 0 },
@@ -378,22 +410,25 @@ export const ACTION_REGISTRY: Record<string, ActionDefinition> = {
     permission: "orcamentos.create",
     requiresConfirmation: true,
     schema: {
-      cliente_id: { type: "string", required: true, label: "ID do cliente" },
+      cliente_id: campoIdInterno,
+      cliente_ref: campoRefCliente,
       equipamento: { type: "string", label: "Equipamento" },
       descricao: { type: "string", required: true, label: "Descrição" },
       valor: campoValor,
       desconto: { type: "number", label: "Desconto", min: 0 },
+      itens: { type: "string", label: "Itens (JSON)" },
     },
     label: "Criar orçamento",
     description: "Gera um novo orçamento",
   },
   criar_venda: {
     name: "criar_venda",
-    risk: "normal",
+    risk: "financial",
     permission: "vendas.create",
     requiresConfirmation: true,
     schema: {
-      cliente_id: { type: "string", label: "ID do cliente" },
+      cliente_id: campoIdInterno,
+      cliente_ref: campoRefCliente,
       cliente_nome: { type: "string", label: "Nome do cliente" },
       cliente_cpf_cnpj: campoCpfCnpj,
       cliente_email: campoEmail,
@@ -420,12 +455,14 @@ export const ACTION_REGISTRY: Record<string, ActionDefinition> = {
   },
   criar_conta_receber: {
     name: "criar_conta_receber",
-    risk: "normal",
+    risk: "financial",
     permission: "contas_receber.create",
     requiresConfirmation: true,
     schema: {
-      ordem_servico_id: { type: "string", label: "ID da OS" },
-      cliente_id: { type: "string", label: "ID do cliente" },
+      ordem_servico_id: campoIdInterno,
+      os_ref: campoRefOs,
+      cliente_id: campoIdInterno,
+      cliente_ref: campoRefCliente,
       descricao: { type: "string", required: true, label: "Descrição" },
       equipamento: { type: "string", label: "Equipamento" },
       valor: campoValor,
@@ -438,11 +475,12 @@ export const ACTION_REGISTRY: Record<string, ActionDefinition> = {
   },
   criar_conta_pagar: {
     name: "criar_conta_pagar",
-    risk: "normal",
+    risk: "financial",
     permission: "contas_pagar.create",
     requiresConfirmation: true,
     schema: {
-      fornecedor_id: { type: "string", label: "ID do fornecedor" },
+      fornecedor_id: campoIdInterno,
+      fornecedor_ref: campoRefFornecedor,
       descricao: { type: "string", required: true, label: "Descrição" },
       categoria: { type: "string", required: true, label: "Categoria" },
       valor: campoValor,
@@ -460,7 +498,8 @@ export const ACTION_REGISTRY: Record<string, ActionDefinition> = {
     permission: "recebimento.registrar",
     requiresConfirmation: true,
     schema: {
-      os_id: { type: "string", required: true, label: "ID da OS" },
+      os_id: campoIdInterno,
+      os_ref: campoRefOs,
       valor: { type: "number", required: true, label: "Valor recebido", min: 0 },
       forma: { type: "string", label: "Forma de pagamento" },
       equipamento: { type: "string", label: "Equipamento" },
@@ -476,7 +515,8 @@ export const ACTION_REGISTRY: Record<string, ActionDefinition> = {
     permission: "pagamento.registrar",
     requiresConfirmation: true,
     schema: {
-      conta_id: { type: "string", required: true, label: "ID da conta" },
+      conta_id: campoIdInterno,
+      conta_ref: campoRefConta,
       valor: { type: "number", required: true, label: "Valor pago", min: 0 },
       forma: { type: "string", label: "Forma de pagamento" },
       obs: { type: "string", label: "Observações" },
@@ -490,11 +530,12 @@ export const ACTION_REGISTRY: Record<string, ActionDefinition> = {
     permission: "estoque.movimentar",
     requiresConfirmation: true,
     schema: {
-      item_id: { type: "string", required: true, label: "ID do item" },
+      item_id: campoIdInterno,
+      item_ref: campoRefItem,
       delta: { type: "number", required: true, label: "Quantidade (positiva = entrada, negativa = saída)" },
       motivo: { type: "string", label: "Motivo" },
       origem_tipo: { type: "string", label: "Tipo de origem" },
-      origem_id: { type: "string", label: "ID de origem" },
+      origem_id: { type: "string", label: "Origem" },
     },
     label: "Movimentar estoque",
     description: "Ajusta a quantidade de um item no estoque",
@@ -505,7 +546,8 @@ export const ACTION_REGISTRY: Record<string, ActionDefinition> = {
     permission: "comissao.alterar",
     requiresConfirmation: true,
     schema: {
-      os_id: { type: "string", required: true, label: "ID da OS" },
+      os_id: campoIdInterno,
+      os_ref: campoRefOs,
       valor: { type: "number", required: true, label: "Valor da comissão", min: 0 },
       motivo: { type: "string", label: "Motivo" },
     },
@@ -521,7 +563,8 @@ export const ACTION_REGISTRY: Record<string, ActionDefinition> = {
     requiresConfirmation: true,
     requiresTypedConfirmation: true,
     schema: {
-      conta_id: { type: "string", required: true, label: "ID da conta a receber" },
+      conta_id: campoIdInterno,
+      conta_ref: campoRefConta,
       motivo: { type: "string", label: "Motivo do cancelamento" },
     },
     label: "Cancelar recebimento",
@@ -534,7 +577,8 @@ export const ACTION_REGISTRY: Record<string, ActionDefinition> = {
     requiresConfirmation: true,
     requiresTypedConfirmation: true,
     schema: {
-      financeiro_id: { type: "string", required: true, label: "ID do lançamento" },
+      financeiro_id: campoIdInterno,
+      lancamento_ref: campoRefLancamento,
       motivo: { type: "string", label: "Motivo do estorno" },
     },
     label: "Estornar lançamento",
@@ -547,7 +591,8 @@ export const ACTION_REGISTRY: Record<string, ActionDefinition> = {
     requiresConfirmation: true,
     requiresTypedConfirmation: true,
     schema: {
-      os_id: { type: "string", required: true, label: "ID da OS" },
+      os_id: campoIdInterno,
+      os_ref: campoRefOs,
     },
     label: "Cancelar OS",
     description: "Cancela uma ordem de serviço",
@@ -559,7 +604,8 @@ export const ACTION_REGISTRY: Record<string, ActionDefinition> = {
     requiresConfirmation: true,
     requiresTypedConfirmation: true,
     schema: {
-      venda_id: { type: "string", required: true, label: "ID da venda" },
+      venda_id: campoIdInterno,
+      venda_ref: campoRefVenda,
     },
     label: "Cancelar venda",
     description: "Cancela uma venda e devolve ao estoque",
@@ -571,8 +617,9 @@ export const ACTION_REGISTRY: Record<string, ActionDefinition> = {
     requiresConfirmation: true,
     requiresTypedConfirmation: true,
     schema: {
-      tabela: { type: "string", required: true, label: "Tabela" },
-      registro_id: { type: "string", required: true, label: "ID do registro" },
+      tabela: { type: "string", required: true, label: "Tipo de registro" },
+      registro_id: campoIdInterno,
+      registro_ref: campoRefRegistro,
     },
     label: "Excluir registro",
     description: "Exclui um registro do sistema",
@@ -646,7 +693,28 @@ export function validateActionArgs(
 }
 
 /**
+ * Campos de entidade obrigatórios por ação: id interno OU referência falada
+ * (nome, número, telefone, documento). O usuário nunca precisa de UUID.
+ */
+export const ENTITY_FIELD_GROUPS: Record<string, Array<{ field: string; refField: string }>> = {
+  consultar_cliente: [{ field: "cliente_id", refField: "cliente_ref" }],
+  atualizar_cliente: [{ field: "cliente_id", refField: "cliente_ref" }],
+  criar_ordem_servico: [{ field: "cliente_id", refField: "cliente_ref" }],
+  criar_orcamento: [{ field: "cliente_id", refField: "cliente_ref" }],
+  registrar_recebimento: [{ field: "os_id", refField: "os_ref" }],
+  registrar_pagamento: [{ field: "conta_id", refField: "conta_ref" }],
+  movimentar_estoque: [{ field: "item_id", refField: "item_ref" }],
+  alterar_comissao: [{ field: "os_id", refField: "os_ref" }],
+  cancelar_recebimento: [{ field: "conta_id", refField: "conta_ref" }],
+  estornar_lancamento: [{ field: "financeiro_id", refField: "lancamento_ref" }],
+  cancelar_os: [{ field: "os_id", refField: "os_ref" }],
+  cancelar_venda: [{ field: "venda_id", refField: "venda_ref" }],
+  excluir_registro: [{ field: "registro_id", refField: "registro_ref" }],
+};
+
+/**
  * Retorna as chaves dos campos obrigatórios ainda não preenchidos.
+ * Entidade faltante volta como campo de referência (legível), nunca id.
  */
 export function getMissingFields(actionName: string, args: any): string[] {
   const action = getAction(actionName);
@@ -656,6 +724,11 @@ export function getMissingFields(actionName: string, args: any): string[] {
     if (rules.required && (args?.[field] === undefined || args?.[field] === null || args?.[field] === "")) {
       missing.push(field);
     }
+  }
+  for (const group of ENTITY_FIELD_GROUPS[actionName] ?? []) {
+    const hasId = args?.[group.field] !== undefined && args?.[group.field] !== null && args?.[group.field] !== "";
+    const hasRef = args?.[group.refField] !== undefined && args?.[group.refField] !== null && args?.[group.refField] !== "";
+    if (!hasId && !hasRef) missing.push(group.refField);
   }
   return missing;
 }

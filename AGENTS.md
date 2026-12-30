@@ -81,12 +81,38 @@ automaticamente ao salvar.
   `organization_id`; `caller` (JWT do usuário) é usado nos RPCs oficiais que
   dependem de `auth.uid()` (ex.: `criar_venda`, `registrar_recebimento_os`,
   `pagar_conta_pagar`, `ajustar_estoque`, `cancelar_*`, `gerar_relatorio`).
-- **Permissões**: mapeamento permissão-de-ação -> coluna de `user_permissions`
-  (`PERMISSION_COLUMN`) com os mesmos defaults de `usePermissions`.
-- **Preview nunca executa**: funções `prev*` só leem dados auxiliares e montam
-  `{ summary, warnings }`.
-- **Auditoria**: todos os passos gravam em `ai_agent_audit` (status
-  `success|error|blocked`), sem chaves ou tokens.
+- **Permissão igual à da tela (Lote 1, 2026-12-30)**: cada ação declara
+  `access` (href da tela, papéis, operação, recurso do plano) e a decisão é
+  única em `_shared/copilot-access.ts` (`decideCopilotAccess`): papel
+  admin/tecnico/consulta (consulta nunca muta), telas bloqueadas em
+  `user_permissions.rotas_bloqueadas` (admin passa, como na tela), empresa
+  ativa (bloqueada/cancelada/trial vencido barra consulta e mutação; VIP/
+  cortesia isenta) e recurso do plano via `_shared/plan-features.ts`.
+  Catálogo ao modelo e executor usam a MESMA decisão, revalidada em
+  `livreos-agent`, `ai-agent-confirm` e `ai-agent-action`. As colunas legadas
+  `acesso_*` NÃO decidem mais nada no Copiloto — não reintroduzir. Limite de
+  OS/mês do plano barra `criar_ordem_servico` antes da prévia.
+- **Resolução sem UUID**: campos de entidade têm `entityFields` (id interno +
+  campo `*_ref` com nome/número/telefone/documento como o usuário falou).
+  `_shared/copilot-entities.ts` resolve dentro da organização antes da
+  prévia; ambiguidade volta como `desambiguacao` com candidatos em botões
+  (continuação `action_name/action_args`), não encontrado diz que não achou
+  sem inventar registro, e o registro aberto na tela preenche o campo.
+  Itens de venda pelo nome resolvem para produto/serviço do catálogo.
+- **Idempotência**: chave derivada de empresa+usuário+ação+payload+dia
+  (`deriveIdempotencyKey`); pedir duas vezes reaproveita a pendente, já
+  executada não repete, confirmar/executar duas vezes responde sucesso sem
+  reexecutar. Índice único parcial na migration
+  `drizzle/migrations/0037_copiloto_pendentes_idempotencia.sql` (que também
+  versiona `ai_agent_pending_actions`); ordem de deploy no arquivo.
+- **Preview nunca executa e é fiel**: funções `prev*` só leem e montam
+  `{ summary, warnings }` com tudo que será gravado — itens e total em
+  venda/orçamento (preço do catálogo), antes → depois em edição, saldo
+  depois em recebimento/pagamento, registro pelo nome em exclusão. Campo
+  oculto relevante é defeito.
+- **Auditoria minimizada**: `ai_agent_audit` (status
+  `success|error|blocked`) grava ação, motivo, hash e `origem: "copiloto"`,
+  sem mensagem, sem args e sem a prévia completa (PII).
 - **Componentes UI**: `src/components/ai/Agent*.tsx` (`ActionPreview`,
   `ConfirmationDialog`, `RiskBadge`, `ActionResult`, `ActionError`,
   `MissingFields`). Página: `src/pages/LivreOSCopiloto.tsx`.
