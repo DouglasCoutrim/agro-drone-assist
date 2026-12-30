@@ -117,6 +117,17 @@ automaticamente ao salvar.
   maior volta parcial com aviso, nunca promete o que não gerou. Auditoria
   grava só formato/tamanho/linhas, nunca URL nem caminho. Não mandar o usuário
   para a tela Relatórios para baixar o que o chat já gera.
+- **Relatório organizado + arquivo garantido (2026-12-30)**: contas a
+  receber/pagar são fontes de `gerar_relatorio` montadas da tabela (fora do
+  catálogo da RPC), só em aberto por padrão, com permissão da tela de contas.
+  Pedido explícito de PDF/CSV é corrigido no servidor (`routeFileRequest`):
+  mesmo que o modelo escolha a consulta em texto, sai arquivo da fonte
+  pedida; sem fonte identificável, pergunta em vez de gerar vendas. Chips de
+  consulta inequívocos executam sem o modelo (`routeDeterministicConsult`).
+  Resposta de consulta é lista markdown de verdade (`- item`, título em
+  negrito, linha em branco): bullet `•` com quebra simples colapsava em
+  parágrafo único no renderizador. Contas mostram total em aberto e
+  vencidas; indicadores um por linha, português correto, sem feed cru.
 - **Preview nunca executa e é fiel**: funções `prev*` só leem e montam
   `{ summary, warnings }` com tudo que será gravado — itens e total em
   venda/orçamento (preço do catálogo), antes → depois em edição, saldo

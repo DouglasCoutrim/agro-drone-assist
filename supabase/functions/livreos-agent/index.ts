@@ -31,6 +31,8 @@ import {
   buildActionCatalog,
   buildSystemPrompt,
   formatQueryAnswer,
+  routeDeterministicConsult,
+  routeFileRequest,
   auditDetails,
   errorMessage,
   type Classification,
@@ -242,10 +244,19 @@ serve(async (req) => {
         details: auditDetails(details, meta()),
       });
 
+    const deterministic = !hasContinuation && typeof message === "string"
+      ? routeDeterministicConsult(message)
+      : null;
     if (hasContinuation) {
       // Continuação após preenchimento de dados faltantes (não chama o modelo).
       chosenAction = action_name;
       rawArgs = action_args;
+    } else if (deterministic) {
+      // Chip/consulta inequívoca: executa direto, sem gastar o modelo.
+      // Permissão igual à tela continua validada abaixo.
+      chosenAction = deterministic.action;
+      rawArgs = deterministic.args;
+      confidence = 1;
     } else {
       // Descriptografar chave da OpenRouter
       const secret = Deno.env.get("AI_AGENT_ENCRYPTION_KEY") || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -322,13 +333,32 @@ serve(async (req) => {
       rawArgs = classification.args;
       llmResponse = classification.response;
 
+      // Pedido explícito de PDF/CSV nunca volta como texto: se o modelo
+      // escolheu a consulta ou esqueceu o formato, o servidor corrige a
+      // rota para gerar o arquivo da fonte pedida (2026-12-30).
+      const fileRoute = routeFileRequest(message, history, classification);
+      if (fileRoute === "perguntar_fonte") {
+        await audit("gerar_relatorio", "blocked", { motivo: "arquivo sem fonte identificada", origem: "copiloto" });
+        return json({
+          type: "esclarecimento",
+          answer: "Gero o arquivo aqui no chat. De qual relatório você quer: contas a receber, contas a pagar, vendas, ordens de serviço, clientes ou estoque?",
+          model,
+          aviso_modelo: resolved.warning,
+        });
+      }
+      if (fileRoute) {
+        chosenAction = fileRoute.action;
+        rawArgs = fileRoute.args;
+        confidence = Math.max(confidence ?? 0, 0.9);
+      }
+
       if (!chosenAction) {
         const answer = llmResponse || "Não entendi sua solicitação. Pode reformular?";
         await audit("conversa", "success", {});
         return json({ type: "conversa", answer, model, aviso_modelo: resolved.warning });
       }
 
-      if (needsClarification(classification)) {
+      if (!fileRoute && needsClarification(classification)) {
         const options = [chosenAction, ...classification.alternatives]
           .map((name) => getAction(name))
           .filter((a): a is NonNullable<typeof a> => Boolean(a))
@@ -461,14 +491,20 @@ serve(async (req) => {
         ordens_servico: "/ordens-servico",
         clientes: "/clientes",
         fornecedores: "/fornecedores",
+        contas_receber: "/contas-receber",
+        contas_pagar: "/contas-pagar",
       };
       const href = fonteHref[String(resolvedArgs.fonte || "vendas")];
       if (href) {
         const fonteDecision = decideCopilotAccess(accessCtx, {
           href,
-          roles: ["admin", "tecnico", "consulta"],
+          roles: resolvedArgs.fonte === "contas_receber" || resolvedArgs.fonte === "contas_pagar"
+            ? ["admin", "tecnico"]
+            : ["admin", "tecnico", "consulta"],
           operation: "leitura",
           ...(resolvedArgs.fonte === "financeiro" ? { planFeature: "relatorios_financeiros" as const } : {}),
+          ...(resolvedArgs.fonte === "contas_receber" ? { planFeature: "contas_receber" as const } : {}),
+          ...(resolvedArgs.fonte === "contas_pagar" ? { planFeature: "contas_pagar" as const } : {}),
         });
         if (!fonteDecision.allowed) {
           await audit(chosenAction, "blocked", { motivo: fonteDecision.reason, fonte: resolvedArgs.fonte, origem: "copiloto" });

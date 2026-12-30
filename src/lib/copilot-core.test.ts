@@ -9,6 +9,9 @@ import {
   buildActionCatalog,
   buildSystemPrompt,
   formatQueryAnswer,
+  routeDeterministicConsult,
+  routeFileRequest,
+  detectRequestedFileFormat,
   auditDetails,
   errorMessage,
 } from "../../supabase/functions/_shared/copilot-core.ts";
@@ -159,7 +162,7 @@ describe("resposta de consulta sem JSON cru", () => {
       entidade: "indicadores",
       dados: { os_abertas: 7, faturamento: 1000 },
     });
-    expect(ind).toContain("Os abertas: 7");
+    expect(ind).toContain("- OS abertas: **7**");
     expect(ind).not.toContain("{");
   });
 });
@@ -319,8 +322,116 @@ describe("relatório do Copiloto e erro legível (regressão 2026-12-30)", () =>
         ],
       },
     });
-    expect(answer).toContain("Relatório de Vendas — 2 registro(s)");
+    expect(answer).toContain("**Relatório de Vendas** — 2 registro(s)");
     expect(answer).toContain("Número: V-1");
     expect(answer).not.toContain("{");
+  });
+});
+
+
+describe("relatório organizado no chat (print 2026-12-30)", () => {
+  it("contas a receber: título, total, vencidas e um item por linha", () => {
+    const answer = formatQueryAnswer("consultar_contas_receber", {
+      entidade: "contas_receber",
+      total: 3,
+      filtro_status: "aberto",
+      resumo: { hoje: "2026-12-30", qtd_aberto: 3, total_aberto: 1500, qtd_vencidas: 1, total_vencido: 500 },
+      registros: [
+        { descricao: "Saldo da OS OS-101", valor: 500, saldo: 500, vencimento: "2026-12-10", status: "aberto" },
+        { descricao: "Saldo da OS OS-102", valor: 800, saldo: 600, vencimento: "2027-01-05", status: "aberto" },
+        { descricao: "Saldo da OS OS-103", valor: 400, saldo: 400, vencimento: "2027-01-10", status: "aberto" },
+      ],
+    });
+    expect(answer).toContain("**Contas a receber em aberto** (3)");
+    expect(answer).toContain("Total em aberto: **R$");
+    expect(answer).toContain("Vencidas: **1**");
+    expect(answer).toContain("**Vencidas**");
+    expect(answer).toContain("**A vencer**");
+    // Um item por linha de lista markdown, nunca parágrafo com bullets inline
+    const itens = answer.split("\n").filter((l) => l.startsWith("- **Saldo"));
+    expect(itens).toHaveLength(3);
+    expect(answer).not.toContain("•");
+    expect(answer).not.toContain("Cancelado");
+  });
+
+  it("indicadores um por linha com acento correto e sem feed cru", () => {
+    const answer = formatQueryAnswer("consultar_indicadores", {
+      entidade: "indicadores",
+      dados: {
+        feed: [{ id: "x" }, { id: "y" }],
+        em_bancada: 11,
+        entradas_hoje: 0,
+        finalizadas_hoje: 0,
+        aguardando_aprovacao: 4,
+      },
+    });
+    expect(answer).toContain("- Em bancada: **11**");
+    expect(answer).toContain("- Aguardando aprovação: **4**");
+    expect(answer).toContain("- Movimentações recentes: **2**");
+    expect(answer).not.toContain("aprovacao");
+    expect(answer).not.toContain("Feed:");
+    expect(answer.split("\n").filter((l) => l.startsWith("- "))).toHaveLength(5);
+  });
+
+  it("lista genérica vira lista markdown, não parágrafo único", () => {
+    const answer = formatQueryAnswer("listar_clientes", {
+      entidade: "clientes",
+      total: 2,
+      registros: [{ nome: "Maria" }, { nome: "João" }],
+    });
+    expect(answer).toContain("- **Maria**");
+    expect(answer).toContain("- **João**");
+    expect(answer).not.toContain("•");
+  });
+});
+
+describe("rota determinística de arquivo e chips (2026-12-30)", () => {
+  const classificacaoConsulta = {
+    action: "consultar_contas_receber", args: {}, confidence: 0.9, alternatives: [], response: null,
+  };
+
+  it("pedir PDF após consultar contas gera arquivo de contas a receber", () => {
+    const rota = routeFileRequest(
+      "Gera isso em PDF",
+      [{ role: "user", content: "Consultar contas a receber" }],
+      classificacaoConsulta,
+    );
+    expect(rota).toEqual({ action: "gerar_relatorio", args: { fonte: "contas_receber", formato: "pdf" } });
+  });
+
+  it("PDF das contas a receber direto na mensagem", () => {
+    const rota = routeFileRequest("Quero o PDF das contas a receber", [], classificacaoConsulta);
+    expect(rota).toEqual({ action: "gerar_relatorio", args: { fonte: "contas_receber", formato: "pdf" } });
+  });
+
+  it("planilha vira CSV; sem pedido de arquivo não mexe", () => {
+    expect(detectRequestedFileFormat("manda em planilha")).toBe("csv");
+    expect(routeFileRequest("Consultar contas a receber", [], classificacaoConsulta)).toBeNull();
+  });
+
+  it("arquivo sem fonte identificável pergunta em vez de gerar vendas", () => {
+    const rota = routeFileRequest("Gera um PDF disso", [], {
+      action: null, args: {}, confidence: 0.5, alternatives: [], response: null,
+    });
+    expect(rota).toBe("perguntar_fonte");
+  });
+
+  it("classificação já certa não é alterada", () => {
+    const rota = routeFileRequest("PDF das vendas", [], {
+      action: "gerar_relatorio", args: { fonte: "vendas", formato: "pdf" },
+      confidence: 0.9, alternatives: [], response: null,
+    });
+    expect(rota).toBeNull();
+  });
+
+  it("chip de consulta executa direto; mutação nunca", () => {
+    expect(routeDeterministicConsult("Consultar contas a receber"))
+      .toEqual({ action: "consultar_contas_receber", args: {} });
+    expect(routeDeterministicConsult("Indicadores da empresa"))
+      .toEqual({ action: "consultar_indicadores", args: {} });
+    expect(routeDeterministicConsult("Consultar contas a receber vencidas"))
+      .toEqual({ action: "consultar_contas_receber", args: { vencidas: true } });
+    expect(routeDeterministicConsult("Excluir o cliente Maria")).toBeNull();
+    expect(routeDeterministicConsult("PDF das contas a receber")).toBeNull();
   });
 });
