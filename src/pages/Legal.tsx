@@ -113,10 +113,16 @@ export default function Legal({ slug }: { slug: LegalSlug }) {
                 <dd className="text-muted-foreground">{pendente(EMPRESA_DADOS_PENDENTES.cnpj)}</dd>
               </div>
               <div className="flex flex-wrap gap-x-2">
+                <dt className="font-semibold">Porte:</dt>
+                <dd className="text-muted-foreground">{pendente(EMPRESA_DADOS_PENDENTES.porte)}</dd>
+              </div>
+              <div className="flex flex-wrap gap-x-2">
+                <dt className="font-semibold">Data de abertura:</dt>
+                <dd className="text-muted-foreground">{pendente(EMPRESA_DADOS_PENDENTES.abertura)}</dd>
+              </div>
+              <div className="flex flex-wrap gap-x-2">
                 <dt className="font-semibold">Endereço:</dt>
-                <dd className="text-muted-foreground">
-                  {contact.address || pendente(EMPRESA_DADOS_PENDENTES.endereco)}
-                </dd>
+                <dd className="text-muted-foreground">{pendente(EMPRESA_DADOS_PENDENTES.endereco)}</dd>
               </div>
               {contact.email && (
                 <div className="flex flex-wrap gap-x-2">

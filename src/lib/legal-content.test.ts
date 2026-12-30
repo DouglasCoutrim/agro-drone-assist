@@ -27,9 +27,15 @@ describe('documentos de confiança', () => {
     }
   });
 
-  it('não inventa CNPJ, razão social nem endereço', () => {
-    expect(EMPRESA_DADOS_PENDENTES).toEqual({ razaoSocial: null, cnpj: null, endereco: null });
-    // Nenhum CNPJ formatado pode aparecer no texto enquanto Douglas não preencher.
+  it('usa os dados jurídicos fornecidos, com endereço somente Cristalina-GO', () => {
+    expect(EMPRESA_DADOS_PENDENTES).toEqual({
+      razaoSocial: '69.506.589 Douglas Coutrim Silva',
+      cnpj: '69.506.589/0001-09',
+      porte: 'Microempreendedor Individual (MEI)',
+      abertura: '07/10/2026',
+      endereco: 'Cristalina-GO',
+    });
+    // O CNPJ mora na constante de dados da empresa, não solto nos textos.
     expect(textoCompleto).not.toMatch(/\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}/);
   });
 

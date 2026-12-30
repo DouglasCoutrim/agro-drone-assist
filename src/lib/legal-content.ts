@@ -3,8 +3,9 @@
  * cookies, descadastro e exclusão de dados).
  *
  * Regras deste arquivo:
- * - Nada de dado jurídico inventado: razão social, CNPJ e endereço ficam
- *   `null` até Douglas preencher (a página mostra o ponto pendente).
+ * - Nada de dado jurídico inventado: razão social, CNPJ, porte, abertura e
+ *   endereço foram fornecidos por Douglas em 2026-12-29. O endereço público é
+ *   somente “Cristalina-GO”, sem rua, número, bairro ou CEP.
  * - Nada de promessa que o sistema não cumpre hoje: descadastro e exclusão
  *   são pedidos pelo suporte, porque ainda não existe fluxo automático.
  * - Preço não mora aqui: a fonte é `plan-catalog.ts` + `subscription_plans`.
@@ -32,11 +33,17 @@ export type LegalSlug =
   | 'descadastro'
   | 'excluir-dados';
 
-/** Dados da empresa que só Douglas pode fornecer. Não inventar. */
+/**
+ * Dados jurídicos da empresa responsável, fornecidos por Douglas em
+ * 2026-12-29. O endereço público é exatamente “Cristalina-GO”: não acrescentar
+ * rua, número, bairro ou CEP.
+ */
 export const EMPRESA_DADOS_PENDENTES = {
-  razaoSocial: null as string | null,
-  cnpj: null as string | null,
-  endereco: null as string | null,
+  razaoSocial: '69.506.589 Douglas Coutrim Silva' as string | null,
+  cnpj: '69.506.589/0001-09' as string | null,
+  porte: 'Microempreendedor Individual (MEI)' as string | null,
+  abertura: '07/10/2026' as string | null,
+  endereco: 'Cristalina-GO' as string | null,
 } as const;
 
 export const LEGAL_ATUALIZADO_EM = '29 de dezembro de 2026';
@@ -52,7 +59,7 @@ const PRIVACIDADE: LegalDocument = {
       title: 'Quem trata os seus dados',
       paragraphs: [
         'O LivreOS é um sistema de gestão para empresas (vendas, estoque, clientes, financeiro e ordens de serviço). Os dados da sua empresa e da sua equipe são tratados para operar o sistema que você contratou.',
-        'A identificação jurídica completa da empresa responsável (razão social, CNPJ e endereço) está indicada na seção “Dados da empresa” desta página. Enquanto algum campo estiver marcado como pendente, o canal oficial de contato é o suporte dentro do sistema e os contatos publicados no rodapé do site.',
+        'A razão social, o CNPJ, o porte, a data de abertura e o endereço da empresa responsável estão indicados na seção “Dados da empresa” desta página. O canal oficial de contato é o suporte dentro do sistema e os contatos publicados no rodapé do site.',
       ],
     },
     {
