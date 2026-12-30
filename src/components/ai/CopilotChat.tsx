@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { Loader2, Send, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -11,6 +12,7 @@ import { AgentActionResult } from "@/components/ai/AgentActionResult";
 import { AgentActionError } from "@/components/ai/AgentActionError";
 import { getAction, type ActionDefinition } from "@/lib/ai-agent-actions";
 import copilotMascot from "@/assets/copilot-mascot.gif";
+import { getCopilotMessages, setCopilotMessages, getCopilotScreenRecord } from "@/lib/copilot-chat";
 
 type Message = { role: "user" | "assistant"; content: string };
 
@@ -35,6 +37,7 @@ interface CopilotState {
   actionResult: { status: "executed" | "failed"; result?: any; error?: string } | null;
   actionError: string | null;
   missingFieldsArgs: Record<string, any> | null;
+  clarifyOptions: { action: string; description: string }[] | null;
 }
 
 const SUGGESTIONS = [
@@ -53,11 +56,11 @@ const SUGGESTIONS = [
 export function CopilotChat({ className }: { className?: string }) {
   const [state, setState] = useState<CopilotState>({
     view: "chat",
-    messages: [
+    messages: getCopilotMessages().length ? getCopilotMessages() : [
       {
         role: "assistant",
         content:
-          "Olá! Sou o LivreOS Copiloto. Posso ajudar você a consultar dados, criar clientes, ordens de serviço, vendas, receber pagamentos e muito mais. Nenhuma alteração é feita sem sua confirmação explícita. O que você deseja fazer?",
+          "Olá! Sou o LivreOS Copiloto. Posso consultar dados da empresa e preparar ações como cadastrar cliente ou abrir uma OS. Nenhuma alteração é feita sem sua confirmação explícita. O que você deseja fazer?",
       },
     ],
     text: "",
@@ -69,9 +72,17 @@ export function CopilotChat({ className }: { className?: string }) {
     actionResult: null,
     actionError: null,
     missingFieldsArgs: null,
+    clarifyOptions: null,
   });
+  const location = useLocation();
+  const avisoModeloMostrado = useRef(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  // Histórico sobrevive a fechar a janela e trocar de tela (store global).
+  useEffect(() => {
+    setCopilotMessages(state.messages);
+  }, [state.messages]);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -79,8 +90,23 @@ export function CopilotChat({ className }: { className?: string }) {
   }, [state.messages, state.busy, state.view]);
 
   const applyAgentResponse = useCallback((data: any) => {
+    if (data?.aviso_modelo && !avisoModeloMostrado.current) {
+      avisoModeloMostrado.current = true;
+      setState((s) => ({ ...s, messages: [...s.messages, { role: "assistant", content: data.aviso_modelo }] }));
+    }
     if (!data) {
       setState((s) => ({ ...s, busy: false, view: "error", actionError: "Resposta vazia do agente." }));
+      return;
+    }
+
+    if (data.type === "esclarecimento") {
+      setState((s) => ({
+        ...s,
+        busy: false,
+        view: "chat",
+        clarifyOptions: Array.isArray(data.options) && data.options.length ? data.options : null,
+        messages: [...s.messages, { role: "assistant", content: data.answer || "Pode reformular o pedido?" }],
+      }));
       return;
     }
 
@@ -141,11 +167,23 @@ export function CopilotChat({ className }: { className?: string }) {
     const message = (overrideText ?? state.text).trim();
     if (!message || state.busy) return;
 
+    // Histórico (sem a saudação inicial) e contexto da tela atual.
+    const history = state.messages.slice(1).slice(-10).map((m) => ({ role: m.role, content: m.content }));
+    const params = new URLSearchParams(location.search);
+    const osId = params.get("os");
+    const published = getCopilotScreenRecord();
+    const screen = {
+      route: location.pathname,
+      entity: published?.entity ?? (osId ? "ordem_servico" : null),
+      record_id: published?.recordId ?? osId,
+    };
+
     setState((s) => ({
       ...s,
       text: "",
       busy: true,
       view: "chat",
+      clarifyOptions: null,
       messages: [...s.messages, { role: "user", content: message }],
       actionError: null,
       actionResult: null,
@@ -156,7 +194,7 @@ export function CopilotChat({ className }: { className?: string }) {
     }));
 
     try {
-      const { data, error } = await supabase.functions.invoke("livreos-agent", { body: { message } });
+      const { data, error } = await supabase.functions.invoke("livreos-agent", { body: { message, history, screen } });
       if (error || data?.error) {
         const errMsg = data?.error || error?.message || "Não consegui processar sua solicitação.";
         setState((s) => ({
@@ -179,7 +217,7 @@ export function CopilotChat({ className }: { className?: string }) {
         messages: [...s.messages, { role: "assistant", content: errMsg }],
       }));
     }
-  }, [state.text, state.busy, applyAgentResponse]);
+  }, [state.text, state.busy, state.messages, location.pathname, location.search, applyAgentResponse]);
 
   // Preencher campos faltantes e continuar (sem chamar o modelo novamente)
   const handleMissingFieldsComplete = useCallback(
@@ -384,6 +422,22 @@ export function CopilotChat({ className }: { className?: string }) {
                 </Button>
               ))}
             </div>
+          </div>
+        )}
+
+        {state.clarifyOptions && state.view === "chat" && !state.busy && (
+          <div className="flex flex-wrap gap-2 pt-1">
+            {state.clarifyOptions.map((opt) => (
+              <Button
+                key={opt.action}
+                variant="outline"
+                size="sm"
+                className="h-auto min-h-[44px] whitespace-normal py-1 text-left text-xs"
+                onClick={() => send(`Quero: ${opt.description}`)}
+              >
+                {opt.description}
+              </Button>
+            ))}
           </div>
         )}
 

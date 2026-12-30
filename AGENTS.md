@@ -104,6 +104,17 @@ automaticamente ao salvar.
   Fonte única da regra nas Edge Functions: `_shared/copilot-gate.ts`
   (`copilotHabilitado` = chave salva + `enabled`; `podeHabilitarCopilot` = só
   exige a chave), coberta por `e2e-tests/copiloto-habilitacao.spec.ts`.
+- **Modelo sempre Nemotron + contexto (2026-12-29)**: o OpenRouter usa sempre
+  `nvidia/nemotron-3-ultra-550b-a55b:free` (`NEMOTRON_MODEL` em
+  `_shared/copilot-core.ts`), nunca `openrouter/free` nem modelo digitado.
+  Modelo salvo diferente migra com aviso na tela/configuração, sem troca em
+  silêncio. A classificação valida contrato JSON (`parseClassification`),
+  confiança abaixo de 0,6 pede esclarecimento com alternativas, e texto cru
+  do modelo nunca chega ao usuário. O chat envia histórico (últimas 10) e
+  contexto da tela (rota + registro aberto via `?os=`); o servidor injeta
+  empresa, segmentos configurados, plano, usuário/papel e catálogo filtrado
+  por permissão com descrição e enums. Auditoria grava confiança, tokens
+  (`input_tokens`/`output_tokens`) e metadados, sem a mensagem nem args.
 - **Janela de chat, não página**: o Copiloto abre numa janelinha flutuante
   (`CopilotChatPopup` + `CopilotChat`) controlada pelo estado global
   `src/lib/copilot-chat.ts` (`openCopilotChat`/`closeCopilotChat`,

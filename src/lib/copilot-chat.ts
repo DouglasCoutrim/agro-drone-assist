@@ -38,3 +38,38 @@ function subscribe(listener: () => void) {
 export function useCopilotChatOpen() {
   return useSyncExternalStore(subscribe, isCopilotChatOpen, () => false);
 }
+
+export interface CopilotMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface CopilotScreenRecord {
+  entity: string;
+  recordId: string;
+}
+
+/**
+ * Histórico e registro aberto vivem fora do React: fechar a janelinha ou
+ * trocar de tela desmonta o chat, mas a conversa e o contexto continuam.
+ */
+let messages: CopilotMessage[] = [];
+let screenRecord: CopilotScreenRecord | null = null;
+
+export function getCopilotMessages(): CopilotMessage[] {
+  return messages;
+}
+
+export function setCopilotMessages(next: CopilotMessage[]) {
+  messages = next.slice(-50);
+}
+
+/** Telas publicam o registro aberto (ex.: OS/cliente no dialog de detalhe). */
+export function publishCopilotScreenRecord(record: CopilotScreenRecord | null) {
+  screenRecord = record;
+  emit();
+}
+
+export function getCopilotScreenRecord(): CopilotScreenRecord | null {
+  return screenRecord;
+}

@@ -9,66 +9,49 @@ import {
   hashPayload,
   getUserOrg,
   checkPermission,
+  getUserPermissions,
+  canUseAction,
   checkPlanLimit,
 } from "../_shared/actions.ts";
+import {
+  resolveCopilotModel,
+  parseClassification,
+  needsClarification,
+  sanitizeHistory,
+  sanitizeScreenContext,
+  buildActionCatalog,
+  buildSystemPrompt,
+  formatQueryAnswer,
+  auditDetails,
+  type Classification,
+  type HistoryMessage,
+  type ScreenContext,
+} from "../_shared/copilot-core.ts";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
-interface Classification {
-  action: string | null;
-  args: any;
-  confidence: number;
-  response: string | null;
+interface ClassifyOutcome {
+  classification: Classification | null;
+  /** Erro de contrato: responder pedindo reformulação, nunca texto cru. */
+  contractError: string | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
 }
 
 /**
- * Classifica a intenção do usuário usando OpenRouter.
- * Retorna a ação e os parâmetros extraídos (ou action=null para conversa/consulta livre).
+ * Classifica a intenção usando o Nemotron (sempre) no OpenRouter, com
+ * histórico, contexto da empresa/usuário/tela e catálogo filtrado por
+ * permissão. A saída é validada contra o contrato antes de qualquer uso.
  */
 async function classifyIntent(
   apiKey: string,
   model: string,
   message: string,
-  actionCatalog: string,
-): Promise<Classification> {
-  const hojeBr = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
-  const systemPrompt = `Você é o LivreOS Copiloto, um assistente operacional para uma empresa de assistência técnica de drones e equipamentos agrícolas.
-
-Sua tarefa é classificar a intenção do usuário e extrair parâmetros estruturados.
-
-Hoje é ${hojeBr} (fuso America/Sao_Paulo).
-
-AÇÕES DISPONÍVEIS (chave | campos):
-${actionCatalog}
-
-Se o usuário estiver apenas perguntando ou consultando dados, escolha a ação de consulta apropriada
-(ex.: listar_clientes, consultar_ordens_servico, consultar_contas_receber, etc.).
-Se o usuário quiser executar uma ação que altera dados, escolha a ação de mutação apropriada.
-Se não houver ação adequada, use action: null e responda em "response".
-
-Responda APENAS em JSON no formato:
-{"action": "nome_da_acao_ou_null", "args": {parametro: valor}, "confidence": 0.0-1.0, "response": "texto para o usuário em português"}
-
-Regras:
-- Nunca invente valores. Se não souber um parâmetro, coloque null e liste o nome do campo em "response".
-- Faça UMA pergunta por vez quando houver dados faltantes.
-- Datas vão sempre em AAAA-MM-DD. Quando o usuário citar um período (ex.: "este mês", "em novembro", "até o final de dezembro"), preencha data_inicio e/ou data_fim nas ações que aceitam esses campos (ex.: calcular_comissoes, gerar_relatorio). Interprete o ano corrente quando só o mês for citado: "até o final de dezembro" = do primeiro dia do mês corrente até 31/12 do ano corrente; "em dezembro" = 01/12 a 31/12. Se o usuário não citar período algum, deixe as datas fora de args para o relatório usar o mês corrente.
-- Para criar cliente: nome e telefone são obrigatórios.
-- Para criar OS: cliente_id e descricao_problema são obrigatórios (o cliente precisa ser identificado pelo ID).
-- Para registrar recebimento: os_id e valor são obrigatórios.
-- Para criar venda: itens (JSON) é obrigatório.
-- Para criar conta a receber: descricao e valor.
-- Para criar conta a pagar: descricao, categoria, valor e data_vencimento.
-- Para criar produto: codigo e descricao.
-- Para criar serviço: descricao e preco.
-- Para criar orçamento: cliente_id, descricao e valor.
-- Para criar pedido de compra: titulo.
-- Para excluir registro: tabela e registro_id.
-- Use os nomes exatos de campo da lista acima.
-- Responda SEMPRE em português do Brasil.
-`;
-
+  history: HistoryMessage[],
+  systemPrompt: string,
+  validActions: ReadonlySet<string>,
+): Promise<ClassifyOutcome> {
   const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     headers: {
@@ -81,33 +64,29 @@ Regras:
       model,
       messages: [
         { role: "system", content: systemPrompt },
+        ...history,
         { role: "user", content: message },
       ],
       temperature: 0.1,
       max_tokens: 1200,
+      response_format: { type: "json_object" },
     }),
   });
 
+  const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const payload = await response.json().catch(() => ({}));
     throw new Error(payload?.error?.message || "Falha ao consultar o modelo");
   }
 
-  const payload = await response.json();
-  const content = payload?.choices?.[0]?.message?.content || "{}";
-  const cleaned = content.replace(/```json/gi, "").replace(/```/g, "").trim();
-
-  try {
-    const parsed = JSON.parse(cleaned);
-    return {
-      action: typeof parsed.action === "string" && parsed.action.trim() ? parsed.action.trim() : null,
-      args: parsed.args && typeof parsed.args === "object" ? parsed.args : {},
-      confidence: Number(parsed.confidence) || 0,
-      response: typeof parsed.response === "string" ? parsed.response : null,
-    };
-  } catch {
-    return { action: null, args: {}, confidence: 0, response: cleaned || null };
+  const usage = payload?.usage ?? {};
+  const inputTokens = typeof usage.prompt_tokens === "number" ? usage.prompt_tokens : null;
+  const outputTokens = typeof usage.completion_tokens === "number" ? usage.completion_tokens : null;
+  const content = payload?.choices?.[0]?.message?.content || "";
+  const parsed = parseClassification(content, validActions);
+  if (!parsed.ok) {
+    return { classification: null, contractError: parsed.error, inputTokens, outputTokens };
   }
+  return { classification: parsed.classification, contractError: null, inputTokens, outputTokens };
 }
 
 function pickKnown(schema: Record<string, any>, args: any): Record<string, any> {
@@ -131,169 +110,21 @@ function missingRequired(schema: Record<string, any>, args: any): string[] {
   return missing;
 }
 
-function formatQueryAnswer(actionName: string, result: any): string {
-  if (!result) return "Não encontrei dados para essa consulta.";
-  if (actionName === "calcular_comissoes" && result.dados) {
-    const d = result.dados;
-    const dinheiro = (v: any) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(v) || 0);
-    const dataBr = (v: any) => {
-      const iso = String(v || "").slice(0, 10);
-      const [a, m, dia] = iso.split("-");
-      return a && m && dia ? `${dia}/${m}/${a}` : "";
-    };
-    const inicio = dataBr(d.periodo_inicio);
-    const fim = dataBr(d.periodo_fim);
-    const periodo = inicio && fim ? `de ${inicio} a ${fim}` : "do período atual";
-    const tecnicos = Array.isArray(d.tecnicos) ? d.tecnicos : [];
-    if (tecnicos.length === 0) return `Não encontrei comissões ${periodo}.`;
-    const linhas = tecnicos.map((t: any) => {
-      const partes: string[] = [`• ${t.nome || "Técnico"}`];
-      const qtdOs = Number(t.os_count) || 0;
-      const qtdVendas = Number(t.vendas_count) || 0;
-      const detalhes = [qtdOs ? `${qtdOs} OS` : "", qtdVendas ? `${qtdVendas} venda(s)` : ""].filter(Boolean).join(", ");
-      partes.push(`concluído ${periodo}: ${dinheiro(t.comissao_liquida)}${detalhes ? ` (${detalhes})` : ""}`);
-      if (Number(t.impostos_retidos) > 0) partes.push(`impostos retidos: ${dinheiro(t.impostos_retidos)}`);
-      if (Number(t.comissao_pendente) > 0) partes.push(`em aberto (a receber): ${dinheiro(t.comissao_pendente)}`);
-      return partes.join(" — ");
-    });
-    return [
-      `Comissões ${periodo}:`,
-      ...linhas,
-      `Total concluído no período: ${dinheiro(d.total_liquido)} — Em aberto (a receber): ${dinheiro(d.total_pendente)}`,
-    ].join("\n");
+/** Aceita número/booleano vindos como texto do modelo; a validação continua rígida depois. */
+function coerceArgs(schema: Record<string, { type: string }>, args: Record<string, unknown>): Record<string, unknown> {
+  const out = { ...args };
+  for (const [field, rules] of Object.entries(schema)) {
+    const value = out[field];
+    if (typeof value !== "string") continue;
+    if (rules.type === "number") {
+      const n = Number(value.replace(/\./g, "").replace(",", ".").replace(/[^0-9.-]/g, ""));
+      if (Number.isFinite(n) && value.trim()) out[field] = n;
+    } else if (rules.type === "boolean") {
+      if (["true", "sim", "1"].includes(value.trim().toLowerCase())) out[field] = true;
+      else if (["false", "nao", "não", "0"].includes(value.trim().toLowerCase())) out[field] = false;
+    }
   }
-  if (Array.isArray(result.registros)) {
-    const total = result.total ?? result.registros.length;
-    if (total === 0) return "Não encontrei registros para essa consulta.";
-    const linhas = result.registros.slice(0, 20).map((r: any) => {
-      const partes = [r.nome || r.descricao || r.numero || r.cliente_nome || r.id];
-      if (r.telefone) partes.push(`Tel: ${r.telefone}`);
-      if (r.email) partes.push(r.email);
-      if (r.valor_total != null) partes.push(`Total: ${r.valor_total}`);
-      if (r.valor != null) partes.push(`Valor: ${r.valor}`);
-      if (r.status) partes.push(`Status: ${r.status}`);
-      if (r.quantidade != null) partes.push(`Qtd: ${r.quantidade}`);
-      return "• " + partes.filter(Boolean).join(" — ");
-    });
-    const extra = result.registros.length > 20 ? `\n... e mais ${result.registros.length - 20} itens.` : "";
-    return `Encontrei ${total} registro(s) para "${actionName}":\n${linhas.join("\n")}${extra}`;
-  }
-  const texto = JSON.stringify(result);
-  return texto.length > 4000 ? texto.slice(0, 4000) + "..." : texto;
-}
-
-async function keyFromSecret() {
-  const secret = Deno.env.get("AI_AGENT_ENCRYPTION_KEY") || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  if (!secret) throw new Error("Chave de criptografia do agente não configurada");
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
-  return crypto.subtle.importKey("raw", digest, { name: "AES-GCM" }, false, ["decrypt"]);
-}
-
-async function decrypt(value: string) {
-  const raw = Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
-  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: raw.slice(0, 12) }, await keyFromSecret(), raw.slice(12));
-  return new TextDecoder().decode(plain);
-}
-
-async function identity(admin: any, userId: string) {
-  const { data: profile, error } = await admin.from("profiles").select("organization_id,nome").eq("id", userId).maybeSingle();
-  if (error || !profile?.organization_id) throw new Error("Usuário não vinculado a uma empresa");
-  return profile;
-}
-
-function periodFromMessage(message: string) {
-  const today = new Date();
-  const end = today.toISOString().slice(0, 10);
-  const start = new Date(today.getFullYear(), today.getMonth(), 1).toISOString().slice(0, 10);
-  const dates = [...message.matchAll(/(\d{4}-\d{2}-\d{2})/g)].map((match) => match[1]);
-  return { data_inicio: dates[0] || start, data_fim: dates[1] || dates[0] || end };
-}
-
-function requestIntents(message: string) {
-  const text = message.toLocaleLowerCase("pt-BR");
-  return {
-    users: /(usuári|usuários|utilizadores|equipe|funcionários|funcionarios|membros|pessoas).*(ativo|ativos|cadastrad|sistema|empresa)|ativo.*usuári|usuári.*ativo/.test(text),
-    accounts: /(conta|contas|receber|recebimento|inadimpl|em aberto|em atraso|vencid)/.test(text),
-    report: /(relatório|relatorio|resumo|analis|indicador|vendas|ordens? de serviço|\bos\b|comiss|financeir|faturamento|receita)/.test(text),
-  };
-}
-
-async function companyReport(admin: any, orgId: string, period: { data_inicio: string; data_fim: string }, includeAccounts: boolean) {
-  const [os, vendas, financeiro, perfis] = await Promise.all([
-    admin.from("ordens_servico").select("id,numero,status,valor_total,commission_total,created_at,tecnico_id").eq("organization_id", orgId).gte("created_at", `${period.data_inicio}T00:00:00`).lte("created_at", `${period.data_fim}T23:59:59`).limit(5000),
-    admin.from("vendas").select("id,numero,valor_total,data_venda,status_pagamento").eq("organization_id", orgId).gte("data_venda", period.data_inicio).lte("data_venda", period.data_fim).limit(5000),
-    admin.from("financeiro").select("id,tipo,valor,data_transacao,descricao").eq("organization_id", orgId).gte("data_transacao", period.data_inicio).lte("data_transacao", period.data_fim).limit(5000),
-    admin.from("profiles").select("id,nome,email").eq("organization_id", orgId).limit(5000),
-  ]);
-  for (const result of [os, vendas, financeiro, perfis]) if (result.error) throw result.error;
-
-  const osRows = os.data || [], vendaRows = vendas.data || [], financeiroRows = financeiro.data || [], profileRows = perfis.data || [];
-  const names = new Map(profileRows.map((p: any) => [p.id, p.nome || "Sem técnico"]));
-  const porTecnico = new Map<string, number>();
-  for (const row of osRows) {
-    const key = names.get(row.tecnico_id) || "Sem técnico";
-    porTecnico.set(key, (porTecnico.get(key) || 0) + Number(row.commission_total || 0));
-  }
-
-  const result: any = {
-    periodo: period,
-    indicadores: {
-      ordens_servico: osRows.length,
-      valor_os: osRows.reduce((n: number, r: any) => n + Number(r.valor_total || 0), 0),
-      vendas: vendaRows.length,
-      valor_vendas: vendaRows.reduce((n: number, r: any) => n + Number(r.valor_total || 0), 0),
-      comissoes: osRows.reduce((n: number, r: any) => n + Number(row.commission_total || 0), 0),
-      receitas_financeiras: financeiroRows.filter((r: any) => r.tipo === "receita").reduce((n: number, r: any) => n + Number(r.valor || 0), 0),
-    },
-    comissoes_por_tecnico: [...porTecnico.entries()].map(([tecnico, valor]) => ({ tecnico, valor })),
-    observacoes: "Valores calculados diretamente dos registros da empresa no período solicitado.",
-  };
-
-  if (includeAccounts) {
-    const { data: contas, error } = await admin.from("contas_receber").select("id,descricao,valor,valor_recebido,saldo,vencimento,status,cliente_id").eq("organization_id", orgId).eq("status", "aberto").order("vencimento", { ascending: true }).limit(5000);
-    if (error) throw error;
-    const openAccounts = (contas || []).filter((row: any) => Number(row.saldo ?? Number(row.valor || 0) - Number(row.valor_recebido || 0)) > 0.004);
-    result.contas_abertas = {
-      quantidade: openAccounts.length,
-      saldo_total: openAccounts.reduce((n: number, r: any) => n + Number(r.saldo ?? Number(r.valor || 0) - Number(r.valor_recebido || 0)), 0),
-      contas: openAccounts.map((r: any) => ({ descricao: r.descricao || "Conta sem descrição", valor: Number(r.valor || 0), valor_recebido: Number(r.valor_recebido || 0), saldo: Number(r.saldo ?? Number(r.valor || 0) - Number(r.valor_recebido || 0)), vencimento: r.vencimento })),
-    };
-  }
-  return result;
-}
-
-async function activeUsers(admin: any, orgId: string) {
-  const { data: profiles, error: profilesError } = await admin.from("profiles").select("id,nome,email,telefone,created_at").eq("organization_id", orgId).order("nome", { ascending: true }).limit(5000);
-  if (profilesError) throw profilesError;
-  const ids = (profiles || []).map((profile: any) => profile.id);
-  const { data: roles, error: rolesError } = ids.length ? await admin.from("user_roles").select("user_id,role").in("user_id", ids) : { data: [], error: null };
-  if (rolesError) throw rolesError;
-  const rolesByUser = new Map<string, string[]>();
-  for (const role of roles || []) rolesByUser.set(role.user_id, [...(rolesByUser.get(role.user_id) || []), role.role]);
-  return {
-    quantidade: (profiles || []).length,
-    usuarios: (profiles || []).map((profile: any) => ({ nome: profile.nome, email: profile.email, telefone: profile.telefone, perfis: rolesByUser.get(profile.id) || [] })),
-  };
-}
-
-async function askModel(apiKey: string, model: string, message: string, data: any) {
-  const context = data ? `\n\nDADOS REAIS CONSULTADOS DO BANCO DA EMPRESA (não invente nem altere):\n${JSON.stringify(data)}` : "";
-  const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "HTTP-Referer": "https://livreos.net", "X-Title": "LivreOS Copiloto" },
-    body: JSON.stringify({
-      model,
-      messages: [
-        { role: "system", content: "Você é o LivreOS Copiloto, um assistente de ERP em português brasileiro. Responda de forma objetiva, útil e clara. Quando houver DADOS REAIS, use somente esses números; nunca invente dados. Não peça datas se o usuário não pediu um período: use o período informado nos dados. Se o pedido envolver algo ainda não disponível, explique honestamente o limite e sugira o que o sistema já consegue fazer. Formate valores em reais quando apropriado. Não execute exclusões, cobranças, emissão fiscal ou alterações críticas." },
-        { role: "user", content: `${message}${context}` },
-      ],
-      temperature: 0.1,
-      max_tokens: 1800,
-    }),
-  });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(payload?.error?.message || "Falha ao consultar o modelo");
-  return payload?.choices?.[0]?.message?.content || "Não consegui concluir a análise.";
+  return out;
 }
 
 serve(async (req) => {
@@ -316,7 +147,7 @@ serve(async (req) => {
     const ctx = { admin, caller, orgId, userId: user.id };
 
     const body = await req.json();
-    const { message, action_name, action_args, cancel_action } = body;
+    const { message, action_name, action_args, cancel_action, history: rawHistory, screen: rawScreen } = body;
 
     // --- CANCELAR AÇÃO PENDENTE ---
     if (cancel_action) {
@@ -370,7 +201,34 @@ serve(async (req) => {
     let chosenAction: string | null = null;
     let rawArgs: any = {};
     let llmResponse: string | null = null;
-    const model = settings?.model || "openrouter/free";
+    // Sempre Nemotron; modelo salvo diferente migra com aviso na resposta.
+    const resolved = resolveCopilotModel(settings?.model);
+    const model = resolved.model;
+    const history = sanitizeHistory(rawHistory);
+    const screen: ScreenContext | null = sanitizeScreenContext(rawScreen);
+    let confidence: number | null = null;
+    let inputTokens: number | null = null;
+    let outputTokens: number | null = null;
+    const meta = () => ({
+      confidence,
+      inputTokens,
+      outputTokens,
+      messageLength: typeof message === "string" ? message.length : null,
+      historyLength: history.length,
+      screenRoute: screen?.route ?? null,
+      migratedModel: resolved.migrated,
+    });
+    const audit = (action: string, status: string, details: Record<string, unknown>) =>
+      admin.from("ai_agent_audit").insert({
+        organization_id: orgId,
+        user_id: user.id,
+        action,
+        model,
+        status,
+        input_tokens: inputTokens,
+        output_tokens: outputTokens,
+        details: auditDetails(details, meta()),
+      });
 
     if (hasContinuation) {
       // Continuação após preenchimento de dados faltantes (não chama o modelo).
@@ -386,40 +244,92 @@ serve(async (req) => {
       const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: raw.slice(0, 12) }, cryptoKey, raw.slice(12));
       const apiKey = new TextDecoder().decode(plain);
 
-      const actionCatalog = listActions()
-        .map((a) => `- ${a.name} | ${Object.keys(a.schema).join(", ") || "(sem campos)"}`)
-        .join("\n");
+      // Contexto real: empresa, segmento configurado, plano, usuário, papel
+      // e catálogo só com o que este usuário pode executar.
+      const [orgRes, profileRes, roleRes, allowed] = await Promise.all([
+        admin.from("organizations").select("name, plan, settings").eq("id", orgId).maybeSingle(),
+        admin.from("profiles").select("nome").eq("id", user.id).maybeSingle(),
+        admin.from("user_roles").select("role").eq("user_id", user.id).limit(1).maybeSingle(),
+        getUserPermissions(admin, user.id),
+      ]);
+      const org = orgRes.data as { name?: string; plan?: string; settings?: { segmentos?: unknown } } | null;
+      const segments = Array.isArray(org?.settings?.segmentos)
+        ? org.settings.segmentos.filter((x: unknown) => typeof x === "string").slice(0, 10)
+        : [];
+      const allowedActions = listActions().filter((a) => canUseAction(allowed, a.permission));
+      const validActions = new Set(allowedActions.map((a) => a.name));
+      const catalog = buildActionCatalog(
+        allowedActions.map((a) => ({
+          name: a.name,
+          description: a.description,
+          requiresConfirmation: a.requiresConfirmation,
+          fields: Object.entries(a.schema).map(([name, rules]) => ({
+            name,
+            type: rules.type,
+            required: Boolean(rules.required),
+            enum: rules.enum,
+            description: rules.description,
+          })),
+        })),
+      );
+      const systemPrompt = buildSystemPrompt({
+        todayBr: new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }),
+        companyName: org?.name ?? null,
+        segments,
+        plan: org?.plan ?? null,
+        userName: (profileRes.data as { nome?: string } | null)?.nome ?? null,
+        userRole: (roleRes.data as { role?: string } | null)?.role ?? null,
+        allowedPermissions: [...allowed],
+        screen,
+        catalog,
+      });
 
-      let classification: Classification;
+      let outcome: ClassifyOutcome;
       try {
-        classification = await classifyIntent(apiKey, model, message, actionCatalog);
+        outcome = await classifyIntent(apiKey, model, message, history, systemPrompt, validActions);
       } catch (llmError: any) {
-        await admin.from("ai_agent_audit").insert({
-          organization_id: orgId,
-          user_id: user.id,
-          action: "classificacao",
+        await audit("classificacao", "error", { error: llmError instanceof Error ? llmError.message : String(llmError) });
+        return json({ error: llmError instanceof Error ? llmError.message : "Falha ao consultar o modelo", model, aviso_modelo: resolved.warning }, 502);
+      }
+      inputTokens = outcome.inputTokens;
+      outputTokens = outcome.outputTokens;
+
+      if (!outcome.classification) {
+        // Fora do contrato: pede reformulação, nunca despeja texto cru.
+        await audit("classificacao", "error", { error: `contrato: ${outcome.contractError}` });
+        return json({
+          type: "esclarecimento",
+          answer: "Não consegui entender com segurança. Pode reformular o pedido, dizendo o que quer consultar ou fazer?",
           model,
-          status: "error",
-          details: { error: llmError instanceof Error ? llmError.message : String(llmError) },
+          aviso_modelo: resolved.warning,
         });
-        return json({ error: llmError instanceof Error ? llmError.message : "Falha ao consultar o modelo" }, 502);
       }
 
+      const classification = outcome.classification;
+      confidence = classification.confidence;
       chosenAction = classification.action;
       rawArgs = classification.args;
       llmResponse = classification.response;
 
       if (!chosenAction) {
         const answer = llmResponse || "Não entendi sua solicitação. Pode reformular?";
-        await admin.from("ai_agent_audit").insert({
-          organization_id: orgId,
-          user_id: user.id,
-          action: "conversa",
+        await audit("conversa", "success", {});
+        return json({ type: "conversa", answer, model, aviso_modelo: resolved.warning });
+      }
+
+      if (needsClarification(classification)) {
+        const options = [chosenAction, ...classification.alternatives]
+          .map((name) => getAction(name))
+          .filter((a): a is NonNullable<typeof a> => Boolean(a))
+          .map((a) => ({ action: a.name, description: a.description || a.name }));
+        await audit(chosenAction, "blocked", { motivo: "confiança baixa, esclarecimento pedido", alternatives: classification.alternatives });
+        return json({
+          type: "esclarecimento",
+          answer: llmResponse || "Quero confirmar antes de agir: qual destas você quis dizer?",
+          options,
           model,
-          status: "success",
-          details: { message_length: message.length },
+          aviso_modelo: resolved.warning,
         });
-        return json({ type: "conversa", answer, model });
       }
     }
 
@@ -431,14 +341,7 @@ serve(async (req) => {
     // Permissão real no banco (nunca confia no frontend)
     const hasPerm = await checkPermission(admin, user.id, actionDef.permission);
     if (!hasPerm) {
-      await admin.from("ai_agent_audit").insert({
-        organization_id: orgId,
-        user_id: user.id,
-        action: chosenAction,
-        model,
-        status: "blocked",
-        details: { motivo: "Sem permissão", permission: actionDef.permission },
-      });
+      await audit(chosenAction, "blocked", { motivo: "Sem permissão", permission: actionDef.permission });
       return json({
         error: `Você não tem permissão para executar esta ação (${actionDef.permission}).`,
         type: "permissao_negada",
@@ -453,24 +356,26 @@ serve(async (req) => {
     }
 
     // Sanitiza argumentos: só aceita campos do schema
-    const sanitized = pickKnown(actionDef.schema, rawArgs);
+    const sanitized = coerceArgs(actionDef.schema, pickKnown(actionDef.schema, rawArgs));
 
-    const validation = validateArgs(actionDef.schema, sanitized);
-    if (!validation.ok) {
-      return json({ error: (validation as any).error, type: "validacao" }, 400);
-    }
-    const args = (validation as any).data;
-
-    const missing = missingRequired(actionDef.schema, args);
+    const missing = missingRequired(actionDef.schema, sanitized);
     if (missing.length > 0) {
       return json({
         type: "dados_faltantes",
         action: chosenAction,
         missing,
         message: llmResponse || `Para continuar com "${chosenAction}", preciso preencher: ${missing.join(", ")}.`,
-        args_parcialmente_preenchidos: args,
+        args_parcialmente_preenchidos: sanitized,
+        model,
+        aviso_modelo: resolved.warning,
       });
     }
+
+    const validation = validateArgs(actionDef.schema, sanitized);
+    if (!validation.ok) {
+      return json({ error: validation.error, type: "validacao" }, 400);
+    }
+    const args = validation.data;
 
     // --- CONSULTA (sem confirmação): executa e responde ---
     if (!actionDef.requiresConfirmation) {
@@ -478,25 +383,11 @@ serve(async (req) => {
         const result = await actionDef.execute(args, ctx);
         const durationMs = Date.now() - startTime;
         const answer = formatQueryAnswer(chosenAction, result);
-        await admin.from("ai_agent_audit").insert({
-          organization_id: orgId,
-          user_id: user.id,
-          action: chosenAction,
-          model,
-          status: "success",
-          details: { tipo: "consulta", duration_ms: durationMs },
-        });
-        return json({ type: "consulta", action: chosenAction, answer, data: result, model });
+        await audit(chosenAction, "success", { tipo: "consulta", duration_ms: durationMs, total: result && typeof result === "object" && "total" in result ? (result as { total?: unknown }).total ?? null : null });
+        return json({ type: "consulta", action: chosenAction, answer, data: result, model, aviso_modelo: resolved.warning });
       } catch (queryError: any) {
         const msg = queryError instanceof Error ? queryError.message : String(queryError);
-        await admin.from("ai_agent_audit").insert({
-          organization_id: orgId,
-          user_id: user.id,
-          action: chosenAction,
-          model,
-          status: "error",
-          details: { error: msg },
-        });
+        await audit(chosenAction, "error", { error: msg });
         return json({ error: msg, type: "consulta_erro" }, 400);
       }
     }
@@ -549,19 +440,12 @@ serve(async (req) => {
     };
 
     const durationMs = Date.now() - startTime;
-    await admin.from("ai_agent_audit").insert({
-      organization_id: orgId,
-      user_id: user.id,
-      action: chosenAction,
-      model,
-      status: "success",
-      details: {
-        pending_action_id: pendingAction.id,
-        idempotency_key: idempotencyKey,
-        risk_level: actionDef.risk,
-        duration_ms: durationMs,
-        preview: previewData,
-      },
+    await audit(chosenAction, "success", {
+      pending_action_id: pendingAction.id,
+      idempotency_key: idempotencyKey,
+      risk_level: actionDef.risk,
+      duration_ms: durationMs,
+      preview: previewData,
     });
 
     return json({
@@ -574,6 +458,8 @@ serve(async (req) => {
       requires_typed_confirmation: Boolean(actionDef.requiresTypedConfirmation),
       expires_at: expiresAt,
       preview,
+      model,
+      aviso_modelo: resolved.warning,
       message: llmResponse || `Ação "${chosenAction}" preparada. Confirme para executar.`,
     });
   } catch (error: any) {
