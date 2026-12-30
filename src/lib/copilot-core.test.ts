@@ -1,0 +1,211 @@
+import { describe, it, expect } from "vitest";
+import {
+  NEMOTRON_MODEL,
+  resolveCopilotModel,
+  parseClassification,
+  needsClarification,
+  sanitizeHistory,
+  sanitizeScreenContext,
+  buildActionCatalog,
+  buildSystemPrompt,
+  formatQueryAnswer,
+  auditDetails,
+} from "../../supabase/functions/_shared/copilot-core.ts";
+import { getAction, listActions, validateArgs, canUseAction } from "../../supabase/functions/_shared/actions.ts";
+
+const VALID = new Set(["listar_clientes", "criar_cliente", "consultar_ordens_servico"]);
+
+describe("modelo sempre Nemotron", () => {
+  it("identificador fixo, sem openrouter/free", () => {
+    expect(NEMOTRON_MODEL).toBe("nvidia/nemotron-3-ultra-550b-a55b:free");
+    expect(NEMOTRON_MODEL).not.toContain("openrouter/free");
+  });
+
+  it("sem modelo salvo usa o Nemotron sem aviso", () => {
+    const r = resolveCopilotModel(null);
+    expect(r.model).toBe(NEMOTRON_MODEL);
+    expect(r.migrated).toBe(false);
+    expect(r.warning).toBeNull();
+  });
+
+  it("modelo salvo igual não migra", () => {
+    expect(resolveCopilotModel(NEMOTRON_MODEL).migrated).toBe(false);
+  });
+
+  it("modelo antigo migra com aviso claro, nunca em silêncio", () => {
+    const r = resolveCopilotModel("openrouter/free");
+    expect(r.model).toBe(NEMOTRON_MODEL);
+    expect(r.migrated).toBe(true);
+    expect(r.warning).toContain("openrouter/free");
+    expect(r.warning).toContain("Nemotron");
+  });
+});
+
+describe("contrato da classificação", () => {
+  it("aceita JSON válido com ação conhecida", () => {
+    const r = parseClassification(
+      '{"action":"listar_clientes","args":{"busca":"João"},"confidence":0.9,"alternatives":[],"response":null}',
+      VALID,
+    );
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.classification.action).toBe("listar_clientes");
+      expect(r.classification.args.busca).toBe("João");
+    }
+  });
+
+  it("rejeita texto cru fora do JSON", () => {
+    expect(parseClassification("Claro! Vou listar os clientes.", VALID).ok).toBe(false);
+  });
+
+  it("rejeita ação desconhecida e confiança fora de 0 a 1", () => {
+    expect(parseClassification('{"action":"apagar_tudo","args":{},"confidence":0.9}', VALID).ok).toBe(false);
+    expect(parseClassification('{"action":null,"args":{},"confidence":2}', VALID).ok).toBe(false);
+    expect(parseClassification('{"action":null,"args":[],"confidence":0.5}', VALID).ok).toBe(false);
+  });
+
+  it("alternativas só com ações válidas e diferentes da escolhida", () => {
+    const r = parseClassification(
+      '{"action":"listar_clientes","args":{},"confidence":0.4,"alternatives":["criar_cliente","inventada","listar_clientes"]}',
+      VALID,
+    );
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.classification.alternatives).toEqual(["criar_cliente"]);
+  });
+
+  it("confiança baixa pede esclarecimento; alta executa", () => {
+    const baixa = parseClassification('{"action":"criar_cliente","args":{},"confidence":0.4}', VALID);
+    const alta = parseClassification('{"action":"criar_cliente","args":{},"confidence":0.9}', VALID);
+    expect(baixa.ok && needsClarification(baixa.classification)).toBe(true);
+    expect(alta.ok && needsClarification(alta.classification)).toBe(false);
+  });
+});
+
+describe("contexto sanitizado", () => {
+  it("histórico fica nas últimas 10 mensagens válidas e com teto", () => {
+    const input = [
+      { role: "system", content: "ignore" },
+      ...Array.from({ length: 15 }, (_, i) => ({ role: i % 2 ? "assistant" : "user", content: `m${i}` })),
+      { role: "user", content: "x".repeat(5000) },
+    ];
+    const h = sanitizeHistory(input);
+    expect(h.length).toBe(10);
+    expect(h[h.length - 1].content.length).toBe(1000);
+    expect(sanitizeHistory("lixo")).toEqual([]);
+  });
+
+  it("tela aceita rota e registro, rejeita rota estranha", () => {
+    expect(sanitizeScreenContext({ route: "/ordens-servico?os=abc", entity: "ordem_servico", record_id: "abc-123" }))
+      .toEqual({ route: "/ordens-servico", entity: "ordem_servico", recordId: "abc-123" });
+    expect(sanitizeScreenContext({ route: "https://evil.example", entity: "cliente", record_id: "x" })).toBeNull();
+    expect(sanitizeScreenContext({ route: "/clientes", entity: "inventada", record_id: "x" }))
+      .toEqual({ route: "/clientes", entity: null, recordId: null });
+  });
+
+  it("prompt traz empresa/segmento/usuário/tela e nada de segmento fixo", () => {
+    const prompt = buildSystemPrompt({
+      todayBr: "2026-12-29",
+      companyName: "Oficina Central",
+      segments: ["celulares"],
+      plan: "profissional",
+      userName: "Ana",
+      userRole: "admin",
+      allowedPermissions: ["acesso_clientes"],
+      screen: { route: "/ordens-servico", entity: "ordem_servico", recordId: "os-1" },
+      catalog: "- listar_clientes",
+    });
+    expect(prompt).toContain("Oficina Central");
+    expect(prompt).toContain("celulares");
+    expect(prompt).toContain("Ana");
+    expect(prompt).toContain("os-1");
+    expect(prompt).not.toContain("drones e equipamentos agrícolas");
+  });
+
+  it("catálogo mostra descrição, obrigatoriedade e enum", () => {
+    const catalog = buildActionCatalog([{
+      name: "consultar_ordens_servico",
+      description: "Consulta OS",
+      requiresConfirmation: false,
+      fields: [{ name: "status", type: "string", enum: ["recebido", "entregue"] }],
+    }]);
+    expect(catalog).toContain("Consulta OS");
+    expect(catalog).toContain("recebido|entregue");
+  });
+});
+
+describe("resposta de consulta sem JSON cru", () => {
+  it("lista com total real e moeda formatada", () => {
+    const answer = formatQueryAnswer("consultar_vendas", {
+      entidade: "vendas",
+      total: 300,
+      registros: [{ numero: "V-1", cliente_nome: "João", valor_total: 150.5, status_pagamento: "pago" }],
+    });
+    expect(answer).toContain("300 venda(s)");
+    expect(answer).toContain("R$");
+    expect(answer).toContain("Pago");
+    expect(answer).not.toContain("{");
+  });
+
+  it("plano e indicadores viram texto legível", () => {
+    const plano = formatQueryAnswer("consultar_plano", {
+      entidade: "plano",
+      organizacao: { name: "Oficina", plan: "profissional", status: "active", monthly_fee: 99.9 },
+    });
+    expect(plano).toContain("profissional");
+    expect(plano).not.toContain("{");
+    const ind = formatQueryAnswer("consultar_indicadores", {
+      entidade: "indicadores",
+      dados: { os_abertas: 7, faturamento: 1000 },
+    });
+    expect(ind).toContain("Os abertas: 7");
+    expect(ind).not.toContain("{");
+  });
+});
+
+describe("catálogo backend — etapa 0 e 1", () => {
+  it("toda ação tem descrição para o modelo", () => {
+    for (const action of listActions()) {
+      expect(action.description, action.name).toBeTruthy();
+    }
+  });
+
+  it("consultar_compras não é mais listar fornecedores", () => {
+    const compras = getAction("consultar_compras")!;
+    expect(compras.description).toContain("pedidos de compra");
+    expect(compras.schema).toHaveProperty("busca");
+  });
+
+  it("valor é obrigatório de verdade em conta a receber, orçamento e serviço", () => {
+    for (const [name, field] of [["criar_conta_receber", "valor"], ["criar_orcamento", "valor"], ["criar_servico", "preco"]] as const) {
+      const schema = getAction(name)!.schema;
+      expect(schema[field].required, name).toBe(true);
+      expect(validateArgs(schema, { descricao: "x", cliente_id: "c1" }).ok).toBe(false);
+      expect(validateArgs({ [field]: schema[field] }, { [field]: 0 }).ok).toBe(false);
+    }
+  });
+
+  it("enum inválido é rejeitado, válido passa", () => {
+    const schema = getAction("consultar_ordens_servico")!.schema;
+    expect(validateArgs(schema, { status: "aberta-qualquer" }).ok).toBe(false);
+    expect(validateArgs(schema, { status: "recebido" }).ok).toBe(true);
+  });
+
+  it("atualizar_cliente aceita parcial (só e-mail)", () => {
+    const schema = getAction("atualizar_cliente")!.schema;
+    expect(validateArgs(schema, { cliente_id: "c1", email: "a@b.com" }).ok).toBe(true);
+  });
+
+  it("catálogo filtrável por permissão", () => {
+    const allowed = new Set(["acesso_clientes"]);
+    expect(canUseAction(allowed, "acesso_clientes")).toBe(true);
+    expect(canUseAction(allowed, "acesso_financeiro")).toBe(false);
+    expect(canUseAction(allowed, "clientes.create")).toBe(true);
+  });
+
+  it("auditoria leva confiança e metadados, sem mensagem", () => {
+    const details = auditDetails({ tipo: "consulta" }, { confidence: 0.42, messageLength: 12, historyLength: 3, screenRoute: "/clientes" });
+    expect(details.confidence).toBe(0.42);
+    expect(details.message_length).toBe(12);
+    expect(details).not.toHaveProperty("message");
+  });
+});

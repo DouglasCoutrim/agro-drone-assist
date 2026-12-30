@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
+import { publishCopilotScreenRecord } from "@/lib/copilot-chat";
 import { validarClienteFiscal } from "@/lib/fiscal-validation";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { PainelOrdenavel } from "@/components/layout/PainelOrdenavel";
@@ -93,6 +94,11 @@ export default function Clientes() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingCliente, setEditingCliente] = useState<Cliente | null>(null);
   const [viewingCliente, setViewingCliente] = useState<Cliente | null>(null);
+  // Registro aberto vira contexto do Copiloto ("este cliente").
+  useEffect(() => {
+    publishCopilotScreenRecord(viewingCliente ? { entity: "cliente", recordId: viewingCliente.id } : null);
+    return () => publishCopilotScreenRecord(null);
+  }, [viewingCliente]);
   const [formLoading, setFormLoading] = useState(false);
   const [duplicateWarning, setDuplicateWarning] = useState<string | null>(null);
   const [touched, setTouched] = useState<Record<string, boolean>>({});

@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { corsHeaders } from "../_shared/cors.ts";
 import { copilotHabilitado, podeHabilitarCopilot } from "../_shared/copilot-gate.ts";
+import { NEMOTRON_MODEL, resolveCopilotModel } from "../_shared/copilot-core.ts";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
@@ -64,11 +65,15 @@ serve(async (req) => {
         .maybeSingle();
       if (error) throw error;
       const configured = Boolean(data?.encrypted_api_key);
+      const resolved = resolveCopilotModel(data?.model);
       return json({
         settings: {
           provider: data?.provider || "openrouter",
           key_hint: configured ? data?.key_hint : null,
-          model: data?.model || "openrouter/free",
+          // Sempre Nemotron; modelo anterior diferente migra com aviso.
+          model: resolved.model,
+          model_anterior: resolved.migrated ? resolved.configured : null,
+          aviso_modelo: resolved.warning,
           enabled: copilotHabilitado(data),
           configured,
           last_tested_at: data?.last_tested_at || null,
@@ -103,7 +108,12 @@ serve(async (req) => {
     }
     if (action === "save" || action === "test") {
       const apiKey = String(body?.api_key || "").trim();
-      const model = String(body?.model || "openrouter/free").trim().slice(0, 200);
+      // Modelo é sempre o Nemotron, independente do que o cliente enviar.
+      const requested = String(body?.model || "").trim().slice(0, 200);
+      const model = NEMOTRON_MODEL;
+      const avisoModelo = requested && requested !== NEMOTRON_MODEL
+        ? `O modelo do Copiloto é sempre o Nemotron (${NEMOTRON_MODEL}); "${requested}" não foi salvo.`
+        : null;
       if (apiKey.length < 20) return json({ error: "Informe uma chave OpenRouter válida." }, 400);
       const result = await testKey(apiKey, model);
       const encrypted = await encrypt(apiKey);
@@ -127,7 +137,7 @@ serve(async (req) => {
         last_error: null,
       }, { onConflict: "organization_id" });
       if (error) throw error;
-      return json({ ok: true, tested: true, model, enabled, configured: true, key_hint: hint, response_id: result?.id || null });
+      return json({ ok: true, tested: true, model, aviso_modelo: avisoModelo, enabled, configured: true, key_hint: hint, response_id: result?.id || null });
     }
     return json({ error: "Ação desconhecida" }, 400);
   } catch (error) {

@@ -95,7 +95,7 @@ const PRIVACIDADE: LegalDocument = {
         'Focus NFe: emissão e recebimento de notas fiscais, somente para empresas que contratam o módulo fiscal.',
         'ViaCEP: consulta do endereço a partir do CEP digitado no cadastro.',
         'Google Fonts: carregamento das fontes da interface.',
-        'OpenRouter: somente se a sua empresa ativar o Copiloto com a própria chave; sem ativação, nada é enviado.',
+        'OpenRouter: somente se a sua empresa ativar o Copiloto com a própria chave. Nesse caso, a mensagem enviada ao Copiloto, as últimas mensagens da conversa e o contexto da tela (rota e registro aberto) vão ao modelo Nemotron para interpretar o pedido; sem ativação, nada é enviado.',
         'Mercado Pago: somente se a sua empresa configurar essa integração para cobrar os próprios clientes.',
       ],
     },

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { publishCopilotScreenRecord } from "@/lib/copilot-chat";
 import { useSearchParams } from "react-router-dom";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { PainelOrdenavel } from "@/components/layout/PainelOrdenavel";
@@ -152,6 +153,11 @@ export default function OrdensServico() {
   const [showUpgrade, setShowUpgrade] = useState(false);
   const [viewDialogOpen, setViewDialogOpen] = useState(false);
   const [viewingOS, setViewingOS] = useState<OrdemServico | null>(null);
+  // Registro aberto vira contexto do Copiloto ("esta OS").
+  useEffect(() => {
+    publishCopilotScreenRecord(viewingOS ? { entity: "ordem_servico", recordId: viewingOS.id } : null);
+    return () => publishCopilotScreenRecord(null);
+  }, [viewingOS]);
   const [anexosDialogOpen, setAnexosDialogOpen] = useState(false);
   const [prazoHoras, setPrazoHoras] = useState(48);
   const [salvandoPrazo, setSalvandoPrazo] = useState(false);

@@ -14,7 +14,8 @@ import copilotMascot from "@/assets/copilot-mascot.gif";
 
 export function AiAgentConfigCard() {
   const queryClient = useQueryClient();
-  const [model, setModel] = useState("openrouter/free");
+  const [model, setModel] = useState("nvidia/nemotron-3-ultra-550b-a55b:free");
+  const [avisoModelo, setAvisoModelo] = useState<string | null>(null);
   const [key, setKey] = useState("");
   const [hint, setHint] = useState<string | null>(null);
   const [configured, setConfigured] = useState(false);
@@ -30,7 +31,8 @@ export function AiAgentConfigCard() {
     const { data, error } = await supabase.functions.invoke("ai-agent-config", { body: { action: "get" } });
     if (error || data?.error) toast.error(data?.error || error?.message || "Não foi possível carregar o agente");
     else {
-      setModel(data.settings?.model || "openrouter/free");
+      setModel(data.settings?.model || "nvidia/nemotron-3-ultra-550b-a55b:free");
+      setAvisoModelo(data.settings?.aviso_modelo || null);
       setHint(data.settings?.key_hint || null);
       setConfigured(Boolean(data.settings?.configured));
       setEnabled(Boolean(data.settings?.enabled));
@@ -43,13 +45,15 @@ export function AiAgentConfigCard() {
   const save = async () => {
     if (!key.trim()) { toast.error("Informe a chave da empresa para testar e salvar."); return; }
     setBusy(true);
-    const { data, error } = await supabase.functions.invoke("ai-agent-config", { body: { action: "save", api_key: key.trim(), model: model.trim() } });
+    const { data, error } = await supabase.functions.invoke("ai-agent-config", { body: { action: "save", api_key: key.trim(), model } });
     setBusy(false);
     if (error || data?.error) {
       toast.error(data?.error || error?.message || "Não foi possível validar a chave");
       return;
     }
     setKey("");
+    if (data.model) setModel(data.model);
+    setAvisoModelo(data.aviso_modelo || null);
     setHint(data.key_hint || "chave salva e protegida");
     setConfigured(true);
     setEnabled(Boolean(data.enabled));
@@ -119,8 +123,9 @@ export function AiAgentConfigCard() {
 
             <div className="space-y-2">
               <Label htmlFor="ai-model">Modelo OpenRouter</Label>
-              <Input id="ai-model" value={model} onChange={(e) => setModel(e.target.value)} placeholder="openrouter/free" />
-              <p className="text-xs text-muted-foreground">Informe o identificador do modelo disponível na sua conta OpenRouter.</p>
+              <Input id="ai-model" value={model} readOnly aria-readonly="true" />
+              <p className="text-xs text-muted-foreground">O Copiloto usa sempre o Nemotron, sem sorteio de modelo a cada mensagem.</p>
+              {avisoModelo && <p className="text-xs text-amber-600 dark:text-amber-400" role="status">{avisoModelo}</p>}
             </div>
 
             <div className="space-y-2">

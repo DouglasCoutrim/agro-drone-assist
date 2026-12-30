@@ -26,6 +26,9 @@ export interface FieldRule {
   required?: boolean;
   min?: number;
   max?: number;
+  /** Valores válidos; fora da lista a validação rejeita (nunca coage em silêncio). */
+  enum?: string[];
+  description?: string;
 }
 
 export interface ExecCtx {
@@ -42,6 +45,7 @@ export interface ActionPreviewData {
 
 export interface ActionDefinition {
   name: string;
+  description?: string;
   risk: RiskLevel;
   permission: string;
   requiresConfirmation: boolean;
@@ -89,6 +93,12 @@ function validateArgs(schema: Record<string, FieldRule>, args: any): ValidationR
     }
     if (rules.type === "number" && rules.min !== undefined && value < rules.min) {
       return { ok: false, error: `Campo ${field} deve ser maior ou igual a ${rules.min}` };
+    }
+    if (rules.type === "number" && rules.max !== undefined && value > rules.max) {
+      return { ok: false, error: `Campo ${field} deve ser menor ou igual a ${rules.max}` };
+    }
+    if (rules.enum && !rules.enum.includes(value)) {
+      return { ok: false, error: `Campo ${field} deve ser um de: ${rules.enum.join(", ")}` };
     }
     data[field] = value;
   }
@@ -173,6 +183,30 @@ async function checkPermission(admin: any, userId: string, permission: string): 
 
   if (!perms) return Boolean(DEFAULT_PERMISSIONS[column]);
   return Boolean(perms[column]);
+}
+
+/**
+ * Colunas de permissão liberadas para o usuário (mesmos defaults de
+ * checkPermission). Usado para mandar ao modelo só o catálogo que a pessoa
+ * pode executar — a trava real continua sendo checkPermission no servidor.
+ */
+async function getUserPermissions(admin: ExecCtx["admin"], userId: string): Promise<Set<string>> {
+  const { data: perms, error } = await admin
+    .from("user_permissions")
+    .select("*")
+    .eq("user_id", userId)
+    .maybeSingle();
+  const allowed = new Set<string>();
+  for (const column of Object.keys(DEFAULT_PERMISSIONS)) {
+    const value = error || !perms ? DEFAULT_PERMISSIONS[column] : Boolean(perms[column]);
+    if (value) allowed.add(column);
+  }
+  return allowed;
+}
+
+function canUseAction(allowed: Set<string>, permission: string): boolean {
+  const column = PERMISSION_COLUMN[permission] || (permission in DEFAULT_PERMISSIONS ? permission : null);
+  return column !== null && allowed.has(column);
 }
 
 async function checkPlanLimit(admin: any, orgId: string): Promise<{ ok: boolean; message?: string }> {
@@ -265,21 +299,46 @@ async function findContaReceber(admin: any, orgId: string, contaId: string) {
 // Consultas (não exigem confirmação; somente leitura)
 // ---------------------------------------------------------------------------
 
+/** Teto de página das consultas do Copiloto (o total real vem do count). */
+const QUERY_LIMIT_MAX = 100;
+
+function queryLimit(args: Record<string, unknown>): number {
+  const n = Number(args?.limit);
+  return Number.isFinite(n) && n > 0 ? Math.min(Math.floor(n), QUERY_LIMIT_MAX) : 50;
+}
+
+/** Termo de busca seguro para ilike/or do PostgREST (sem curingas nem sintaxe). */
+function buscaTermo(args: Record<string, unknown>): string | null {
+  const raw = typeof args?.busca === "string" ? args.busca.trim() : "";
+  const clean = raw.replace(/[%_,()\\]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+  return clean || null;
+}
+
+function buscaOr(columns: string[], termo: string): string {
+  return columns.map((c) => `${c}.ilike.%${termo}%`).join(",");
+}
+
+function dataValida(value: unknown): string | null {
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
+}
+
 async function execListClientes(args: any, ctx: ExecCtx) {
-  const { data, error } = await ctx.admin
+  let query = ctx.admin
     .from("clientes")
-    .select("id, nome, email, telefone, cpf_cnpj, cidade, estado, created_at")
-    .eq("organization_id", ctx.orgId)
-    .order("nome", { ascending: true })
-    .limit(args.limit || 50);
+    .select("id, nome, email, telefone, cpf_cnpj, cidade, estado, created_at", { count: "exact" })
+    .eq("organization_id", ctx.orgId);
+  const termo = buscaTermo(args);
+  if (termo) query = query.or(buscaOr(["nome", "email", "telefone", "cpf_cnpj"], termo));
+  if (args.cidade) query = query.ilike("cidade", `%${String(args.cidade).replace(/[%_]/g, "")}%`);
+  const { data, error, count } = await query.order("nome", { ascending: true }).limit(queryLimit(args));
   if (error) throw error;
-  return { tipo: "consulta", entidade: "clientes", total: (data || []).length, registros: data || [] };
+  return { tipo: "consulta", entidade: "clientes", total: count ?? (data || []).length, registros: data || [] };
 }
 
 async function execConsultarCliente(args: any, ctx: ExecCtx) {
   const { data, error } = await ctx.admin
     .from("clientes")
-    .select("*")
+    .select("id, nome, email, telefone, cpf_cnpj, endereco, cidade, estado, cep, observacoes, created_at")
     .eq("organization_id", ctx.orgId)
     .eq("id", args.cliente_id)
     .maybeSingle();
@@ -289,114 +348,187 @@ async function execConsultarCliente(args: any, ctx: ExecCtx) {
 }
 
 async function execListFornecedores(args: any, ctx: ExecCtx) {
-  const { data, error } = await ctx.admin
+  let query = ctx.admin
     .from("fornecedores")
-    .select("id, nome, nome_fantasia, cpf_cnpj, contato, telefone, email, cidade, estado, ativo")
-    .eq("organization_id", ctx.orgId)
-    .order("nome", { ascending: true })
-    .limit(args.limit || 50);
+    .select("id, nome, nome_fantasia, cpf_cnpj, contato, telefone, email, cidade, estado, ativo", { count: "exact" })
+    .eq("organization_id", ctx.orgId);
+  const termo = buscaTermo(args);
+  if (termo) query = query.or(buscaOr(["nome", "nome_fantasia", "cpf_cnpj", "telefone", "email"], termo));
+  const { data, error, count } = await query.order("nome", { ascending: true }).limit(queryLimit(args));
   if (error) throw error;
-  return { tipo: "consulta", entidade: "fornecedores", total: (data || []).length, registros: data || [] };
+  return { tipo: "consulta", entidade: "fornecedores", total: count ?? (data || []).length, registros: data || [] };
 }
 
 async function execListProdutosEstoque(args: any, ctx: ExecCtx) {
-  const { data, error } = await ctx.admin
+  let query = ctx.admin
     .from("itens_estoque")
-    .select("id, codigo, descricao, categoria, quantidade, estoque_minimo, preco_venda, custo_unitario, ativo")
-    .eq("organization_id", ctx.orgId)
-    .order("descricao", { ascending: true })
-    .limit(args.limit || 50);
+    .select("id, codigo, descricao, categoria, quantidade, estoque_minimo, preco_venda, custo_unitario, ativo", { count: "exact" })
+    .eq("organization_id", ctx.orgId);
+  const termo = buscaTermo(args);
+  if (termo) query = query.or(buscaOr(["descricao", "codigo", "categoria"], termo));
+  if (args.categoria) query = query.ilike("categoria", `%${String(args.categoria).replace(/[%_]/g, "")}%`);
+  if (args.estoque_baixo === true) {
+    // quantidade <= estoque_minimo não é comparável no PostgREST: filtra em
+    // memória sobre uma janela limitada e o total é o filtrado dessa janela.
+    const { data, error } = await query.order("descricao", { ascending: true }).limit(1000);
+    if (error) throw error;
+    const baixos = (data || []).filter((r: { quantidade?: unknown; estoque_minimo?: unknown }) => Number(r.quantidade ?? 0) <= Number(r.estoque_minimo ?? 0));
+    return { tipo: "consulta", entidade: "produtos_estoque", total: baixos.length, registros: baixos.slice(0, queryLimit(args)) };
+  }
+  const { data, error, count } = await query.order("descricao", { ascending: true }).limit(queryLimit(args));
   if (error) throw error;
-  return { tipo: "consulta", entidade: "produtos_estoque", total: (data || []).length, registros: data || [] };
+  return { tipo: "consulta", entidade: "produtos_estoque", total: count ?? (data || []).length, registros: data || [] };
 }
 
 async function execListServicos(args: any, ctx: ExecCtx) {
-  const { data, error } = await ctx.admin
+  let query = ctx.admin
     .from("servicos")
-    .select("id, descricao, preco, tipo_cobranca, valor_fixo, valor_hora, ativo")
-    .eq("organization_id", ctx.orgId)
-    .order("descricao", { ascending: true })
-    .limit(args.limit || 50);
+    .select("id, descricao, preco, tipo_cobranca, valor_fixo, valor_hora, ativo", { count: "exact" })
+    .eq("organization_id", ctx.orgId);
+  const termo = buscaTermo(args);
+  if (termo) query = query.ilike("descricao", `%${termo}%`);
+  if (typeof args.ativo === "boolean") query = query.eq("ativo", args.ativo);
+  const { data, error, count } = await query.order("descricao", { ascending: true }).limit(queryLimit(args));
   if (error) throw error;
-  return { tipo: "consulta", entidade: "servicos", total: (data || []).length, registros: data || [] };
+  return { tipo: "consulta", entidade: "servicos", total: count ?? (data || []).length, registros: data || [] };
 }
 
 async function execListOrdensServico(args: any, ctx: ExecCtx) {
   let query = ctx.admin
     .from("ordens_servico")
-    .select("id, numero, cliente_id, tipo_equipamento, modelo_equipamento, descricao_problema, status, prioridade, valor_final, tecnico_id, data_entrada, data_conclusao, created_at")
-    .eq("organization_id", ctx.orgId)
-    .order("created_at", { ascending: false })
-    .limit(args.limit || 50);
+    .select("id, numero, cliente_id, tipo_equipamento, modelo_equipamento, descricao_problema, status, prioridade, valor_final, tecnico_id, data_entrada, data_conclusao, created_at", { count: "exact" })
+    .eq("organization_id", ctx.orgId);
   if (args.status) query = query.eq("status", args.status);
-  const { data, error } = await query;
+  if (args.prioridade) query = query.eq("prioridade", args.prioridade);
+  if (args.cliente_id) query = query.eq("cliente_id", args.cliente_id);
+  const termo = buscaTermo(args);
+  if (termo) query = query.or(buscaOr(["numero", "descricao_problema", "modelo_equipamento"], termo));
+  const inicio = dataValida(args.data_inicio);
+  const fim = dataValida(args.data_fim);
+  if (inicio) query = query.gte("created_at", `${inicio}T00:00:00`);
+  if (fim) query = query.lte("created_at", `${fim}T23:59:59`);
+  const { data, error, count } = await query.order("created_at", { ascending: false }).limit(queryLimit(args));
   if (error) throw error;
-  return { tipo: "consulta", entidade: "ordens_servico", total: (data || []).length, registros: data || [] };
+  return { tipo: "consulta", entidade: "ordens_servico", total: count ?? (data || []).length, registros: data || [] };
 }
 
 async function execListVendas(args: any, ctx: ExecCtx) {
-  const { data, error } = await ctx.admin
+  let query = ctx.admin
     .from("vendas")
-    .select("id, numero, cliente_nome, cliente_cpf_cnpj, valor_total, forma_pagamento, status_pagamento, data_venda, criado_em")
-    .eq("organization_id", ctx.orgId)
-    .order("criado_em", { ascending: false })
-    .limit(args.limit || 50);
+    .select("id, numero, cliente_nome, cliente_cpf_cnpj, valor_total, forma_pagamento, status_pagamento, data_venda, criado_em", { count: "exact" })
+    .eq("organization_id", ctx.orgId);
+  const termo = buscaTermo(args);
+  if (termo) query = query.or(buscaOr(["cliente_nome", "numero"], termo));
+  if (args.status_pagamento) query = query.eq("status_pagamento", args.status_pagamento);
+  if (args.forma_pagamento) query = query.eq("forma_pagamento", args.forma_pagamento);
+  const inicio = dataValida(args.data_inicio);
+  const fim = dataValida(args.data_fim);
+  if (inicio) query = query.gte("data_venda", inicio);
+  if (fim) query = query.lte("data_venda", fim);
+  const { data, error, count } = await query.order("criado_em", { ascending: false }).limit(queryLimit(args));
   if (error) throw error;
-  return { tipo: "consulta", entidade: "vendas", total: (data || []).length, registros: data || [] };
+  return { tipo: "consulta", entidade: "vendas", total: count ?? (data || []).length, registros: data || [] };
+}
+
+/** Pedidos de compra da empresa (antes, por bug, listava fornecedores). */
+async function execListCompras(args: Record<string, unknown>, ctx: ExecCtx) {
+  let query = ctx.admin
+    .from("pedidos_compra")
+    .select("id, numero, titulo, setor, observacoes, created_at", { count: "exact" })
+    .eq("organization_id", ctx.orgId);
+  const termo = buscaTermo(args);
+  if (termo) query = query.or(buscaOr(["titulo", "observacoes"], termo));
+  if (args.setor) query = query.eq("setor", args.setor);
+  const { data, error, count } = await query.order("created_at", { ascending: false }).limit(queryLimit(args));
+  if (error) throw error;
+  const registros = (data || []).map((r: Record<string, unknown>) => ({ ...r, descricao: r.titulo }));
+  return { tipo: "consulta", entidade: "compras", total: count ?? registros.length, registros };
 }
 
 async function execListContasReceber(args: any, ctx: ExecCtx) {
-  const { data, error } = await ctx.admin
+  let query = ctx.admin
     .from("contas_receber")
-    .select("id, descricao, cliente_id, valor, valor_recebido, saldo, vencimento, status, created_at")
-    .eq("organization_id", ctx.orgId)
-    .order("vencimento", { ascending: true })
-    .limit(args.limit || 50);
+    .select("id, descricao, cliente_id, valor, valor_recebido, saldo, vencimento, status, created_at", { count: "exact" })
+    .eq("organization_id", ctx.orgId);
+  const termo = buscaTermo(args);
+  if (termo) query = query.ilike("descricao", `%${termo}%`);
+  if (args.status) query = query.eq("status", args.status);
+  if (args.cliente_id) query = query.eq("cliente_id", args.cliente_id);
+  if (args.vencidas === true) {
+    const hoje = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+    query = query.eq("status", "aberto").lt("vencimento", hoje);
+  }
+  const ate = dataValida(args.vencimento_ate);
+  if (ate) query = query.lte("vencimento", ate);
+  const { data, error, count } = await query.order("vencimento", { ascending: true }).limit(queryLimit(args));
   if (error) throw error;
-  return { tipo: "consulta", entidade: "contas_receber", total: (data || []).length, registros: data || [] };
+  return { tipo: "consulta", entidade: "contas_receber", total: count ?? (data || []).length, registros: data || [] };
 }
 
 async function execListContasPagar(args: any, ctx: ExecCtx) {
-  const { data, error } = await ctx.admin
+  let query = ctx.admin
     .from("contas_pagar")
-    .select("id, descricao, fornecedor_id, categoria, valor, valor_pago, saldo, data_vencimento, status")
-    .eq("organization_id", ctx.orgId)
-    .order("data_vencimento", { ascending: true })
-    .limit(args.limit || 50);
+    .select("id, descricao, fornecedor_id, categoria, valor, valor_pago, saldo, data_vencimento, status", { count: "exact" })
+    .eq("organization_id", ctx.orgId);
+  const termo = buscaTermo(args);
+  if (termo) query = query.or(buscaOr(["descricao", "categoria"], termo));
+  if (args.status) query = query.eq("status", args.status);
+  if (args.categoria) query = query.ilike("categoria", `%${String(args.categoria).replace(/[%_]/g, "")}%`);
+  if (args.vencidas === true) {
+    const hoje = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+    query = query.eq("status", "pendente").lt("data_vencimento", hoje);
+  }
+  const ate = dataValida(args.vencimento_ate);
+  if (ate) query = query.lte("data_vencimento", ate);
+  const { data, error, count } = await query.order("data_vencimento", { ascending: true }).limit(queryLimit(args));
   if (error) throw error;
-  return { tipo: "consulta", entidade: "contas_pagar", total: (data || []).length, registros: data || [] };
+  return { tipo: "consulta", entidade: "contas_pagar", total: count ?? (data || []).length, registros: data || [] };
 }
 
 async function execListFinanceiro(args: any, ctx: ExecCtx) {
-  const { data, error } = await ctx.admin
+  let query = ctx.admin
     .from("financeiro")
-    .select("id, tipo, descricao, valor, data_transacao, categoria, ordem_servico_id, created_at")
-    .eq("organization_id", ctx.orgId)
-    .order("data_transacao", { ascending: false })
-    .limit(args.limit || 50);
+    .select("id, tipo, descricao, valor, data_transacao, categoria, ordem_servico_id, created_at", { count: "exact" })
+    .eq("organization_id", ctx.orgId);
+  const termo = buscaTermo(args);
+  if (termo) query = query.or(buscaOr(["descricao", "categoria"], termo));
+  if (args.tipo) query = query.eq("tipo", args.tipo);
+  if (args.categoria) query = query.ilike("categoria", `%${String(args.categoria).replace(/[%_]/g, "")}%`);
+  const inicio = dataValida(args.data_inicio);
+  const fim = dataValida(args.data_fim);
+  if (inicio) query = query.gte("data_transacao", inicio);
+  if (fim) query = query.lte("data_transacao", fim);
+  const { data, error, count } = await query.order("data_transacao", { ascending: false }).limit(queryLimit(args));
   if (error) throw error;
-  return { tipo: "consulta", entidade: "financeiro", total: (data || []).length, registros: data || [] };
+  return { tipo: "consulta", entidade: "financeiro", total: count ?? (data || []).length, registros: data || [] };
 }
 
 async function execListUsuarios(args: any, ctx: ExecCtx) {
-  const { data, error } = await ctx.admin
+  let query = ctx.admin
     .from("profiles")
-    .select("id, nome, email, telefone, created_at")
-    .eq("organization_id", ctx.orgId)
-    .order("nome", { ascending: true });
+    .select("id, nome, email, telefone, created_at", { count: "exact" })
+    .eq("organization_id", ctx.orgId);
+  const termo = buscaTermo(args);
+  if (termo) query = query.or(buscaOr(["nome", "email"], termo));
+  const { data, error, count } = await query.order("nome", { ascending: true }).limit(queryLimit(args));
   if (error) throw error;
-  return { tipo: "consulta", entidade: "usuarios", total: (data || []).length, registros: data || [] };
+  return { tipo: "consulta", entidade: "usuarios", total: count ?? (data || []).length, registros: data || [] };
 }
 
 async function execListNotasFiscais(args: any, ctx: ExecCtx) {
-  const { data, error } = await ctx.admin
+  let query = ctx.admin
     .from("nota_fiscal_emitida")
-    .select("id, tipo, numero, serie, chave_acesso, protocolo, valor_total, status, emitida_em, cancelada_em")
-    .eq("organization_id", ctx.orgId)
-    .order("emitida_em", { ascending: false })
-    .limit(args.limit || 50);
+    .select("id, tipo, numero, serie, valor_total, status, emitida_em, cancelada_em", { count: "exact" })
+    .eq("organization_id", ctx.orgId);
+  if (args.status) query = query.eq("status", args.status);
+  if (args.tipo) query = query.eq("tipo", args.tipo);
+  const inicio = dataValida(args.data_inicio);
+  const fim = dataValida(args.data_fim);
+  if (inicio) query = query.gte("emitida_em", `${inicio}T00:00:00`);
+  if (fim) query = query.lte("emitida_em", `${fim}T23:59:59`);
+  const { data, error, count } = await query.order("emitida_em", { ascending: false }).limit(queryLimit(args));
   if (error) throw error;
-  return { tipo: "consulta", entidade: "notas_fiscais", total: (data || []).length, registros: data || [] };
+  return { tipo: "consulta", entidade: "notas_fiscais", total: count ?? (data || []).length, registros: data || [] };
 }
 
 async function execCalcularComissoes(args: any, ctx: ExecCtx) {
@@ -471,20 +603,15 @@ async function execCriarCliente(args: any, ctx: ExecCtx) {
 }
 
 async function execAtualizarCliente(args: any, ctx: ExecCtx) {
+  // Atualização parcial: só grava o campo que veio; omitido não apaga o atual.
+  const patch: Record<string, any> = { updated_at: new Date().toISOString() };
+  for (const field of ["nome", "email", "telefone", "cpf_cnpj", "endereco", "cidade", "estado", "cep", "observacoes"]) {
+    if (args[field] !== undefined) patch[field] = args[field];
+  }
+  if (Object.keys(patch).length === 1) throw new Error("Informe ao menos um campo para atualizar");
   const { data, error } = await ctx.admin
     .from("clientes")
-    .update({
-      nome: args.nome,
-      email: args.email || null,
-      telefone: args.telefone,
-      cpf_cnpj: args.cpf_cnpj || null,
-      endereco: args.endereco || null,
-      cidade: args.cidade || null,
-      estado: args.estado || null,
-      cep: args.cep || null,
-      observacoes: args.observacoes || null,
-      updated_at: new Date().toISOString(),
-    })
+    .update(patch)
     .eq("id", args.cliente_id)
     .eq("organization_id", ctx.orgId)
     .select()
@@ -1192,6 +1319,7 @@ const ACTIONS: Record<string, ActionDefinition> = {};
 
 interface QueryEntry {
   name: string;
+  description: string;
   permission: string;
   schema: Record<string, FieldRule>;
   exec: (args: any, ctx: ExecCtx) => Promise<any>;
@@ -1199,6 +1327,7 @@ interface QueryEntry {
 
 interface MutationEntry {
   name: string;
+  description: string;
   permission: string;
   risk: RiskLevel;
   requiresTyped?: boolean;
@@ -1207,34 +1336,42 @@ interface MutationEntry {
   execute: (args: any, ctx: ExecCtx) => Promise<any>;
 }
 
-const listLimit: FieldRule = { type: "number", min: 1, max: 1000 };
+const listLimit: FieldRule = { type: "number", min: 1, max: 100, description: "máximo de registros retornados" };
 const nameStr: FieldRule = { type: "string", required: true, min: 2, max: 200 };
 const optStr: FieldRule = { type: "string", max: 500 };
 const money: FieldRule = { type: "number", min: 0 };
+const moneyRequired: FieldRule = { type: "number", required: true, min: 0.01, description: "valor em reais, maior que zero" };
+const busca: FieldRule = { type: "string", max: 80, description: "texto para buscar (nome, descrição, código ou número)" };
+const dataStr: FieldRule = { type: "string", max: 10, description: "data AAAA-MM-DD" };
+const idStr: FieldRule = { type: "string", required: true, description: "id interno do registro (use o do contexto da tela ou de uma consulta anterior; nunca invente)" };
+const optId: FieldRule = { type: "string", max: 64, description: "id interno do registro, se conhecido" };
+const STATUS_OS = ["recebido", "aberta", "aguardando_diagnostico", "aguardando_aprovacao", "aprovado", "em_andamento", "em_reparo", "em_testes", "aguardando_peca", "pronto_retirada", "concluida", "finalizada", "entregue", "cancelada"];
+const FORMAS_PAGAMENTO = ["pix", "dinheiro", "cartao_credito", "cartao_debito", "boleto", "transferencia"];
 
 const queries: QueryEntry[] = [
-  { name: "listar_clientes", permission: "acesso_clientes", exec: execListClientes, schema: { limit: listLimit } },
-  { name: "consultar_cliente", permission: "acesso_clientes", exec: execConsultarCliente, schema: { cliente_id: { type: "string", required: true } } },
-  { name: "listar_fornecedores", permission: "acesso_clientes", exec: execListFornecedores, schema: { limit: listLimit } },
-  { name: "listar_produtos_estoque", permission: "acesso_estoque", exec: execListProdutosEstoque, schema: { limit: listLimit } },
-  { name: "listar_servicos", permission: "acesso_servicos", exec: execListServicos, schema: { limit: listLimit } },
-  { name: "consultar_ordens_servico", permission: "acesso_os", exec: execListOrdensServico, schema: { limit: listLimit, status: optStr } },
-  { name: "consultar_vendas", permission: "acesso_financeiro", exec: execListVendas, schema: { limit: listLimit } },
-  { name: "consultar_compras", permission: "acesso_estoque", exec: execListFornecedores, schema: { limit: listLimit } },
-  { name: "consultar_contas_receber", permission: "acesso_financeiro", exec: execListContasReceber, schema: { limit: listLimit } },
-  { name: "consultar_contas_pagar", permission: "acesso_financeiro", exec: execListContasPagar, schema: { limit: listLimit } },
-  { name: "consultar_financeiro", permission: "acesso_financeiro", exec: execListFinanceiro, schema: { limit: listLimit } },
-  { name: "listar_usuarios", permission: "acesso_equipe", exec: execListUsuarios, schema: {} },
-  { name: "consultar_notas_fiscais", permission: "acesso_financeiro", exec: execListNotasFiscais, schema: { limit: listLimit } },
-  { name: "calcular_comissoes", permission: "acesso_financeiro", exec: execCalcularComissoes, schema: { data_inicio: optStr, data_fim: optStr } },
-  { name: "consultar_plano", permission: "acesso_dashboard", exec: execConsultarPlano, schema: {} },
-  { name: "gerar_relatorio", permission: "acesso_relatorios", exec: execGerarRelatorio, schema: { fonte: optStr, colunas: optStr, data_inicio: optStr, data_fim: optStr, limite: { type: "number", min: 1, max: 10000 } } },
-  { name: "consultar_indicadores", permission: "acesso_dashboard", exec: execConsultarIndicadores, schema: {} },
+  { name: "listar_clientes", description: "Lista clientes da empresa, com busca por nome, e-mail, telefone ou documento", permission: "acesso_clientes", exec: execListClientes, schema: { limit: listLimit, busca, cidade: optStr } },
+  { name: "consultar_cliente", description: "Detalhes de um cliente pelo id", permission: "acesso_clientes", exec: execConsultarCliente, schema: { cliente_id: idStr } },
+  { name: "listar_fornecedores", description: "Lista fornecedores da empresa, com busca por nome ou documento", permission: "acesso_clientes", exec: execListFornecedores, schema: { limit: listLimit, busca } },
+  { name: "listar_produtos_estoque", description: "Lista produtos e peças do estoque, com busca, categoria e estoque baixo", permission: "acesso_estoque", exec: execListProdutosEstoque, schema: { limit: listLimit, busca, categoria: optStr, estoque_baixo: { type: "boolean", description: "true para só itens no estoque mínimo ou abaixo" } } },
+  { name: "listar_servicos", description: "Lista serviços cadastrados e preços", permission: "acesso_servicos", exec: execListServicos, schema: { limit: listLimit, busca, ativo: { type: "boolean" } } },
+  { name: "consultar_ordens_servico", description: "Consulta ordens de serviço por status, prioridade, cliente, busca ou período", permission: "acesso_os", exec: execListOrdensServico, schema: { limit: listLimit, busca, status: { ...optStr, enum: STATUS_OS }, prioridade: { ...optStr, enum: ["baixa", "media", "alta"] }, cliente_id: optId, data_inicio: dataStr, data_fim: dataStr } },
+  { name: "consultar_vendas", description: "Consulta vendas por cliente, pagamento ou período", permission: "acesso_financeiro", exec: execListVendas, schema: { limit: listLimit, busca, status_pagamento: { ...optStr, enum: ["pendente", "pago", "parcial", "cancelado"] }, forma_pagamento: { ...optStr, enum: FORMAS_PAGAMENTO }, data_inicio: dataStr, data_fim: dataStr } },
+  { name: "consultar_compras", description: "Consulta pedidos de compra da empresa", permission: "acesso_estoque", exec: execListCompras, schema: { limit: listLimit, busca, setor: optStr } },
+  { name: "consultar_contas_receber", description: "Consulta contas a receber, inclusive vencidas e por vencimento", permission: "acesso_financeiro", exec: execListContasReceber, schema: { limit: listLimit, busca, status: { ...optStr, enum: ["aberto", "quitado", "cancelado"] }, cliente_id: optId, vencidas: { type: "boolean", description: "true para só contas em aberto já vencidas" }, vencimento_ate: dataStr } },
+  { name: "consultar_contas_pagar", description: "Consulta contas a pagar, inclusive vencidas e por categoria", permission: "acesso_financeiro", exec: execListContasPagar, schema: { limit: listLimit, busca, status: { ...optStr, enum: ["pendente", "pago", "cancelado"] }, categoria: optStr, vencidas: { type: "boolean", description: "true para só contas pendentes já vencidas" }, vencimento_ate: dataStr } },
+  { name: "consultar_financeiro", description: "Consulta lançamentos financeiros (receitas e despesas) por período", permission: "acesso_financeiro", exec: execListFinanceiro, schema: { limit: listLimit, busca, tipo: { ...optStr, enum: ["receita", "despesa"] }, categoria: optStr, data_inicio: dataStr, data_fim: dataStr } },
+  { name: "listar_usuarios", description: "Lista usuários da equipe da empresa", permission: "acesso_equipe", exec: execListUsuarios, schema: { limit: listLimit, busca } },
+  { name: "consultar_notas_fiscais", description: "Consulta notas fiscais emitidas por status ou período", permission: "acesso_financeiro", exec: execListNotasFiscais, schema: { limit: listLimit, status: optStr, tipo: optStr, data_inicio: dataStr, data_fim: dataStr } },
+  { name: "calcular_comissoes", description: "Comissões dos técnicos no período (sem datas, mês corrente)", permission: "acesso_financeiro", exec: execCalcularComissoes, schema: { data_inicio: dataStr, data_fim: dataStr } },
+  { name: "consultar_plano", description: "Plano, assinatura e limites da empresa", permission: "acesso_dashboard", exec: execConsultarPlano, schema: {} },
+  { name: "gerar_relatorio", description: "Gera relatório de uma fonte no período", permission: "acesso_relatorios", exec: execGerarRelatorio, schema: { fonte: optStr, colunas: optStr, data_inicio: dataStr, data_fim: dataStr, limite: { type: "number", min: 1, max: 10000 } } },
+  { name: "consultar_indicadores", description: "Indicadores operacionais da oficina", permission: "acesso_dashboard", exec: execConsultarIndicadores, schema: {} },
 ];
 
 for (const q of queries) {
   ACTIONS[q.name] = {
     name: q.name,
+    description: q.description,
     risk: "normal",
     permission: q.permission,
     requiresConfirmation: false,
@@ -1248,6 +1385,7 @@ const mutations: MutationEntry[] = [
   // Cadastros
   {
     name: "criar_cliente",
+    description: "Cadastra um cliente novo (nome e telefone obrigatórios)",
     permission: "clientes.create",
     risk: "normal",
     schema: {
@@ -1266,12 +1404,13 @@ const mutations: MutationEntry[] = [
   },
   {
     name: "atualizar_cliente",
+    description: "Atualiza dados de um cliente existente; só os campos enviados mudam",
     permission: "clientes.update",
     risk: "normal",
     schema: {
-      cliente_id: { type: "string", required: true },
-      nome: nameStr,
-      telefone: { type: "string", required: true, min: 5, max: 30 },
+      cliente_id: idStr,
+      nome: { type: "string", min: 2, max: 200 },
+      telefone: { type: "string", min: 5, max: 30 },
       email: optStr,
       cpf_cnpj: optStr,
       endereco: optStr,
@@ -1285,6 +1424,7 @@ const mutations: MutationEntry[] = [
   },
   {
     name: "criar_fornecedor",
+    description: "Cadastra um fornecedor novo",
     permission: "fornecedores.create",
     risk: "normal",
     schema: {
@@ -1308,6 +1448,7 @@ const mutations: MutationEntry[] = [
   },
   {
     name: "criar_produto",
+    description: "Cadastra produto ou peça no estoque",
     permission: "produtos.create",
     risk: "normal",
     schema: {
@@ -1332,11 +1473,12 @@ const mutations: MutationEntry[] = [
   },
   {
     name: "criar_servico",
+    description: "Cadastra um serviço com preço",
     permission: "servicos.create",
     risk: "normal",
     schema: {
       descricao: { type: "string", required: true, min: 2, max: 300 },
-      preco: money,
+      preco: moneyRequired,
       tempo_estimado: optStr,
       tipo_cobranca: optStr,
       valor_fixo: money,
@@ -1351,35 +1493,37 @@ const mutations: MutationEntry[] = [
   },
   {
     name: "criar_ordem_servico",
+    description: "Abre uma ordem de serviço para um cliente identificado pelo id",
     permission: "ordens_servico.create",
     risk: "normal",
     schema: {
       cliente_id: { type: "string", required: true },
-      tipo_equipamento: optStr,
+      tipo_equipamento: { ...optStr, enum: ["drone_agricola", "drone_convencional", "controle", "bateria", "outro"] },
       modelo_equipamento: optStr,
       numero_serie: optStr,
       descricao_problema: { type: "string", required: true, min: 2, max: 2000 },
       diagnostico: { type: "string", max: 2000 },
       tecnico_id: optStr,
-      prioridade: optStr,
+      prioridade: { ...optStr, enum: ["baixa", "media", "alta"] },
       valor_orcamento: money,
       valor_final: money,
       observacoes: { type: "string", max: 2000 },
       marca: optStr,
-      tipo_os: optStr,
+      tipo_os: { ...optStr, enum: ["normal", "revisao"] },
     },
     preview: prevCriarOrdemServico,
     execute: execCriarOrdemServico,
   },
   {
     name: "criar_orcamento",
+    description: "Cria orçamento para um cliente identificado pelo id",
     permission: "orcamentos.create",
     risk: "normal",
     schema: {
       cliente_id: { type: "string", required: true },
       equipamento: optStr,
       descricao: { type: "string", required: true, min: 2, max: 2000 },
-      valor: money,
+      valor: moneyRequired,
       desconto: money,
       itens: optStr,
     },
@@ -1388,6 +1532,7 @@ const mutations: MutationEntry[] = [
   },
   {
     name: "criar_venda",
+    description: "Registra uma venda com itens em JSON",
     permission: "vendas.create",
     risk: "financial",
     schema: {
@@ -1395,8 +1540,8 @@ const mutations: MutationEntry[] = [
       cliente_nome: optStr,
       cliente_cpf_cnpj: optStr,
       cliente_email: optStr,
-      forma_pagamento: optStr,
-      status_pagamento: optStr,
+      forma_pagamento: { ...optStr, enum: FORMAS_PAGAMENTO },
+      status_pagamento: { ...optStr, enum: ["pendente", "pago"] },
       obs: { type: "string", max: 2000 },
       itens: { type: "string", required: true, max: 20000 },
     },
@@ -1405,6 +1550,7 @@ const mutations: MutationEntry[] = [
   },
   {
     name: "criar_pedido_compra",
+    description: "Cria um pedido de compra interno",
     permission: "pedidos_compra.create",
     risk: "normal",
     schema: {
@@ -1417,6 +1563,7 @@ const mutations: MutationEntry[] = [
   },
   {
     name: "criar_conta_receber",
+    description: "Cria uma conta a receber com valor",
     permission: "contas_receber.create",
     risk: "financial",
     schema: {
@@ -1424,8 +1571,8 @@ const mutations: MutationEntry[] = [
       cliente_id: optStr,
       descricao: { type: "string", required: true, min: 2, max: 300 },
       equipamento: optStr,
-      valor: money,
-      vencimento: optStr,
+      valor: moneyRequired,
+      vencimento: dataStr,
       condicoes_pagamento: optStr,
       observacoes: { type: "string", max: 2000 },
     },
@@ -1434,6 +1581,7 @@ const mutations: MutationEntry[] = [
   },
   {
     name: "criar_conta_pagar",
+    description: "Cria uma conta a pagar com valor e vencimento",
     permission: "contas_pagar.create",
     risk: "financial",
     schema: {
@@ -1451,12 +1599,13 @@ const mutations: MutationEntry[] = [
   },
   {
     name: "registrar_recebimento",
+    description: "Registra recebimento de uma OS pelo id",
     permission: "recebimento.registrar",
     risk: "financial",
     schema: {
       os_id: { type: "string", required: true },
       valor: { type: "number", required: true, min: 0.01 },
-      forma: optStr,
+      forma: { ...optStr, enum: FORMAS_PAGAMENTO },
       equipamento: optStr,
       condicoes: optStr,
       obs: { type: "string", max: 2000 },
@@ -1466,12 +1615,13 @@ const mutations: MutationEntry[] = [
   },
   {
     name: "registrar_pagamento",
+    description: "Registra pagamento de uma conta a pagar pelo id",
     permission: "pagamento.registrar",
     risk: "financial",
     schema: {
       conta_id: { type: "string", required: true },
       valor: { type: "number", required: true, min: 0.01 },
-      forma: optStr,
+      forma: { ...optStr, enum: FORMAS_PAGAMENTO },
       obs: { type: "string", max: 2000 },
     },
     preview: prevRegistrarPagamento,
@@ -1479,6 +1629,7 @@ const mutations: MutationEntry[] = [
   },
   {
     name: "movimentar_estoque",
+    description: "Ajusta a quantidade de um item de estoque (delta positivo entra, negativo sai)",
     permission: "estoque.movimentar",
     risk: "normal",
     schema: {
@@ -1493,6 +1644,7 @@ const mutations: MutationEntry[] = [
   },
   {
     name: "alterar_comissao",
+    description: "Altera o valor de comissão de uma OS",
     permission: "comissao.alterar",
     risk: "financial",
     schema: {
@@ -1507,6 +1659,7 @@ const mutations: MutationEntry[] = [
   // Críticas (confirmação reforçada — digitar CONFIRMAR)
   {
     name: "cancelar_recebimento",
+    description: "Cancela um recebimento (crítica, exige CONFIRMAR)",
     permission: "recebimento.cancelar",
     risk: "financial",
     requiresTyped: true,
@@ -1519,6 +1672,7 @@ const mutations: MutationEntry[] = [
   },
   {
     name: "estornar_lancamento",
+    description: "Estorna um lançamento financeiro (crítica, exige CONFIRMAR)",
     permission: "lancamento.estornar",
     risk: "financial",
     requiresTyped: true,
@@ -1531,6 +1685,7 @@ const mutations: MutationEntry[] = [
   },
   {
     name: "cancelar_os",
+    description: "Cancela uma ordem de serviço (crítica, exige CONFIRMAR)",
     permission: "os.cancelar",
     risk: "critical",
     requiresTyped: true,
@@ -1542,6 +1697,7 @@ const mutations: MutationEntry[] = [
   },
   {
     name: "cancelar_venda",
+    description: "Cancela uma venda (crítica, exige CONFIRMAR)",
     permission: "venda.cancelar",
     risk: "financial",
     requiresTyped: true,
@@ -1553,11 +1709,12 @@ const mutations: MutationEntry[] = [
   },
   {
     name: "excluir_registro",
+    description: "Exclui um registro permanentemente (crítica, exige CONFIRMAR)",
     permission: "registro.excluir",
     risk: "critical",
     requiresTyped: true,
     schema: {
-      tabela: { type: "string", required: true },
+      tabela: { type: "string", required: true, enum: ["clientes", "fornecedores", "itens_estoque", "servicos", "orcamentos", "ordens_servico", "contas_receber", "contas_pagar", "pedidos_compra"] },
       registro_id: { type: "string", required: true },
     },
     preview: prevExcluirRegistro,
@@ -1568,6 +1725,7 @@ const mutations: MutationEntry[] = [
 for (const m of mutations) {
   ACTIONS[m.name] = {
     name: m.name,
+    description: m.description,
     risk: m.risk,
     permission: m.permission,
     requiresConfirmation: true,
@@ -1586,5 +1744,5 @@ export function listActions(): ActionDefinition[] {
   return Object.values(ACTIONS);
 }
 
-export { validateArgs, hashPayload, getUserOrg, checkPermission, checkPlanLimit };
+export { validateArgs, hashPayload, getUserOrg, checkPermission, getUserPermissions, canUseAction, checkPlanLimit };
 export type { ValidationResult };
