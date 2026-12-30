@@ -23,6 +23,7 @@ import {
   buildSystemPrompt,
   formatQueryAnswer,
   auditDetails,
+  errorMessage,
   type Classification,
   type HistoryMessage,
   type ScreenContext,
@@ -288,8 +289,9 @@ serve(async (req) => {
       try {
         outcome = await classifyIntent(apiKey, model, message, history, systemPrompt, validActions);
       } catch (llmError: any) {
-        await audit("classificacao", "error", { error: llmError instanceof Error ? llmError.message : String(llmError) });
-        return json({ error: llmError instanceof Error ? llmError.message : "Falha ao consultar o modelo", model, aviso_modelo: resolved.warning }, 502);
+        const llmMsg = errorMessage(llmError, "Falha ao consultar o modelo");
+        await audit("classificacao", "error", { error: llmMsg });
+        return json({ error: llmMsg, model, aviso_modelo: resolved.warning }, 502);
       }
       inputTokens = outcome.inputTokens;
       outputTokens = outcome.outputTokens;
@@ -386,7 +388,7 @@ serve(async (req) => {
         await audit(chosenAction, "success", { tipo: "consulta", duration_ms: durationMs, total: result && typeof result === "object" && "total" in result ? (result as { total?: unknown }).total ?? null : null });
         return json({ type: "consulta", action: chosenAction, answer, data: result, model, aviso_modelo: resolved.warning });
       } catch (queryError: any) {
-        const msg = queryError instanceof Error ? queryError.message : String(queryError);
+        const msg = errorMessage(queryError, "Não consegui fazer essa consulta.");
         await audit(chosenAction, "error", { error: msg });
         return json({ error: msg, type: "consulta_erro" }, 400);
       }
@@ -398,7 +400,7 @@ serve(async (req) => {
       previewData = await actionDef.preview(args, ctx);
     } catch (previewError: any) {
       return json({
-        error: previewError instanceof Error ? previewError.message : "Erro ao gerar prévia",
+        error: errorMessage(previewError, "Erro ao gerar prévia"),
         type: "previa_erro",
       }, 400);
     }
@@ -464,6 +466,6 @@ serve(async (req) => {
     });
   } catch (error: any) {
     console.error("[livreos-agent]", error);
-    return json({ error: error instanceof Error ? error.message : "Não foi possível processar a solicitação" }, 500);
+    return json({ error: errorMessage(error, "Não foi possível processar a solicitação") }, 500);
   }
 });

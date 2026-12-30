@@ -19,6 +19,20 @@ export const NEMOTRON_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free";
 /** Abaixo disto, o Copiloto pergunta em vez de executar. */
 export const CONFIDENCE_THRESHOLD = 0.6;
 
+/**
+ * Mensagem legível de qualquer erro lançado. Erros do PostgREST/Supabase são
+ * objetos simples com `message` (não instâncias de Error): sem isto eles
+ * viram "[object Object]" na tela e na auditoria.
+ */
+export function errorMessage(error: unknown, fallback: string): string {
+  if (error instanceof Error && error.message.trim()) return error.message;
+  if (typeof error === "string" && error.trim()) return error;
+  if (isPlainObject(error) && typeof error.message === "string" && error.message.trim()) {
+    return error.message;
+  }
+  return fallback;
+}
+
 export interface ResolvedModel {
   model: string;
   /** Modelo que estava salvo na empresa (null quando não havia). */
@@ -291,6 +305,8 @@ export function buildSystemPrompt(ctx: PromptContext): string {
     "- Use somente os valores de enum listados nos campos. Datas sempre em AAAA-MM-DD; período citado (\"este mês\", \"em novembro\", \"até o final de dezembro\") vira data_inicio/data_fim nas ações que aceitam; sem período citado, deixe as datas fora de args.",
     "- Em consultas, preencha os filtros que o usuário citou (busca por nome/texto, status, período, vencimento). Não liste tudo quando ele pediu algo específico.",
     "- Use os nomes exatos de campo da lista acima.",
+    "- Você NÃO gera PDF nem arquivo: relatório aqui devolve os dados no chat. PDF/CSV só na tela de Relatórios do LivreOS; se pedirem PDF, escolha gerar_relatorio para mostrar os dados e avise isso na response.",
+    "- Nunca invente causa de erro nem função que não existe. Se o histórico mostra um erro e o usuário pergunta o que foi, diga apenas que a consulta falhou e ofereça tentar de novo; se ele disser para tentar novamente, repita a ação anterior do histórico.",
     "- Responda SEMPRE em português do Brasil.",
   );
   return lines.join("\n");
@@ -418,6 +434,38 @@ function formatComissoes(dados: Row): string {
   ].join("\n");
 }
 
+/** Relatório da RPC gerar_relatorio: rótulo, total e primeiras linhas legíveis. */
+function formatRelatorio(dados: Row): string {
+  const rotulo = typeof dados.rotulo === "string" && dados.rotulo ? dados.rotulo : "Relatório";
+  const linhas = Array.isArray(dados.linhas) ? dados.linhas.filter(isRow) : [];
+  const total = typeof dados.total_linhas === "number" ? dados.total_linhas : linhas.length;
+  if (total === 0) return `Relatório de ${rotulo}: nenhum registro no período.`;
+  const colunas = Array.isArray(dados.colunas) ? dados.colunas.filter(isRow) : [];
+  const shown = linhas.slice(0, 10).map((linha) => {
+    const partes = colunas
+      .map((col) => {
+        const nome = String(col.nome || "");
+        const valor = linha[nome];
+        if (valor === null || valor === undefined || valor === "") return "";
+        const tipo = String(col.tipo || "");
+        const texto = tipo === "numero" && MONEY_KEYS.test(nome)
+          ? formatMoney(valor)
+          : tipo === "data" && formatDateBr(valor)
+            ? formatDateBr(valor)
+            : typeof valor === "boolean"
+              ? (valor ? "sim" : "não")
+              : String(valor);
+        return `${String(col.rotulo || humanKey(nome))}: ${texto}`;
+      })
+      .filter(Boolean);
+    return "• " + (partes.join(" — ") || summarizeObject(linha, 6).replace(/\n/g, "; "));
+  });
+  const extra = total > shown.length
+    ? `\n... e mais ${total - shown.length} registro(s). Para o relatório completo em PDF ou CSV, use a tela de Relatórios.`
+    : "";
+  return `Relatório de ${rotulo} — ${total} registro(s):\n${shown.join("\n")}${extra}`;
+}
+
 function formatRecordLine(r: Row): string {
   const partes: string[] = [];
   const titulo = r.nome || r.descricao || r.titulo || r.numero || r.cliente_nome || r.codigo;
@@ -462,6 +510,10 @@ export function formatQueryAnswer(actionName: string, result: unknown): string {
 
   if (actionName === "calcular_comissoes" && isRow(result.dados)) {
     return formatComissoes(result.dados);
+  }
+
+  if (result.entidade === "relatorio" && isRow(result.dados)) {
+    return formatRelatorio(result.dados);
   }
 
   if (Array.isArray(result.registros)) {

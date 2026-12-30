@@ -10,6 +10,7 @@ import {
   buildSystemPrompt,
   formatQueryAnswer,
   auditDetails,
+  errorMessage,
 } from "../../supabase/functions/_shared/copilot-core.ts";
 import { getAction, listActions, validateArgs, canUseAction } from "../../supabase/functions/_shared/actions.ts";
 
@@ -207,5 +208,99 @@ describe("catálogo backend — etapa 0 e 1", () => {
     expect(details.confidence).toBe(0.42);
     expect(details.message_length).toBe(12);
     expect(details).not.toHaveProperty("message");
+  });
+});
+
+describe("relatório do Copiloto e erro legível (regressão 2026-12-30)", () => {
+  it("erro Postgrest (objeto com message) não vira [object Object]", () => {
+    expect(errorMessage({ message: "Selecione ao menos uma coluna", code: "P0001" }, "fallback"))
+      .toBe("Selecione ao menos uma coluna");
+    expect(errorMessage(new Error("boom"), "fallback")).toBe("boom");
+    expect(errorMessage({}, "fallback")).toBe("fallback");
+    expect(errorMessage(null, "fallback")).toBe("fallback");
+  });
+
+  it("prompt avisa que não gera PDF e não inventa causa de erro", () => {
+    const prompt = buildSystemPrompt({ todayBr: "2026-12-30", catalog: "- gerar_relatorio" });
+    expect(prompt).toContain("NÃO gera PDF");
+    expect(prompt).toContain("Nunca invente causa de erro");
+  });
+
+  it("fonte do relatório tem enum fechado; fonte inventada é rejeitada", () => {
+    const schema = getAction("gerar_relatorio")!.schema;
+    expect(schema.fonte.enum).toContain("vendas");
+    expect(validateArgs(schema, { fonte: "relatorios_pdf" }).ok).toBe(false);
+    expect(validateArgs(schema, { fonte: "ordens_servico" }).ok).toBe(true);
+    expect(validateArgs(schema, {}).ok).toBe(true);
+  });
+
+  it("executor sem colunas usa as do catálogo e nunca manda _colunas vazio", async () => {
+    let rpcArgs: any = null;
+    const ctx: any = {
+      orgId: "org1",
+      userId: "u1",
+      admin: {
+        from: () => ({
+          select: () => ({
+            eq: () => ({
+              maybeSingle: async () => ({
+                data: { colunas: [{ nome: "numero" }, { nome: "data_venda" }, { nome: "valor_total" }] },
+              }),
+            }),
+          }),
+        }),
+      },
+      caller: {
+        rpc: async (_name: string, args: any) => {
+          rpcArgs = args;
+          return { data: { rotulo: "Vendas", total_linhas: 0, linhas: [], colunas: [] }, error: null };
+        },
+      },
+    };
+    const action = getAction("gerar_relatorio")!;
+    await action.execute({ colunas: "coluna_inventada" }, ctx);
+    expect(rpcArgs._fonte).toBe("vendas");
+    expect(rpcArgs._colunas).toEqual(["numero", "data_venda", "valor_total"]);
+    expect(rpcArgs._limite).toBeLessThanOrEqual(500);
+  });
+
+  it("erro da RPC vira Error com a mensagem do banco", async () => {
+    const ctx: any = {
+      orgId: "org1",
+      userId: "u1",
+      admin: {
+        from: () => ({
+          select: () => ({
+            eq: () => ({ maybeSingle: async () => ({ data: { colunas: [{ nome: "numero" }] } }) }),
+          }),
+        }),
+      },
+      caller: {
+        rpc: async () => ({ data: null, error: { message: "Acesso negado a esta fonte" } }),
+      },
+    };
+    await expect(getAction("gerar_relatorio")!.execute({}, ctx))
+      .rejects.toThrow("Acesso negado a esta fonte");
+  });
+
+  it("relatório formatado mostra rótulo, total e linhas legíveis", () => {
+    const answer = formatQueryAnswer("gerar_relatorio", {
+      entidade: "relatorio",
+      dados: {
+        rotulo: "Vendas",
+        total_linhas: 2,
+        colunas: [
+          { nome: "numero", rotulo: "Número", tipo: "texto" },
+          { nome: "valor_total", rotulo: "Total", tipo: "numero" },
+        ],
+        linhas: [
+          { numero: "V-1", valor_total: 150 },
+          { numero: "V-2", valor_total: 200 },
+        ],
+      },
+    });
+    expect(answer).toContain("Relatório de Vendas — 2 registro(s)");
+    expect(answer).toContain("Número: V-1");
+    expect(answer).not.toContain("{");
   });
 });
