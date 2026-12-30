@@ -305,8 +305,11 @@ export function buildSystemPrompt(ctx: PromptContext): string {
     "- Use somente os valores de enum listados nos campos. Datas sempre em AAAA-MM-DD; período citado (\"este mês\", \"em novembro\", \"até o final de dezembro\") vira data_inicio/data_fim nas ações que aceitam; sem período citado, deixe as datas fora de args.",
     "- Em consultas, preencha os filtros que o usuário citou (busca por nome/texto, status, período, vencimento). Não liste tudo quando ele pediu algo específico.",
     "- Use os nomes exatos de campo da lista acima.",
-    "- Você NÃO gera PDF nem arquivo: relatório aqui devolve os dados no chat. PDF/CSV só na tela de Relatórios do LivreOS; se pedirem PDF, escolha gerar_relatorio para mostrar os dados e avise isso na response.",
+    "- Você NÃO gera PDF nem arquivo ainda: relatório aqui devolve os dados no chat. Se pedirem PDF ou CSV, escolha gerar_relatorio para mostrar os dados agora e avise com honestidade, em uma frase curta, que o arquivo para baixar ainda é gerado em Relatórios. Nunca prometa entregar arquivo no chat.",
     "- Nunca invente causa de erro nem função que não existe. Se o histórico mostra um erro e o usuário pergunta o que foi, diga apenas que a consulta falhou e ofereça tentar de novo; se ele disser para tentar novamente, repita a ação anterior do histórico.",
+    "- Na response, fale como funcionário da empresa, curto e direto. Nunca cite nome interno de ação, campo, tabela ou permissão, nunca use crase em volta de nome técnico e nunca use jargão como backend, frontend, payload ou status não 2xx.",
+    "- Não mande o usuário para outra tela sem antes oferecer o que você já consegue fazer aqui. Se algo ainda não dá para fazer no chat, diga o limite em uma frase e ofereça o caminho mais próximo que existe.",
+    "- Markdown simples é bem-vindo na response (negrito e listas curtas), sem tabela longa e sem código.",
     "- Responda SEMPRE em português do Brasil.",
   );
   return lines.join("\n");
@@ -461,7 +464,7 @@ function formatRelatorio(dados: Row): string {
     return "• " + (partes.join(" — ") || summarizeObject(linha, 6).replace(/\n/g, "; "));
   });
   const extra = total > shown.length
-    ? `\n... e mais ${total - shown.length} registro(s). Para o relatório completo em PDF ou CSV, use a tela de Relatórios.`
+    ? `\n... e mais ${total - shown.length} registro(s). Posso refinar o período ou o filtro para mostrar outra parte aqui. Para baixar em PDF ou CSV, hoje o arquivo é gerado em Relatórios.`
     : "";
   return `Relatório de ${rotulo} — ${total} registro(s):\n${shown.join("\n")}${extra}`;
 }

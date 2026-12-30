@@ -1,9 +1,8 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { AlertTriangle, ClipboardCheck, Clock, Pencil, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Plus, Clock, AlertTriangle } from "lucide-react";
 import { AgentRiskBadge } from "./AgentRiskBadge";
 import type { ActionPreview, ActionDefinition } from "@/lib/ai-agent-actions";
+import { presentationEntries, sanitizeCopilotText } from "@/lib/copilot-presentation";
 
 interface AgentActionPreviewProps {
   preview: ActionPreview;
@@ -15,52 +14,61 @@ interface AgentActionPreviewProps {
 
 export function AgentActionPreview({ preview, action, onConfirm, onEdit, onCancel }: AgentActionPreviewProps) {
   const expiresAt = new Date(preview.expires_at);
-  const expiresFormatted = expiresAt.toLocaleString("pt-BR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const expiresFormatted = Number.isNaN(expiresAt.getTime())
+    ? null
+    : expiresAt.toLocaleString("pt-BR", {
+        day: "2-digit",
+        month: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+  const entries = presentationEntries(preview.summary, 10);
+  const warnings = preview.warnings.map((warning) => sanitizeCopilotText(warning)).filter(Boolean);
 
   return (
-    <Card className="shadow-soft border-l-4 border-primary">
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-        <CardTitle className="text-sm font-semibold flex items-center gap-2">
-          <Plus className="h-4 w-4" />
-          Ação preparada: {action.label}
-        </CardTitle>
-        <div className="flex items-center gap-2">
-          <AgentRiskBadge risk={preview.risk_level} />
-          <Badge variant={preview.requires_confirmation ? "secondary" : "outline"}>
-            {preview.requires_confirmation ? "Requer confirmação" : "Sem confirmação"}
-          </Badge>
+    <section
+      aria-label={`Prévia: ${action.label}`}
+      className="overflow-hidden rounded-2xl border border-primary/25 bg-card shadow-sm"
+    >
+      <div className="flex items-start gap-3 border-b border-border/70 bg-primary/[0.06] px-4 py-3">
+        <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+          <ClipboardCheck className="h-5 w-5" aria-hidden="true" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h3 className="text-sm font-bold text-foreground">Confira antes de confirmar</h3>
+          <p className="truncate text-sm text-muted-foreground">{action.label}</p>
         </div>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="space-y-2">
-          <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            Resumo da operação
-          </span>
-          <div className="grid gap-2 text-sm">
-            {Object.entries(preview.summary).map(([key, value]) => (
-              <div key={key} className="flex justify-between border-b border-b-muted/30 pb-1 text-sm">
-                <span className="text-muted-foreground">{key}</span>
-                <span className="font-medium">{String(value)}</span>
+        {preview.risk_level !== "normal" && <AgentRiskBadge risk={preview.risk_level} />}
+      </div>
+
+      <div className="space-y-3 px-4 py-3">
+        {entries.length > 0 ? (
+          <dl className="divide-y divide-border/60">
+            {entries.map((entry) => (
+              <div
+                key={entry.label}
+                className="grid gap-0.5 py-2 first:pt-0 last:pb-0 sm:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] sm:gap-4"
+              >
+                <dt className="text-xs font-medium text-muted-foreground">{entry.label}</dt>
+                <dd className="min-w-0 break-words text-sm font-semibold text-foreground sm:text-right">
+                  {entry.value}
+                </dd>
               </div>
             ))}
-          </div>
-        </div>
+          </dl>
+        ) : (
+          <p className="text-sm text-muted-foreground">Nenhum detalhe adicional para mostrar.</p>
+        )}
 
-        {preview.warnings.length > 0 && (
-          <div className="rounded-lg border border-yellow-200 bg-yellow-50 p-3">
+        {warnings.length > 0 && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-100">
             <div className="flex items-start gap-2">
-              <AlertTriangle className="mt-0.5 h-4 w-4 text-yellow-600" />
-              <div className="text-sm text-yellow-800">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <div className="min-w-0 text-sm">
                 <p className="font-semibold">Atenção</p>
-                <ul className="mt-1 list-inside list-disc text-sm">
-                  {preview.warnings.map((w) => (
-                    <li key={w}>{w}</li>
+                <ul className="mt-1 list-disc space-y-1 pl-5">
+                  {warnings.map((warning) => (
+                    <li key={warning}>{warning}</li>
                   ))}
                 </ul>
               </div>
@@ -68,30 +76,30 @@ export function AgentActionPreview({ preview, action, onConfirm, onEdit, onCance
           </div>
         )}
 
-        <div className="flex items-center justify-between text-xs text-muted-foreground">
-          <span className="flex items-center gap-1">
-            <Clock className="h-3 w-3" />
-            Expira em: {expiresFormatted}
-          </span>
-          <span>ID: {preview.action_id.slice(0, 8)}...</span>
-        </div>
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          Nada foi alterado ainda.
+          {expiresFormatted ? ` Esta prévia vale até ${expiresFormatted}.` : ""}
+        </p>
 
-        <div className="flex flex-wrap gap-2">
-          <Button onClick={onConfirm} className="flex-1">
-            Confirmar ação
+        <div className="grid gap-2 sm:grid-cols-[1fr_auto_auto]">
+          <Button type="button" onClick={onConfirm} className="min-h-11">
+            Confirmar
           </Button>
           {preview.available_actions.includes("edit") && (
-            <Button onClick={onEdit} variant="outline" className="flex-1">
-              Editar
+            <Button type="button" onClick={onEdit} variant="outline" className="min-h-11">
+              <Pencil aria-hidden="true" />
+              Editar pedido
             </Button>
           )}
           {preview.available_actions.includes("cancel") && (
-            <Button onClick={onCancel} variant="outline" className="flex-1">
+            <Button type="button" onClick={onCancel} variant="ghost" className="min-h-11 text-muted-foreground">
+              <X aria-hidden="true" />
               Cancelar
             </Button>
           )}
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }
