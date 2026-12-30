@@ -44,6 +44,8 @@ export interface ExecCtx {
   caller: any;
   orgId: string;
   userId: string;
+  /** Papéis do usuário (para não expor custo a quem não é admin). */
+  roles?: string[];
 }
 
 export interface ActionPreviewData {
@@ -323,9 +325,13 @@ async function execListFornecedores(args: any, ctx: ExecCtx) {
 }
 
 async function execListProdutosEstoque(args: any, ctx: ExecCtx) {
+  // Custo é dado de admin (relatório de estoque é admin): não expõe a técnico/consulta.
+  const colunas = ctx.roles?.includes("admin")
+    ? "id, codigo, descricao, categoria, quantidade, estoque_minimo, preco_venda, custo_unitario, ativo"
+    : "id, codigo, descricao, categoria, quantidade, estoque_minimo, preco_venda, ativo";
   let query = ctx.admin
     .from("itens_estoque")
-    .select("id, codigo, descricao, categoria, quantidade, estoque_minimo, preco_venda, custo_unitario, ativo", { count: "exact" })
+    .select(colunas, { count: "exact" })
     .eq("organization_id", ctx.orgId);
   const termo = buscaTermo(args);
   if (termo) query = query.or(buscaOr(["descricao", "codigo", "categoria"], termo));

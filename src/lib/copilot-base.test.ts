@@ -44,6 +44,12 @@ describe("permissão igual à da tela", () => {
     expect(decisao.message).not.toMatch(/acesso_|financeiro\.read/);
   });
 
+  it("Copiloto bloqueado na árvore fecha todas as ações para não-admin", () => {
+    const ctx = { ...ctxBase, blockedHrefs: ["/copiloto"] };
+    expect(decideCopilotAccess(ctx, getAction("listar_clientes")!.access).allowed).toBe(false);
+    expect(decideCopilotAccess(ctx, getAction("criar_cliente")!.access).allowed).toBe(false);
+  });
+
   it("admin passa pela tela bloqueada, igual à tela", () => {
     const ctx = { ...ctxBase, roles: ["admin"], blockedHrefs: ["/financeiro"] };
     expect(decideCopilotAccess(ctx, getAction("consultar_financeiro")!.access).allowed).toBe(true);

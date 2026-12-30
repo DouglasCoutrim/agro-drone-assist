@@ -153,9 +153,9 @@ serve(async (req) => {
 
     const admin = createClient(url, service);
     const orgId = await getUserOrg(admin, user.id);
-    const ctx = { admin, caller, orgId, userId: user.id };
     // Permissão igual à da tela: papel + telas bloqueadas + empresa + plano.
     const accessCtx = await loadCopilotAccessContext(admin, user.id, orgId);
+    const ctx = { admin, caller, orgId, userId: user.id, roles: accessCtx.roles };
 
     const body = await req.json();
     const { message, action_name, action_args, cancel_action, history: rawHistory, screen: rawScreen } = body;
@@ -446,6 +446,34 @@ serve(async (req) => {
         model,
         aviso_modelo: resolved.warning,
       });
+    }
+
+    // Relatório por fonte respeita a tela da fonte (a RPC já barra por papel):
+    // quem tem Financeiro bloqueado não lê relatório financeiro pelo chat.
+    if (chosenAction === "gerar_relatorio") {
+      const fonteHref: Record<string, string> = {
+        financeiro: "/financeiro",
+        vendas: "/vendas",
+        nota_fiscal_emitida: "/fiscal/notas",
+        itens_estoque: "/estoque",
+        movimentacoes_estoque: "/estoque",
+        ordens_servico: "/ordens-servico",
+        clientes: "/clientes",
+        fornecedores: "/fornecedores",
+      };
+      const href = fonteHref[String(resolvedArgs.fonte || "vendas")];
+      if (href) {
+        const fonteDecision = decideCopilotAccess(accessCtx, {
+          href,
+          roles: ["admin", "tecnico", "consulta"],
+          operation: "leitura",
+          ...(resolvedArgs.fonte === "financeiro" ? { planFeature: "relatorios_financeiros" as const } : {}),
+        });
+        if (!fonteDecision.allowed) {
+          await audit(chosenAction, "blocked", { motivo: fonteDecision.reason, fonte: resolvedArgs.fonte, origem: "copiloto" });
+          return json({ error: fonteDecision.message, type: "permissao_negada" }, 403);
+        }
+      }
     }
 
     const validation = validateArgs(actionDef.schema, resolvedArgs);

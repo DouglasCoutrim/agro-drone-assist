@@ -85,6 +85,14 @@ export function decideCopilotAccess(
     };
   }
 
+  if (!ctx.roles.includes('admin') && ctx.blockedHrefs.includes('/copiloto')) {
+    return {
+      allowed: false,
+      message: 'Seu acesso ao Copiloto foi bloqueado pelo administrador da empresa.',
+      reason: 'tela_bloqueada',
+    };
+  }
+
   if (!ctx.roles.includes('admin') && ctx.blockedHrefs.includes(access.href)) {
     return {
       allowed: false,
