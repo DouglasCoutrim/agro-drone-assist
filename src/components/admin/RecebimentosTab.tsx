@@ -17,6 +17,7 @@ import { formatCurrency, formatDate, getErrorMessage } from '@/lib/formatters';
 import { planDisplayName } from '@/lib/plan-catalog';
 import { mensagemDoErroFuncao } from '@/lib/functionsError';
 import { useConfirm } from '@/hooks/useConfirm';
+import { AdminMobileCard, AdminMobileList } from './AdminMobileCards';
 
 interface Invoice {
   id: string; organization_id: string; competencia: string; valor: number; vencimento: string;
@@ -372,7 +373,43 @@ export default function RecebimentosTab({ initialTab = 'faturas' }: Props) {
                 </Select>
               </div>
 
-              <div className="overflow-x-auto">
+              <AdminMobileList
+                label="Faturas em cartões"
+                emptyMessage="Nenhuma fatura encontrada com esses filtros."
+                isEmpty={filteredInvoices.length === 0}
+              >
+                {filteredInvoices.map((invoice) => {
+                  const org = orgById.get(invoice.organization_id);
+                  return (
+                    <AdminMobileCard
+                      key={invoice.id}
+                      title={org?.name || 'Empresa não encontrada'}
+                      subtitle={org?.plan || 'Sem plano'}
+                      badge={invoiceBadge(invoice.status)}
+                      fields={[
+                        { label: 'Competência', value: invoice.competencia },
+                        { label: 'Ciclo', value: invoice.billing_cycle || '—' },
+                        { label: 'Vencimento', value: formatDate(invoice.vencimento) },
+                        { label: 'Valor', value: formatCurrency(Number(invoice.valor || 0)) },
+                        { label: 'Último evento', value: invoice.last_webhook_event || '—' },
+                      ]}
+                      actions={(
+                        <>
+                          <Button size="sm" variant="ghost" className="min-h-11" onClick={() => setInvoiceDetail(invoice)}>Detalhes</Button>
+                          {invoice.payment_url && (
+                            <Button asChild size="sm" variant="outline" className="min-h-11">
+                              <a href={invoice.payment_url} target="_blank" rel="noreferrer">
+                                <ExternalLink className="mr-1 h-3.5 w-3.5" />Cobrança
+                              </a>
+                            </Button>
+                          )}
+                        </>
+                      )}
+                    />
+                  );
+                })}
+              </AdminMobileList>
+              <div className="hidden overflow-x-auto md:block">
                 <table className="w-full min-w-[820px] text-sm">
                   <thead>
                     <tr className="border-b text-left text-muted-foreground">
@@ -468,7 +505,34 @@ export default function RecebimentosTab({ initialTab = 'faturas' }: Props) {
                 </Select>
               </div>
 
-              <div className="overflow-x-auto">
+              <AdminMobileList
+                label="Sessões de checkout em cartões"
+                emptyMessage="Nenhuma sessão de checkout encontrada com esses filtros."
+                isEmpty={filteredCheckouts.length === 0}
+              >
+                {filteredCheckouts.map((c) => {
+                  const org = orgById.get(c.organization_id);
+                  return (
+                    <AdminMobileCard
+                      key={c.id}
+                      title={org?.name || 'Empresa não encontrada'}
+                      subtitle={c.last_error || undefined}
+                      badge={checkoutBadge(c.status)}
+                      fields={[
+                        { label: 'Plano', value: planDisplayName(c.plan_slug) },
+                        { label: 'Ciclo', value: c.billing_cycle },
+                        { label: 'Fiscal', value: c.add_notas_fiscais ? 'Sim' : 'Não' },
+                        { label: 'Criada em', value: dateTime(c.created_at) },
+                        { label: 'Expira em', value: dateTime(c.expires_at) },
+                      ]}
+                      actions={(
+                        <Button size="sm" variant="ghost" className="min-h-11" onClick={() => setCheckoutDetail(c)}>Detalhes</Button>
+                      )}
+                    />
+                  );
+                })}
+              </AdminMobileList>
+              <div className="hidden overflow-x-auto md:block">
                 <table className="w-full min-w-[900px] text-sm">
                   <thead>
                     <tr className="border-b text-left text-muted-foreground">
@@ -557,7 +621,30 @@ export default function RecebimentosTab({ initialTab = 'faturas' }: Props) {
                 </Select>
               </div>
 
-              <div className="overflow-x-auto">
+              <AdminMobileList
+                label="Eventos de pagamento em cartões"
+                emptyMessage={webhooks.length === 0
+                  ? 'Nenhum evento de pagamento recebido ainda. O webhook é registrado quando o Asaas confirma uma cobrança.'
+                  : 'Nenhum evento encontrado com esses filtros.'}
+                isEmpty={filteredWebhooks.length === 0}
+              >
+                {filteredWebhooks.map((w) => (
+                  <AdminMobileCard
+                    key={w.id}
+                    title={w.event_type}
+                    subtitle={dateTime(w.created_at)}
+                    badge={webhookBadge(w.status)}
+                    fields={[
+                      { label: 'Cobrança Asaas', value: w.asaas_payment_id || '—' },
+                      { label: 'Erro', value: w.error_message || '—' },
+                    ]}
+                    actions={(
+                      <Button size="sm" variant="ghost" className="min-h-11" onClick={() => setWebhookDetail(w)}>Detalhes</Button>
+                    )}
+                  />
+                ))}
+              </AdminMobileList>
+              <div className="hidden overflow-x-auto md:block">
                 <table className="w-full min-w-[820px] text-sm">
                   <thead>
                     <tr className="border-b text-left text-muted-foreground">

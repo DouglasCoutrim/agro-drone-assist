@@ -12,6 +12,7 @@ import { Loader2, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatCurrency, getErrorMessage, todayDateInput } from '@/lib/formatters';
 import { planDisplayName } from '@/lib/plan-catalog';
+import { AdminMobileCard, AdminMobileList } from './AdminMobileCards';
 
 interface CostSettings {
   id: boolean;
@@ -462,7 +463,37 @@ export default function FinanceiroTab() {
             </p>
           </CardHeader>
           <CardContent>
-            <div className="overflow-x-auto">
+            <AdminMobileList
+              label="Margem por empresa em cartões"
+              emptyMessage="Nenhuma empresa neste período."
+              isEmpty={resumo.rows.length === 0}
+            >
+              {resumo.rows.map((r) => (
+                <AdminMobileCard
+                  key={r.organization_id}
+                  title={r.name}
+                  subtitle={`${r.status === 'active' ? 'Ativa' : r.status}${r.is_vip ? ' · VIP' : ''}${r.cancel_at_period_end ? ' · cancelando' : ''}`}
+                  badge={r.fiscalAtivo ? <Badge variant="secondary">Fiscal</Badge> : undefined}
+                  fields={[
+                    { label: 'Plano', value: planDisplayName(r.plan) },
+                    { label: 'Mensalidade', value: formatCurrency(r.mensalidade) },
+                    { label: 'Emitidos', value: r.docs_emitidos },
+                    { label: 'Recebidos', value: r.docs_recebidos },
+                    { label: 'Excedente', value: r.excedente },
+                    { label: 'Custo Focus', value: formatCurrency(r.custo) },
+                    {
+                      label: 'Margem',
+                      value: (
+                        <span className={r.margem < 0 ? 'font-medium text-destructive' : 'font-medium text-vc-green'}>
+                          {formatCurrency(r.margem)}
+                        </span>
+                      ),
+                    },
+                  ]}
+                />
+              ))}
+            </AdminMobileList>
+            <div className="hidden overflow-x-auto md:block">
               <Table>
                 <TableHeader className="data-table-header-row">
                   <TableRow>

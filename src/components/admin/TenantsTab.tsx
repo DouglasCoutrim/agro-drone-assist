@@ -22,6 +22,7 @@ import { mensagemDoErroFuncao } from '@/lib/functionsError';
 import { useAuth } from '@/hooks/useAuth';
 import { useConfirm } from '@/hooks/useConfirm';
 import { EstadoErro } from '@/components/listagem/EstadoErro';
+import { AdminMobileCard, AdminMobileList } from './AdminMobileCards';
 
 interface Org {
   id: string; name: string; slug: string; status: string; plan: string; plan_id: string | null;
@@ -590,6 +591,72 @@ export default function TenantsTab() {
     setStatusDialog({ org, block, reason: '' });
   };
 
+
+  const prazoEmpresa = (o: Org) => o.cortesia_ate
+    ? `Cortesia até ${formatDate(o.cortesia_ate)}`
+    : o.next_due_date
+      ? formatDate(o.next_due_date)
+      : o.trial_ends_at
+        ? `Teste até ${formatDate(o.trial_ends_at)}`
+        : '—';
+
+  const acoesEmpresa = (o: Org) => (
+    <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+      <div className="flex min-h-11 items-center gap-2">
+        <Switch
+          checked={o.is_vip}
+          disabled={busy === o.id}
+          onCheckedChange={() => toggleVip(o)}
+          aria-label={`VIP de ${o.name}`}
+        />
+        <Label className="text-xs text-muted-foreground">VIP</Label>
+      </div>
+      <div className="flex min-h-11 items-center gap-2">
+        <Switch
+          checked={!!o.fiscal_module_active}
+          disabled={busy === o.id}
+          onCheckedChange={() => toggleFiscalModule(o)}
+          aria-label={`Módulo fiscal de ${o.name}`}
+        />
+        <Label className="text-xs text-muted-foreground">Fiscal</Label>
+      </div>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon" className="min-h-11 min-w-11" disabled={busy === o.id} aria-label={`Ações de ${o.name}`}>
+            {busy === o.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreHorizontal className="h-4 w-4" />}
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onClick={() => setSelectedOrgId(o.id)}>
+            <Eye className="mr-2 h-4 w-4" />Ver detalhes
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => openPlanDialog(o)} disabled={cobravelPlans.length === 0}>
+            <Package className="mr-2 h-4 w-4" />Alterar plano
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => openCourtesyDialog(o)} disabled={courtesyPlans.length === 0}>
+            <Gift className="mr-2 h-4 w-4" />Conceder cortesia
+          </DropdownMenuItem>
+          {o.cortesia_ate && (
+            <DropdownMenuItem onClick={() => revokeCourtesy(o)}>
+              <XCircle className="mr-2 h-4 w-4" />Revogar cortesia
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuSeparator />
+          {o.status === 'blocked' || o.status === 'canceled' ? (
+            <DropdownMenuItem onClick={() => openStatusDialog(o, false)}>
+              <CheckCircle2 className="mr-2 h-4 w-4" />
+              {o.status === 'canceled' ? 'Reativar acesso' : 'Desbloquear acesso'}
+            </DropdownMenuItem>
+          ) : (
+            <DropdownMenuItem className="text-destructive" onClick={() => openStatusDialog(o, true)}>
+              <Ban className="mr-2 h-4 w-4" />Suspender / bloquear
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+
   if (loading) return <div className="flex justify-center py-20"><Loader2 className="animate-spin text-muted-foreground" /></div>;
   if (erro) return <EstadoErro mensagem={`Não foi possível carregar os clientes. ${erro}`} aoTentarNovamente={fetchData} />;
 
@@ -637,7 +704,33 @@ export default function TenantsTab() {
           </div>
         </CardHeader>
         <CardContent>
-          <div className="overflow-x-auto">
+          <AdminMobileList
+            label="Empresas em cartões"
+            emptyMessage="Nenhuma empresa encontrada com esses filtros."
+            isEmpty={pageItems.length === 0}
+          >
+            {pageItems.map((o) => {
+              const equipe = usersByOrg.get(o.id) || 0;
+              return (
+                <AdminMobileCard
+                  key={o.id}
+                  title={o.name}
+                  subtitle={o.slug}
+                  badge={statusBadges(o)}
+                  onClick={() => setSelectedOrgId(o.id)}
+                  ariaLabel={`Ver detalhes de ${o.name}`}
+                  fields={[
+                    { label: 'Plano', value: `${planName(o)} · Ciclo ${o.billing_cycle || 'mensal'}` },
+                    { label: 'Equipe', value: `${equipe}/${o.max_users === -1 ? '∞' : o.max_users}` },
+                    { label: 'Mensalidade', value: formatCurrency(Number(o.monthly_fee || 0)) },
+                    { label: 'Vencimento / prazo', value: prazoEmpresa(o) },
+                  ]}
+                  actions={acoesEmpresa(o)}
+                />
+              );
+            })}
+          </AdminMobileList>
+          <div className="hidden overflow-x-auto md:block">
             <Table>
               <TableHeader className="data-table-header-row">
                 <TableRow>
@@ -681,71 +774,8 @@ export default function TenantsTab() {
                       <TableCell className={`text-sm ${semCobranca && Number(o.monthly_fee || 0) > 0 ? 'text-muted-foreground line-through' : ''}`}>
                         {formatCurrency(Number(o.monthly_fee || 0))}
                       </TableCell>
-                      <TableCell className="text-sm">
-                        {o.cortesia_ate
-                          ? `Cortesia até ${formatDate(o.cortesia_ate)}`
-                          : o.next_due_date
-                            ? formatDate(o.next_due_date)
-                            : o.trial_ends_at
-                              ? `Teste até ${formatDate(o.trial_ends_at)}`
-                              : '—'}
-                      </TableCell>
-                      <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
-                        <div className="flex items-center justify-end gap-2">
-                          <div className="flex items-center gap-2">
-                            <Switch
-                              checked={o.is_vip}
-                              disabled={busy === o.id}
-                              onCheckedChange={() => toggleVip(o)}
-                              aria-label={`VIP de ${o.name}`}
-                            />
-                            <Label className="hidden text-xs text-muted-foreground sm:inline">VIP</Label>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <Switch
-                              checked={!!o.fiscal_module_active}
-                              disabled={busy === o.id}
-                              onCheckedChange={() => toggleFiscalModule(o)}
-                              aria-label={`Módulo fiscal de ${o.name}`}
-                            />
-                            <Label className="hidden text-xs text-muted-foreground sm:inline">Fiscal</Label>
-                          </div>
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="icon" disabled={busy === o.id} aria-label={`Ações de ${o.name}`}>
-                                {busy === o.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreHorizontal className="h-4 w-4" />}
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem onClick={() => setSelectedOrgId(o.id)}>
-                                <Eye className="mr-2 h-4 w-4" />Ver detalhes
-                              </DropdownMenuItem>
-                              <DropdownMenuItem onClick={() => openPlanDialog(o)} disabled={cobravelPlans.length === 0}>
-                                <Package className="mr-2 h-4 w-4" />Alterar plano
-                              </DropdownMenuItem>
-                              <DropdownMenuItem onClick={() => openCourtesyDialog(o)} disabled={courtesyPlans.length === 0}>
-                                <Gift className="mr-2 h-4 w-4" />Conceder cortesia
-                              </DropdownMenuItem>
-                              {o.cortesia_ate && (
-                                <DropdownMenuItem onClick={() => revokeCourtesy(o)}>
-                                  <XCircle className="mr-2 h-4 w-4" />Revogar cortesia
-                                </DropdownMenuItem>
-                              )}
-                              <DropdownMenuSeparator />
-                              {o.status === 'blocked' || o.status === 'canceled' ? (
-                                <DropdownMenuItem onClick={() => openStatusDialog(o, false)}>
-                                  <CheckCircle2 className="mr-2 h-4 w-4" />
-                                  {o.status === 'canceled' ? 'Reativar acesso' : 'Desbloquear acesso'}
-                                </DropdownMenuItem>
-                              ) : (
-                                <DropdownMenuItem className="text-destructive" onClick={() => openStatusDialog(o, true)}>
-                                  <Ban className="mr-2 h-4 w-4" />Suspender / bloquear
-                                </DropdownMenuItem>
-                              )}
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </div>
-                      </TableCell>
+                      <TableCell className="text-sm">{prazoEmpresa(o)}</TableCell>
+                      <TableCell className="text-right">{acoesEmpresa(o)}</TableCell>
                     </TableRow>
                   );
                 })}
@@ -989,7 +1019,34 @@ export default function TenantsTab() {
                   </TabsList>
 
                   <TabsContent value="users" className="pt-3">
-                    <div className="overflow-x-auto rounded-md border">
+                    <AdminMobileList
+                      label="Usuários da empresa em cartões"
+                      emptyMessage="Nenhum usuário vinculado"
+                      isEmpty={detailUsers.length === 0}
+                    >
+                      {detailUsers.map((u) => (
+                        <AdminMobileCard
+                          key={u.id}
+                          title={u.nome || '—'}
+                          subtitle={u.email}
+                          fields={[{
+                            label: 'Papéis',
+                            value: u.roles.length === 0 ? '—' : u.roles.map((r) => ROLE_LABEL[r] || r).join(', '),
+                          }]}
+                          actions={(
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="min-h-11"
+                              onClick={() => setPasswordDialog({ userId: u.id, email: u.email, password: '', reason: '' })}
+                            >
+                              <Key className="mr-1 h-3 w-3" />Resetar senha
+                            </Button>
+                          )}
+                        />
+                      ))}
+                    </AdminMobileList>
+                    <div className="hidden overflow-x-auto rounded-md border md:block">
                       <Table>
                         <TableHeader className="data-table-header-row">
                           <TableRow>
@@ -1034,7 +1091,29 @@ export default function TenantsTab() {
                   </TabsContent>
 
                   <TabsContent value="invoices" className="pt-3">
-                    <div className="overflow-x-auto rounded-md border">
+                    <AdminMobileList
+                      label="Faturas da empresa em cartões"
+                      emptyMessage="Nenhuma fatura emitida"
+                      isEmpty={detailInvoices.length === 0}
+                    >
+                      {detailInvoices.map((inv) => (
+                        <AdminMobileCard
+                          key={inv.id}
+                          title={inv.competencia}
+                          badge={invoiceBadge(inv.status)}
+                          fields={[
+                            { label: 'Vencimento', value: formatDate(inv.vencimento) },
+                            { label: 'Valor', value: formatCurrency(Number(inv.valor || 0)) },
+                          ]}
+                          actions={inv.payment_url ? (
+                            <Button asChild size="sm" variant="ghost" className="min-h-11">
+                              <a href={inv.payment_url} target="_blank" rel="noreferrer">Abrir link</a>
+                            </Button>
+                          ) : <span className="text-xs text-muted-foreground">Sem link</span>}
+                        />
+                      ))}
+                    </AdminMobileList>
+                    <div className="hidden overflow-x-auto rounded-md border md:block">
                       <Table>
                         <TableHeader className="data-table-header-row">
                           <TableRow>
@@ -1072,7 +1151,26 @@ export default function TenantsTab() {
                   </TabsContent>
 
                   <TabsContent value="checkouts" className="pt-3">
-                    <div className="overflow-x-auto rounded-md border">
+                    <AdminMobileList
+                      label="Checkouts da empresa em cartões"
+                      emptyMessage="Nenhuma sessão de checkout"
+                      isEmpty={detailCheckouts.length === 0}
+                    >
+                      {detailCheckouts.map((c) => (
+                        <AdminMobileCard
+                          key={c.id}
+                          title={planDisplayName(c.plan_slug)}
+                          subtitle={c.add_notas_fiscais ? 'Com módulo fiscal' : undefined}
+                          badge={<Badge variant="outline">{CHECKOUT_STATUS_LABEL[c.status] || c.status}</Badge>}
+                          fields={[
+                            { label: 'Ciclo', value: c.billing_cycle },
+                            { label: 'Criada em', value: formatDate(c.created_at) },
+                            { label: 'Expira em', value: formatDate(c.expires_at) },
+                          ]}
+                        />
+                      ))}
+                    </AdminMobileList>
+                    <div className="hidden overflow-x-auto rounded-md border md:block">
                       <Table>
                         <TableHeader className="data-table-header-row">
                           <TableRow>
