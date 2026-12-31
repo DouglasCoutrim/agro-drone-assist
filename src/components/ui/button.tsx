@@ -19,9 +19,13 @@ const buttonVariants = cva(
       },
       size: {
         default: "h-11 px-4 py-2",
-        sm: "h-10 rounded-md px-3",
+        // Toque mínimo de 44px no celular; no desktop o `sm` volta a ser
+        // denso (40px) e o `icon` respeita o tamanho que a tela pediu
+        // (ex.: h-8 w-8 em paginação). Quem precisa de 44px também no
+        // desktop força com `sm:min-h-11` (e `sm:min-w-11` no ícone).
+        sm: "h-10 min-h-11 rounded-md px-3 sm:min-h-0",
         lg: "h-11 rounded-md px-8",
-        icon: "h-11 w-11",
+        icon: "h-11 w-11 min-h-11 min-w-11 sm:min-h-0 sm:min-w-0",
       },
     },
     defaultVariants: {

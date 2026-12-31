@@ -395,9 +395,9 @@ export default function RecebimentosTab({ initialTab = 'faturas' }: Props) {
                       ]}
                       actions={(
                         <>
-                          <Button size="sm" variant="ghost" className="min-h-11" onClick={() => setInvoiceDetail(invoice)}>Detalhes</Button>
+                          <Button size="sm" variant="ghost" className="min-h-11 sm:min-h-11" onClick={() => setInvoiceDetail(invoice)}>Detalhes</Button>
                           {invoice.payment_url && (
-                            <Button asChild size="sm" variant="outline" className="min-h-11">
+                            <Button asChild size="sm" variant="outline" className="min-h-11 sm:min-h-11">
                               <a href={invoice.payment_url} target="_blank" rel="noreferrer">
                                 <ExternalLink className="mr-1 h-3.5 w-3.5" />Cobrança
                               </a>
@@ -526,7 +526,7 @@ export default function RecebimentosTab({ initialTab = 'faturas' }: Props) {
                         { label: 'Expira em', value: dateTime(c.expires_at) },
                       ]}
                       actions={(
-                        <Button size="sm" variant="ghost" className="min-h-11" onClick={() => setCheckoutDetail(c)}>Detalhes</Button>
+                        <Button size="sm" variant="ghost" className="min-h-11 sm:min-h-11" onClick={() => setCheckoutDetail(c)}>Detalhes</Button>
                       )}
                     />
                   );
@@ -639,7 +639,7 @@ export default function RecebimentosTab({ initialTab = 'faturas' }: Props) {
                       { label: 'Erro', value: w.error_message || '—' },
                     ]}
                     actions={(
-                      <Button size="sm" variant="ghost" className="min-h-11" onClick={() => setWebhookDetail(w)}>Detalhes</Button>
+                      <Button size="sm" variant="ghost" className="min-h-11 sm:min-h-11" onClick={() => setWebhookDetail(w)}>Detalhes</Button>
                     )}
                   />
                 ))}

@@ -374,7 +374,7 @@ export default function FinanceiroTab() {
               </Button>
               {bill && (
                 <Button variant="outline" onClick={removerFatura} disabled={salvandoFatura}>
-                  <Trash2 className="mr-2 h-4 w-4" /> Remover lançamento
+                  <Trash2 className="mr-2 h-4 w-4 text-destructive" /> Remover lançamento
                 </Button>
               )}
             </div>

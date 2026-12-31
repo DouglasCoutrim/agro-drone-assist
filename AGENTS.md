@@ -491,6 +491,67 @@ A partir de 2026-12-01, novas listagens devem reutilizar `src/components/data-ta
 - **`RecordList` sem filtros**: `filters` e `onFilterChange` são opcionais (padrão `{}` e no-op). Listagens que não usam filtros estruturados (ex.: Estoque/Inventário) podem omitir as props — nunca acessar `Object.values(filters)` sem o default do componente.
 - **`useUrlState`**: a gravação na URL só chama `navigate` quando a query string realmente muda. `navigate` muda de identidade a cada navegação no React Router; regravar a mesma URL re-dispara o efeito em loop (o app inteiro navegava sem parar e gerava `page_view` em série). `useAnalytics` conta `page_view` apenas quando o `pathname` muda.
 
+### Contrato de listas/toque/tabelas mobile (Lote 2 UX, Issue #60, 2026-12-31)
+
+- **`PremiumTable` mobile por papel de coluna**: toda chamada marca
+  `mobileRole` — `summary` no título (primeira coluna `summary`) e no
+  valor/status que o acompanha à direita, `action` na coluna de ações
+  (sempre visível, fora do expandir, alvo mínimo de 44px) e o resto é
+  detalhe expansível. Sem marcação vale só a compatibilidade antiga (duas
+  primeiras colunas + coluna "ações"); chamada nova sem `mobileRole` é
+  defeito. Ligadas neste lote: Contas a Pagar/Receber, Financeiro,
+  Orçamentos, Vendas (vendas/ganhos/notas), despesas do técnico,
+  Fechamento do dia e Parceiros (fornecedores/transportadoras).
+- **Erro não é lista vazia**: chamada de lista passa `error` + `onRetry`
+  (estado próprio com "Tentar novamente"), `filtered` + `onClearFilters`
+  quando o vazio vem de busca/filtro/aba e `resetKey` (busca/filtro/aba)
+  para voltar à primeira página e fechar detalhes. Onde a tela só tinha
+  toast de carga, cria-se `loadError` mínimo na tela — sem mudar regra,
+  tenant ou permissão — e o toast de carga sai para não duplicar o estado
+  de erro. No `RecordList` vale o mesmo: `error` real (nunca `error={null}`
+  com toast escondendo a falha), `onErrorRetry` religando a consulta e
+  `toastOnError={false}`; `getRowLabel` humano (nome/descrição) onde há
+  seleção em massa, para o leitor de tela não anunciar UUID.
+- **Busca/filtro externo à lista**: campo de busca e select de filtro fora
+  da tabela não usam `h-9`/`text-xs` crus — `min-h-11` + `text-base` no
+  celular (44px e sem zoom do iOS) e o denso anterior só de `md:` para cima
+  (`md:h-9 md:min-h-0 md:text-xs`; no `SelectTrigger`, `sm:min-h-11` segura
+  os 44px até o `md`, porque a base libera em `sm:`). Ação local pequena de
+  linha não força `h-7`/`h-8`: sem a altura crua, a base do `Button`
+  (`sm`/`icon`) dá 44px no celular e o desktop denso de volta.
+- **Toque na base, 44 no desktop só onde é intencional**: `Button sm` é
+  44px no celular e 40px (`h-10`) no desktop; `icon` idem com `min-w-11`.
+  Quem precisa de 44px também no desktop força `sm:min-h-11` (e
+  `sm:min-w-11` no ícone) explicitamente — feito onde o `min-h-11` antigo
+  já valia fora do celular (ações compartilhadas cartão+tabela de
+  Notas Fiscais e empresas do admin, cartões mobile do admin até `md`,
+  CTA primário do extrato de OS). Não varrer `min-h-11` às cegas: em botão
+  de tamanho padrão ele é redundante (`h-11`).
+- **Ícones de ação pelo mapa único** (`src/lib/action-icons.ts` +
+  `ActionIconButton`/`kind` no `RecordList`): ver = olho, editar = lápis
+  (`Pencil`, nunca o ícone `Edit` do lucide), excluir = lixeira vermelha
+  (`text-destructive` no ícone). Botão só-ícone migra para
+  `ActionIconButton` onde o layout não muda ou o ganho é claro (rótulo
+  acessível); botão com texto mantém o texto, com o ícone no padrão.
+  Olho de mostrar/ocultar senha/chave **não** migra (não é ação de ver
+  registro). O teste de fonte em `src/lib/action-icons.test.ts` barra
+  regressão: sem import/uso de `Edit`, sem `<Trash2>` sem vermelho e sem
+  `icon: Trash2` fora da allowlist justificada (ícone branco sobre botão
+  `destructive` em `fiscalShared` e o próprio mapa único).
+- **Resíduos conhecidos (não corrigidos neste lote, não fingir que sim)**:
+  a consulta de OS busca só pelo número (placeholder honesto "Filtrar por
+  número da OS...") e a coluna Cliente perdeu o `sortable` porque
+  `cliente` não é coluna de `ordens_servico` e ordenar quebrava a
+  consulta — busca por cliente/defeito e ordenação por nome exigem
+  consulta própria; a paginação/total da lista de OS (`total` =
+  `ordens.length`) e a reação da consulta a busca/página/ordenação/
+  filtros precisam de validação própria. No Estoque, Produtos e
+  Inventário dividem os itens da mesma página server-side (filtro local
+  por finalidade, `total` = tamanho filtrado, mesma
+  paginação/busca/ordenação e mesmo erro nas duas listas) — separar as
+  consultas é lote próprio. Ícones densos de admin/diálogo (ex.: Wiki,
+  anexos de OS) ganharam só o vermelho, sem migração de layout.
+
 ### Fundação visual (fonte, escala, superfícies)
 
 - **Fonte única**: `Plus Jakarta Sans` em toda a interface, carregada por `<link>` no

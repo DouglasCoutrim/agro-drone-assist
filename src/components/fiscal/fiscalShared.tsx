@@ -105,32 +105,83 @@ export function ItensSelecaoTable({ itens, qtd, onChange, disabled }: {
   itens: ItemSelecao[]; qtd: Record<string, number>; onChange: (q: Record<string, number>) => void; disabled?: boolean;
 }) {
   const set = (id: string, v: number, saldo: number) => onChange({ ...qtd, [id]: Math.min(saldo, Math.max(0, v)) });
+  const linhas = itens.map((i) => ({
+    item: i,
+    saldo: Math.max(0, Number(i.total) - Number(i.devolvido || 0)),
+    marcado: (qtd[i.id] || 0) > 0,
+  }));
   return (
-    <div className="overflow-x-auto rounded-md border">
-      <table className="w-full text-sm">
-        <thead className="bg-muted/50 text-xs text-muted-foreground">
-          <tr><th className="p-2 w-8" /><th className="p-2 text-left">Descrição</th><th className="p-2 text-right">Vendido</th><th className="p-2 text-right">Devolvido</th><th className="p-2 text-right">Saldo</th><th className="p-2 text-right w-28">Quantidade</th></tr>
-        </thead>
-        <tbody>
-          {itens.map((i) => {
-            const saldo = Math.max(0, Number(i.total) - Number(i.devolvido || 0));
-            const marcado = (qtd[i.id] || 0) > 0;
-            return (
+    <>
+      <ul className="space-y-3 md:hidden" aria-label="Itens em cartões" data-fiscal-itens-mobile="true">
+        {linhas.map(({ item: i, saldo, marcado }) => (
+          <li key={i.id} className="rounded-lg border bg-card p-3 shadow-soft">
+            <div className="flex items-start gap-2">
+              <label className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center">
+                <Checkbox
+                  checked={marcado}
+                  disabled={disabled || saldo <= 0}
+                  onCheckedChange={(c) => set(i.id, c ? saldo : 0, saldo)}
+                  aria-label={`Selecionar ${i.descricao}`}
+                />
+              </label>
+              <p className="min-w-0 flex-1 break-words pt-2.5 font-medium [overflow-wrap:anywhere]">{i.descricao}</p>
+            </div>
+            <dl className="mt-2 grid grid-cols-3 gap-x-3 gap-y-2 text-sm">
+              <div className="min-w-0">
+                <dt className="text-[11px] uppercase tracking-wide text-muted-foreground">Vendido</dt>
+                <dd className="mt-0.5 font-mono tabular-nums">{i.total}</dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-[11px] uppercase tracking-wide text-muted-foreground">Devolvido</dt>
+                <dd className="mt-0.5 font-mono tabular-nums">{i.devolvido || 0}</dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-[11px] uppercase tracking-wide text-muted-foreground">Saldo</dt>
+                <dd className="mt-0.5 font-mono tabular-nums">{saldo}</dd>
+              </div>
+            </dl>
+            <div className="mt-3">
+              <label className="text-[11px] uppercase tracking-wide text-muted-foreground" htmlFor={`qtd-mobile-${i.id}`}>
+                Quantidade
+              </label>
+              <Input
+                id={`qtd-mobile-${i.id}`}
+                type="number" min={0} max={saldo} step="any" inputMode="decimal"
+                className="mt-1 h-11 text-right text-base"
+                disabled={disabled || saldo <= 0}
+                aria-label={`Quantidade de ${i.descricao}`}
+                value={qtd[i.id] ?? ""}
+                onChange={(e) => set(i.id, Number(e.target.value) || 0, saldo)}
+              />
+            </div>
+          </li>
+        ))}
+        {!itens.length && <li className="rounded-md border p-4 text-center text-muted-foreground">Nenhum item.</li>}
+      </ul>
+
+      <div className="hidden overflow-x-auto rounded-md border md:block">
+        <table className="w-full text-sm">
+          <thead className="bg-muted/50 text-xs text-muted-foreground">
+            <tr><th className="p-2 w-8" /><th className="p-2 text-left">Descrição</th><th className="p-2 text-right">Vendido</th><th className="p-2 text-right">Devolvido</th><th className="p-2 text-right">Saldo</th><th className="p-2 text-right w-28">Quantidade</th></tr>
+          </thead>
+          <tbody>
+            {linhas.map(({ item: i, saldo, marcado }) => (
               <tr key={i.id} className="border-t">
-                <td className="p-2"><Checkbox checked={marcado} disabled={disabled || saldo <= 0} onCheckedChange={(c) => set(i.id, c ? saldo : 0, saldo)} /></td>
+                <td className="p-2"><Checkbox checked={marcado} disabled={disabled || saldo <= 0} onCheckedChange={(c) => set(i.id, c ? saldo : 0, saldo)} aria-label={`Selecionar ${i.descricao}`} /></td>
                 <td className="p-2">{i.descricao}</td>
                 <td className="p-2 text-right font-mono">{i.total}</td>
                 <td className="p-2 text-right font-mono">{i.devolvido || 0}</td>
                 <td className="p-2 text-right font-mono">{saldo}</td>
                 <td className="p-2"><Input type="number" min={0} max={saldo} step="any" className="h-8 text-right" disabled={disabled || saldo <= 0}
+                  aria-label={`Quantidade de ${i.descricao}`}
                   value={qtd[i.id] ?? ""} onChange={(e) => set(i.id, Number(e.target.value) || 0, saldo)} /></td>
               </tr>
-            );
-          })}
-          {!itens.length && <tr><td colSpan={6} className="p-4 text-center text-muted-foreground">Nenhum item.</td></tr>}
-        </tbody>
-      </table>
-    </div>
+            ))}
+            {!itens.length && <tr><td colSpan={6} className="p-4 text-center text-muted-foreground">Nenhum item.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 
@@ -214,20 +265,23 @@ export function PreviewModal({ isOpen, onClose, data, loading }: { isOpen: boole
   if (!isOpen) return null;
 
   const formatCurrency = (v: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
+  const totalBruto = data?.items.reduce((soma, i) => soma + i.valor_bruto, 0) ?? 0;
+  const totalDesconto = data?.items.reduce((soma, i) => soma + (i.valor_desconto || 0), 0) ?? 0;
+  const totalLiquido = totalBruto - totalDesconto;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
       <div className="w-full max-w-4xl max-h-[90vh] bg-background rounded-xl shadow-xl overflow-hidden flex flex-col">
         <div className="flex items-center justify-between p-4 border-b">
           <h2 className="text-lg font-semibold">Pré-visualização da NF-e</h2>
-          <Button variant="ghost" size="icon" onClick={onClose}><X className="h-5 w-5" /></Button>
+          <Button variant="ghost" size="icon" onClick={onClose} aria-label="Fechar pré-visualização"><X className="h-5 w-5" /></Button>
         </div>
         <div className="flex-1 overflow-auto p-4 space-y-4">
           {loading ? (
             <div className="flex items-center justify-center h-64"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
           ) : data ? (
             <>
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-4 break-words [overflow-wrap:anywhere] sm:grid-cols-2">
                 <div className="rounded-lg border bg-muted/30 p-4">
                   <h3 className="font-medium mb-2">Emitente</h3>
                   <p className="text-sm font-mono">{data.cnpj_emitente}</p>
@@ -247,7 +301,35 @@ export function PreviewModal({ isOpen, onClose, data, loading }: { isOpen: boole
                 </div>
               </div>
 
-              <div className="rounded-lg border">
+              <div className="space-y-3 md:hidden" data-nfe-preview-mobile="true">
+                {data.items.map((item) => (
+                  <article key={item.numero_item} className="rounded-lg border bg-card p-3 shadow-soft">
+                    <p className="break-words font-medium [overflow-wrap:anywhere]">
+                      <span className="font-mono text-muted-foreground">{item.numero_item} · </span>
+                      {item.descricao}
+                    </p>
+                    <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
+                      <div className="min-w-0"><dt className="text-[11px] uppercase tracking-wide text-muted-foreground">NCM</dt><dd className="mt-0.5 font-mono">{item.codigo_ncm}</dd></div>
+                      <div className="min-w-0"><dt className="text-[11px] uppercase tracking-wide text-muted-foreground">CFOP</dt><dd className="mt-0.5 font-mono">{item.cfop}</dd></div>
+                      <div className="min-w-0"><dt className="text-[11px] uppercase tracking-wide text-muted-foreground">Qtd</dt><dd className="mt-0.5 tabular-nums">{item.quantidade_comercial}</dd></div>
+                      <div className="min-w-0"><dt className="text-[11px] uppercase tracking-wide text-muted-foreground">Vl. Unit.</dt><dd className="mt-0.5 tabular-nums">{formatCurrency(item.valor_unitario_comercial)}</dd></div>
+                      <div className="min-w-0"><dt className="text-[11px] uppercase tracking-wide text-muted-foreground">Vl. Bruto</dt><dd className="mt-0.5 tabular-nums">{formatCurrency(item.valor_bruto)}</dd></div>
+                      <div className="min-w-0"><dt className="text-[11px] uppercase tracking-wide text-muted-foreground">Desc.</dt><dd className="mt-0.5 tabular-nums">{item.valor_desconto ? formatCurrency(item.valor_desconto) : '—'}</dd></div>
+                      <div className="col-span-2 min-w-0"><dt className="text-[11px] uppercase tracking-wide text-muted-foreground">Vl. Líquido</dt><dd className="mt-0.5 font-semibold tabular-nums">{formatCurrency(item.valor_bruto - (item.valor_desconto || 0))}</dd></div>
+                    </dl>
+                  </article>
+                ))}
+                <div className="rounded-lg border-2 border-border bg-muted/50 p-3" aria-label="Totais da nota">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Totais</p>
+                  <dl className="mt-2 grid grid-cols-3 gap-x-3 text-sm font-semibold">
+                    <div className="min-w-0"><dt className="text-[11px] font-normal uppercase tracking-wide text-muted-foreground">Bruto</dt><dd className="mt-0.5 break-words tabular-nums">{formatCurrency(totalBruto)}</dd></div>
+                    <div className="min-w-0"><dt className="text-[11px] font-normal uppercase tracking-wide text-muted-foreground">Desconto</dt><dd className="mt-0.5 break-words tabular-nums">{formatCurrency(totalDesconto)}</dd></div>
+                    <div className="min-w-0"><dt className="text-[11px] font-normal uppercase tracking-wide text-muted-foreground">Líquido</dt><dd className="mt-0.5 break-words tabular-nums">{formatCurrency(totalLiquido)}</dd></div>
+                  </dl>
+                </div>
+              </div>
+
+              <div className="hidden rounded-lg border md:block">
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead className="bg-muted/50">
@@ -281,9 +363,9 @@ export function PreviewModal({ isOpen, onClose, data, loading }: { isOpen: boole
                     <tfoot>
                       <tr className="font-semibold bg-muted/50">
                         <td colSpan={6} className="p-2 text-right">Totais</td>
-                        <td className="p-2 text-right">{formatCurrency(data.items.reduce((s, i) => s + i.valor_bruto, 0))}</td>
-                        <td className="p-2 text-right">{formatCurrency(data.items.reduce((s, i) => s + (i.valor_desconto || 0), 0))}</td>
-                        <td className="p-2 text-right">{formatCurrency(data.items.reduce((s, i) => s + i.valor_bruto - (i.valor_desconto || 0), 0))}</td>
+                        <td className="p-2 text-right">{formatCurrency(totalBruto)}</td>
+                        <td className="p-2 text-right">{formatCurrency(totalDesconto)}</td>
+                        <td className="p-2 text-right">{formatCurrency(totalLiquido)}</td>
                       </tr>
                     </tfoot>
                   </table>

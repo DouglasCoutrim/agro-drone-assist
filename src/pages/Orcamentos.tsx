@@ -15,7 +15,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle
 } from "@/components/ui/alert-dialog";
-import { Plus, FileText, Loader2, Edit, Trash2, Eye, ArrowRight, Search, Send, Download, AlertCircle, Pencil } from "lucide-react";
+import { Plus, FileText, Loader2, ArrowRight, Search, Send, Download, AlertCircle, Pencil } from "lucide-react";
 import { CatalogAutocomplete } from "@/components/ui/catalog-autocomplete";
 import { OSItemsSection, OSItem } from "@/components/os/OSItemsSection";
 import { supabase } from "@/integrations/supabase/client";
@@ -26,7 +26,7 @@ import { useEmpresaConfig } from "@/hooks/useEmpresaConfig";
 import { useTeamMembers } from "@/hooks/useTeamMembers";
 import { generateOrcamentoPDF, shareOrcamentoViaWhatsApp } from "@/lib/orcamento-pdf";
 import { generateOrcamentoConsolidadoPDF, groupsFromStoredItems, isGroupedOrcamento, loadImageAsDataUrl, shareConsolidadoPDF } from "@/lib/orcamento-consolidado-pdf";
-import { formatCurrency, formatDate, todayDateInput } from "@/lib/formatters";
+import { formatCurrency, formatDate, getErrorMessage, todayDateInput } from "@/lib/formatters";
 import { PayButton } from "@/components/PayButton";
 import { useConfirm } from "@/hooks/useConfirm";
 import { PremiumCard, PremiumCardContent } from "@/components/premium/PremiumCard";
@@ -36,7 +36,6 @@ import { PremiumTable } from "@/components/premium/PremiumTable";
 import { canConvertOrcamento } from "@/lib/orcamento-conversion";
 import { FieldError, ProgressiveSection, fieldErrorProps } from "@/components/ui/ux-feedback";
 import { validateNonNegativeNumber, validateRequiredText } from "@/lib/ux-feedback";
-import { ListSkeleton } from "@/components/ui/content-skeleton";
 
 type Cliente = Tables<"clientes">;
 
@@ -62,6 +61,7 @@ export default function Orcamentos() {
   const [orcamentos, setOrcamentos] = useState<Orcamento[]>([]);
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<Error | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingOrc, setEditingOrc] = useState<Orcamento | null>(null);
   const [viewingOrc, setViewingOrc] = useState<Orcamento | null>(null);
@@ -103,6 +103,7 @@ export default function Orcamentos() {
   useEffect(() => { if (orgId) fetchData(); }, [orgId]);
 
   const fetchData = async () => {
+    setLoadError(null);
     try {
       const [orcRes, cliRes] = await Promise.all([
         supabase.from("orcamentos").select("*, clientes(nome, telefone)").eq("organization_id", orgId!).order("created_at", { ascending: false }),
@@ -112,7 +113,7 @@ export default function Orcamentos() {
       if (cliRes.error) throw cliRes.error;
       setOrcamentos((orcRes.data || []) as any);
       setClientes(cliRes.data || []);
-    } catch { toast.error("Erro ao carregar dados"); } finally { setLoading(false); }
+    } catch (error) { setLoadError(new Error("Erro ao carregar orçamentos: " + getErrorMessage(error))); } finally { setLoading(false); }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -397,24 +398,21 @@ export default function Orcamentos() {
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 placeholder="Filtrar por cliente, equipamento..." aria-label="Filtrar orçamentos nesta lista"
-                className="pl-10 h-9 text-xs"
+                className="pl-10 min-h-11 text-base md:h-9 md:min-h-0 md:text-xs"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
               />
             </div>
           </div>
           <PremiumCardContent>
-            {loading ? (
-              <div className="p-4"><ListSkeleton label="Carregando orçamentos" /></div>
-            ) : (
               <PremiumTable
                 columns={[
-                  { key: "cliente", label: "Cliente", width: "w-[200px]" },
+                  { key: "cliente", label: "Cliente", width: "w-[200px]", mobileRole: "summary" },
                   { key: "equipamento", label: "Equipamento", width: "w-[200px]" },
-                  { key: "status", label: "Status", width: "w-[150px]" },
+                  { key: "status", label: "Status", width: "w-[150px]", mobileRole: "summary" },
                   { key: "validade", label: "Validade", width: "w-[120px]" },
-                  { key: "valor", label: "Valor", width: "w-[120px]", align: "right" },
-                  { key: "actions", label: "Ações", width: "w-[160px]", align: "center" },
+                  { key: "valor", label: "Valor", width: "w-[120px]", align: "right", mobileRole: "summary" },
+                  { key: "actions", label: "Ações", width: "w-[160px]", align: "center", mobileRole: "action" },
                 ]}
                 data={filteredOrcamentos}
                 renderCell={(item, columnKey) => {
@@ -451,7 +449,13 @@ export default function Orcamentos() {
                   }
                 }}
                 onRowClick={(item) => setViewingOrc(item)}
-                emptyMessage="Nenhum orçamento encontrado"
+                loading={loading}
+                error={loadError}
+                onRetry={fetchData}
+                filtered={Boolean(searchTerm)}
+                onClearFilters={() => setSearchTerm("")}
+                resetKey={searchTerm}
+                emptyMessage={searchTerm ? "Nenhum orçamento encontrado" : "Nenhum orçamento cadastrado"}
                 emptyIcon={<FileText className="h-8 w-8 text-gray-400" />}
                 emptyAction={{
                   label: "Criar primeiro orçamento",
@@ -461,7 +465,6 @@ export default function Orcamentos() {
                 striped={true}
                 animateRows={true}
               />
-            )}
           </PremiumCardContent>
         </PremiumCard>
         </div>

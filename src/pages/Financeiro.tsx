@@ -10,14 +10,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
-import { TrendingUp, Plus, Wallet, Receipt, Loader2, Edit, Trash2, Search, MessageCircle, ClipboardList, CreditCard, Pencil } from "lucide-react";
+import { TrendingUp, Plus, Wallet, Receipt, Loader2, Trash2, Search, MessageCircle, ClipboardList, CreditCard, Pencil } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Tables, Enums } from "@/integrations/supabase/types";
 import { useAuth } from "@/hooks/useAuth";
 import { useConfirm } from "@/hooks/useConfirm";
 import { useOrganization } from "@/hooks/useOrganization";
-import { formatCurrency, formatDate, parseDate, todayDateInput } from "@/lib/formatters";
+import { formatCurrency, formatDate, getErrorMessage, parseDate, todayDateInput } from "@/lib/formatters";
 import { somarReceitas, somarDespesas } from "@/lib/financeiro-helpers";
 import { CobrancaClienteDialog } from "@/components/financeiro/CobrancaClienteDialog";
 import { cancelarRecebimentoFinanceiro, fetchOsComValores, registrarRecebimentoOS, OsCobranca } from "@/lib/os-billing";
@@ -29,7 +29,6 @@ import { SearchableInput } from "@/components/ui/searchable-input";
 import { EstadoErro } from "@/components/listagem/EstadoErro";
 import { FieldError, ProgressiveSection, fieldErrorProps } from "@/components/ui/ux-feedback";
 import { validatePositiveNumber, validateRequiredText } from "@/lib/ux-feedback";
-import { ListSkeleton } from "@/components/ui/content-skeleton";
 
 type Transacao = Tables<"financeiro">;
 
@@ -40,6 +39,7 @@ export default function Financeiro() {
   const { organization } = useOrganization();
   const [transacoes, setTransacoes] = useState<Transacao[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<Error | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingTransacao, setEditingTransacao] = useState<Transacao | null>(null);
   const [viewingTransacao, setViewingTransacao] = useState<Transacao | null>(null);
@@ -110,12 +110,13 @@ export default function Financeiro() {
 
   const fetchTransacoes = async () => {
     if (!organization?.id) return;
+    setLoadError(null);
     try {
       const { data, error } = await (supabase.from('financeiro') as any).select('*').eq('organization_id', organization.id).is('estornado_em', null).order('data_transacao', { ascending: false });
       if (error) throw error;
       setTransacoes(data || []);
-    } catch {
-      toast.error('Erro ao carregar transações');
+    } catch (error) {
+      setLoadError(new Error('Erro ao carregar transações: ' + getErrorMessage(error)));
     } finally {
       setLoading(false);
     }
@@ -397,30 +398,27 @@ export default function Financeiro() {
             </div>
             <div className="relative w-full max-w-xs">
               <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input placeholder="Filtrar por descrição, categoria..." aria-label="Filtrar lançamentos nesta lista" className="pl-9 h-9 text-xs bg-muted/30 border-border/50" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+              <Input placeholder="Filtrar por descrição, categoria..." aria-label="Filtrar lançamentos nesta lista" className="pl-9 min-h-11 text-base bg-muted/30 border-border/50 md:h-9 md:min-h-0 md:text-xs" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
             </div>
           </div>
           <div className="p-0">
-            {loading ? (
-              <div className="p-4"><ListSkeleton label="Carregando lançamentos" /></div>
-            ) : filteredTransacoes.length === 0 ? (
-              <div className="text-center py-12 text-muted-foreground">
-                <Receipt className="h-12 w-12 mx-auto mb-3 opacity-30" />
-                <p className="text-sm">{searchTerm ? 'Nenhuma transação encontrada' : 'Nenhuma transação cadastrada'}</p>
-              </div>
-            ) : (
               <PremiumTable
                 columns={[
                   { key: 'data', label: 'Data', align: 'left' },
-                  { key: 'descricao', label: 'Descrição', align: 'left' },
+                  { key: 'descricao', label: 'Descrição', align: 'left', mobileRole: 'summary' },
                   { key: 'categoria', label: 'Categoria', align: 'center' },
-                  { key: 'tipo', label: 'Tipo', align: 'center' },
-                  { key: 'valor', label: 'Valor', align: 'right' },
-                  { key: 'actions', label: '', align: 'right' },
+                  { key: 'tipo', label: 'Tipo', align: 'center', mobileRole: 'summary' },
+                  { key: 'valor', label: 'Valor', align: 'right', mobileRole: 'summary' },
+                  { key: 'actions', label: '', align: 'right', mobileRole: 'action' },
                 ]}
                 data={filteredTransacoes}
                 rowKey={(row) => row.id}
                 loading={loading}
+                error={loadError}
+                onRetry={fetchTransacoes}
+                filtered={Boolean(searchTerm)}
+                onClearFilters={() => setSearchTerm("")}
+                resetKey={searchTerm}
                 emptyMessage={searchTerm ? 'Nenhuma transação encontrada' : 'Nenhuma transação cadastrada'}
                 emptyIcon={<Receipt className="h-8 w-8" />}
                 emptyAction={{ label: "Nova Transação", onClick: () => { setDialogOpen(true); } }}
@@ -451,10 +449,10 @@ export default function Financeiro() {
                     case 'actions':
                       return (
                         <div className="flex items-center justify-end gap-1">
-                          <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={(e) => { e.stopPropagation(); handleEdit(row); }}>
+                          <Button size="sm" variant="ghost" className="px-2 text-xs" onClick={(e) => { e.stopPropagation(); handleEdit(row); }}>
                             <Pencil className="mr-1 h-[18px] w-[18px]" />Editar
                           </Button>
-                          <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-destructive" onClick={(e) => { e.stopPropagation(); handleDelete(row.id); }}>
+                          <Button size="sm" variant="ghost" className="px-2 text-xs text-destructive" onClick={(e) => { e.stopPropagation(); handleDelete(row.id); }}>
                             <Trash2 className="mr-1 h-[18px] w-[18px] text-destructive" />Excluir
                           </Button>
                         </div>
@@ -465,7 +463,6 @@ export default function Financeiro() {
                 }}
                 onRowClick={(row) => setViewingTransacao(row)}
               />
-            )}
           </div>
         </PremiumCard>
         </div>

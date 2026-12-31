@@ -9,11 +9,12 @@ import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
 import {
   CreditCard, Plus, Loader2, DollarSign, TrendingUp, TrendingDown,
-  Save, Edit, Trash2, KeyRound, Clock, CheckCircle2, AlertTriangle, Receipt, Download,
+  Save, KeyRound, Clock, CheckCircle2, AlertTriangle, Receipt, Download,
   MessageCircle, XCircle, Calendar,
 } from "lucide-react";
 import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { ActionIconButton, ActionIconGroup } from "@/components/ui/action-icon-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -113,6 +114,7 @@ export default function TechnicianFinancialDashboard() {
 
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [expensesLoading, setExpensesLoading] = useState(false);
+  const [expensesError, setExpensesError] = useState<Error | null>(null);
   const [showExpenseDialog, setShowExpenseDialog] = useState(false);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [expenseForm, setExpenseForm] = useState({
@@ -130,6 +132,7 @@ export default function TechnicianFinancialDashboard() {
   const fetchExpenses = useCallback(async () => {
     if (!user?.id) return;
     setExpensesLoading(true);
+    setExpensesError(null);
     try {
       const { data, error } = await supabase
         .from("technician_expenses")
@@ -140,6 +143,7 @@ export default function TechnicianFinancialDashboard() {
       setExpenses(data || []);
     } catch (err: any) {
       console.error("Erro ao buscar despesas:", err);
+      setExpensesError(new Error("Erro ao carregar despesas: " + getErrorMessage(err)));
     } finally {
       setExpensesLoading(false);
     }
@@ -710,10 +714,10 @@ export default function TechnicianFinancialDashboard() {
               data={expenses}
               columns={[
                 { key: "expense_date", label: "Data" },
-                { key: "description", label: "Descrição" },
+                { key: "description", label: "Descrição", mobileRole: "summary" },
                 { key: "category", label: "Categoria" },
-                { key: "amount", label: "Valor", align: "right" },
-                { key: "actions", label: "" },
+                { key: "amount", label: "Valor", align: "right", mobileRole: "summary" },
+                { key: "actions", label: "", mobileRole: "action" },
               ]}
               renderCell={(item: Expense, key) => {
                 switch (key) {
@@ -722,15 +726,17 @@ export default function TechnicianFinancialDashboard() {
                   case "category": return <Badge variant="secondary" className="text-[10px]">{EXPENSE_CATEGORIES.find((c) => c.value === item.category)?.label || item.category}</Badge>;
                   case "amount": return formatCurrency(item.amount);
                   case "actions": return (
-                    <div className="flex items-center justify-end gap-1">
-                      <Button variant="ghost" size="icon" onClick={() => handleEditExpense(item)} className="h-7 w-7"><Edit className="h-3.5 w-3.5" /></Button>
-                      <Button variant="ghost" size="icon" onClick={() => handleDeleteExpense(item.id)} className="h-7 w-7 text-destructive"><Trash2 className="h-3.5 w-3.5" /></Button>
-                    </div>
+                    <ActionIconGroup>
+                      <ActionIconButton kind="editar" label={`Editar despesa ${item.description}`} onClick={() => handleEditExpense(item)} />
+                      <ActionIconButton kind="excluir" label={`Excluir despesa ${item.description}`} onClick={() => handleDeleteExpense(item.id)} />
+                    </ActionIconGroup>
                   );
                   default: return null;
                 }
               }}
               loading={expensesLoading}
+              error={expensesError}
+              onRetry={fetchExpenses}
               emptyMessage="Nenhuma despesa registrada"
               emptyAction={{ label: "Adicionar primeira despesa", onClick: openExpenseDialog }}
             />

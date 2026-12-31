@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Search, ChevronUp, ChevronDown, MoreHorizontal, Plus } from "lucide-react";
+import { Search, ChevronUp, ChevronDown, MoreHorizontal, Plus, X, AlertTriangle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { useConfirm } from "@/hooks/useConfirm";
@@ -44,6 +44,7 @@ export function RecordList<T>({
   hasPermission,
   columns,
   getRowId,
+  getRowLabel,
   page,
   pageSize,
   onPageChange,
@@ -78,6 +79,7 @@ export function RecordList<T>({
   toastOnError = true,
 }: RecordListProps<T>) {
   const { toast } = useToast();
+  const checkboxIdPrefix = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const confirm = useConfirm();
   const [errorToastShown, setErrorToastShown] = useState(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -204,8 +206,12 @@ export function RecordList<T>({
     [columns]
   );
 
-  // Estado de erro (separado do prop loading)
-  const [errorVisible, setErrorVisible] = useState(false);
+  const sortableColumns = useMemo(
+    () => visibleColumns.filter((c) => c.sortable),
+    [visibleColumns]
+  );
+
+  const rowLabel = (item: T) => getRowLabel?.(item) ?? getRowId(item);
 
   if (!hasPermission) {
     return (
@@ -223,35 +229,18 @@ export function RecordList<T>({
     );
   }
 
-  if (loading) {
-    return (
-      <DataTableShell>
-        <DataTableToolbar title={title} description={subtitle} />
-        <DataTableSkeleton columns={Math.max(visibleColumns.length, 1)} />
-      </DataTableShell>
-    );
-  }
-
-  if (error && !errorVisible) {
-    return (
-      <DataTableShell>
-        <DataTableToolbar title={title} description={subtitle} />
-        <DataTableError
-          message="Não foi possível carregar os registros."
-          onRetry={() => {
-            setErrorVisible(true);
-            onErrorRetry?.();
-          }}
-        />
-      </DataTableShell>
-    );
-  }
-
   const ids = selectedIdsRef.current;
-  const hasBulkActions = bulkActions.length > 0 && ids && ids.size > 0;
+  const hasItems = items.length > 0;
+  // Erro sem itens vira estado de erro; erro com itens (ex.: recarregar
+  // falhou) vira faixa acima da lista, sem apagar o que já estava na tela.
+  // Sem estado local escondendo o erro: se tentar de novo e falhar, o
+  // erro continua visível até a carga dar certo.
+  const showErrorState = Boolean(error) && !hasItems && !loading;
 
   return (
     <DataTableShell>
+      {/* Toolbar (busca/filtros/ações) fica montada em loading e erro:
+          o usuário não perde o que digitou nem o contexto da lista. */}
       <DataTableToolbar
         title={title}
         description={subtitle}
@@ -316,7 +305,7 @@ export function RecordList<T>({
                       placeholder={def.label}
                       value={value === null || value === undefined ? "" : String(value)}
                       onChange={(e) => onFilterChange({ ...filters, [def.key]: e.target.value === "" ? null : def.type === "number" ? Number(e.target.value) : e.target.value })}
-                      className="min-h-11 w-full text-xs sm:w-[160px]"
+                      className="min-h-11 w-full sm:w-[160px]"
                     />
                   </label>
                 );
@@ -324,7 +313,7 @@ export function RecordList<T>({
               <Button
                 variant="outline"
                 size="sm"
-                className="min-h-11"
+                className="min-h-11 sm:min-h-11"
                 onClick={() => { onClearFilters?.(); setSearchInput(""); onSearchChange(""); }}
                 disabled={!search && !Object.values(filters).some((v) => v !== null && v !== undefined && v !== "")}
               >
@@ -335,8 +324,8 @@ export function RecordList<T>({
           {filterPanel ? (
             <div className="flex-1 max-w-[400px]">{filterPanel}</div>
           ) : hideSearch ? null : (
-            <div className="relative min-w-[200px]">
-              <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            <div className="relative min-w-[200px] flex-1 sm:flex-none">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 placeholder={searchPlaceholder ?? "Filtrar nesta lista..."} aria-label={searchPlaceholder ?? "Filtrar nesta lista"}
                 value={searchInput}
@@ -352,22 +341,60 @@ export function RecordList<T>({
                     onSearchChange(value);
                   }
                 }}
-                className="pl-9 h-9 text-xs bg-muted/30 border-border/50"
+                className={cn("min-h-11 bg-muted/30 pl-9 pr-3 text-base border-border/50 md:text-sm", searchInput && "pr-11")}
               />
+              {searchInput && (
+                <button
+                  type="button"
+                  aria-label="Limpar busca"
+                  title="Limpar busca"
+                  onClick={() => {
+                    if (debounceRef.current) clearTimeout(debounceRef.current);
+                    setSearchInput("");
+                    onSearchChange("");
+                  }}
+                  className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              )}
             </div>
           )}
+          {sortableColumns.length > 0 && (
+            <label className="w-full md:hidden">
+              <span className="sr-only">Ordenar lista</span>
+              <select
+                aria-label="Ordenar lista"
+                value={sortableColumns.some((c) => c.key === sort) ? `${sort}:${sortDir ?? "asc"}` : ""}
+                onChange={(e) => {
+                  const [key, dir] = e.target.value.split(":");
+                  if (key) onSortChange(key, dir === "desc" ? "desc" : "asc");
+                }}
+                className="min-h-11 w-full rounded-md border border-input bg-background px-3 text-base text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <option value="" disabled>Ordenar por...</option>
+                {sortableColumns.map((column) => (
+                  <React.Fragment key={column.key}>
+                    <option value={`${column.key}:asc`}>{column.label} (crescente)</option>
+                    <option value={`${column.key}:desc`}>{column.label} (decrescente)</option>
+                  </React.Fragment>
+                ))}
+              </select>
+            </label>
+          )}
           {bulkActions.length > 0 && ids && ids.size > 0 && (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Badge variant="secondary">
                 {ids.size} selecionado(s)
               </Badge>
-              <Button size="sm" variant="ghost" className="min-h-10" onClick={() => onSelectionChange?.(new Set())}>
+              <Button size="sm" variant="ghost" className="min-h-11 sm:min-h-11" onClick={() => onSelectionChange?.(new Set())}>
                 Limpar seleção
               </Button>
               {bulkActions.map((action) => (
                 <Button
                   key={action.label}
                   size="sm"
+                  className="min-h-11 sm:min-h-11"
                   variant={action.variant === "destructive" ? "destructive" : "default"}
                   disabled={action.disabled?.(items.filter((i) => ids!.has(getRowId(i))))}
                   onClick={() => handleBulkAction(action)}
@@ -381,7 +408,29 @@ export function RecordList<T>({
         </div>
       </DataTableToolbar>
 
-      {items.length === 0 ? (
+      {error && hasItems && !loading && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-destructive/30 bg-destructive/[0.06] px-4 py-2 text-sm text-foreground"
+        >
+          <AlertTriangle className="h-4 w-4 shrink-0 text-destructive" aria-hidden="true" />
+          <span className="min-w-0 flex-1">Não foi possível atualizar os registros. Mostrando os últimos carregados.</span>
+          {onErrorRetry && (
+            <Button type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-11" onClick={onErrorRetry}>
+              Tentar novamente
+            </Button>
+          )}
+        </div>
+      )}
+
+      {loading ? (
+        <DataTableSkeleton columns={Math.max(visibleColumns.length, 1)} />
+      ) : showErrorState ? (
+        <DataTableError
+          message="Não foi possível carregar os registros."
+          onRetry={onErrorRetry}
+        />
+      ) : items.length === 0 ? (
         <DataTableEmpty
           message={emptyMessage}
           icon={emptyIcon}
@@ -392,17 +441,33 @@ export function RecordList<T>({
         />
       ) : (
         <>
+          {selectAllEnabled && bulkActions.length > 0 && onSelectionChange && (
+            <div className="border-b border-border/70 px-4 md:hidden">
+              <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium">
+                <Checkbox
+                  checked={indeterminate ? "indeterminate" : allSelected}
+                  onCheckedChange={handleToggleSelectAll}
+                  aria-label="Selecionar página"
+                />
+                Selecionar página
+              </label>
+            </div>
+          )}
           {mobileCard && (
             <ul className="space-y-3 p-3 md:hidden" aria-label="Lista em cartões">
               {items.map((item) => {
                 const id = getRowId(item);
                 const [primaryAction, ...secondaryActions] = rowActions;
+                // Celular: principal + até 2 ícones; o resto vai para
+                // "Mais ações", sem apertar o cartão nem esconder ação.
+                const iconActions = secondaryActions.slice(0, 2);
+                const menuActions = secondaryActions.slice(2);
                 const PrimaryIcon = primaryAction ? actionIcon(primaryAction) : undefined;
                 return (
                   <li key={id} className="rounded-2xl border border-emerald-950/[0.08] bg-white p-4 shadow-[0_1px_2px_rgba(3,20,15,0.04),0_18px_44px_-34px_rgba(3,20,15,0.45)]">
                     {bulkActions.length > 0 && onSelectionChange && (
                       <label className="mb-3 flex min-h-11 items-center gap-3 text-sm font-medium">
-                        <Checkbox checked={ids?.has(id) ?? false} onCheckedChange={() => handleToggleRow(item)} aria-label={`Selecionar ${id}`} />
+                        <Checkbox checked={ids?.has(id) ?? false} onCheckedChange={() => handleToggleRow(item)} aria-label={`Selecionar ${rowLabel(item)}`} />
                         Selecionar
                       </label>
                     )}
@@ -410,14 +475,20 @@ export function RecordList<T>({
                     {rowActions.length > 0 && (
                       <div className="mt-4 flex items-stretch gap-2 border-t border-border/70 pt-3">
                         {primaryAction && (
-                          <Button type="button" className="min-h-11 flex-1 gradient-primary" disabled={primaryAction.disabled?.(item)} onClick={(e) => handleRowAction(primaryAction, item, e)}>
-                            {PrimaryIcon && <PrimaryIcon className={cn("mr-2", ACTION_ICON_CLASS)} />}
+                          <Button
+                            type="button"
+                            variant={primaryAction.variant === "destructive" ? "destructive" : "default"}
+                            className={cn("min-h-11 flex-1", primaryAction.variant !== "destructive" && "gradient-primary")}
+                            disabled={primaryAction.disabled?.(item)}
+                            onClick={(e) => handleRowAction(primaryAction, item, e)}
+                          >
+                            {PrimaryIcon && <PrimaryIcon className={cn("mr-2", ACTION_ICON_CLASS, primaryAction.variant !== "destructive" && actionTone(primaryAction))} />}
                             {primaryAction.label}
                           </Button>
                         )}
                         {secondaryActions.length > 0 && (
                           <ActionIconGroup className="shrink-0">
-                            {secondaryActions.map((action) => action.kind ? (
+                            {iconActions.map((action) => action.kind ? (
                               <ActionIconButton
                                 key={action.label}
                                 kind={action.kind}
@@ -431,15 +502,41 @@ export function RecordList<T>({
                                 type="button"
                                 variant="ghost"
                                 size="icon"
-                                className="h-11 w-11 shrink-0"
+                                className={cn("h-11 w-11 shrink-0", action.variant === "destructive" && "text-destructive hover:text-destructive")}
                                 aria-label={action.label}
                                 title={action.label}
                                 disabled={action.disabled?.(item)}
                                 onClick={(e) => handleRowAction(action, item, e)}
                               >
-                                {action.icon && <action.icon className={ACTION_ICON_CLASS} />}
+                                {action.icon && <action.icon className={cn(ACTION_ICON_CLASS, action.variant === "destructive" && "text-destructive")} />}
                               </Button>
                             ))}
+                            {menuActions.length > 0 && (
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <Button type="button" size="icon" variant="ghost" className="h-11 w-11 shrink-0" aria-label="Mais ações" title="Mais ações">
+                                    <MoreHorizontal className={ACTION_ICON_CLASS} />
+                                  </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                  {menuActions.map((action) => {
+                                    const disabled = action.disabled?.(item);
+                                    const Icon = actionIcon(action);
+                                    return (
+                                      <DropdownMenuItem
+                                        key={action.label}
+                                        disabled={disabled}
+                                        className={cn("min-h-11 sm:min-h-11", disabled && "text-muted-foreground", action.variant === "destructive" && "text-destructive focus:text-destructive")}
+                                        onClick={(e) => handleRowAction(action, item, e)}
+                                      >
+                                        {Icon && <Icon className={cn("mr-2", ACTION_ICON_CLASS, actionTone(action), action.variant === "destructive" && "text-destructive")} />}
+                                        {action.label}
+                                      </DropdownMenuItem>
+                                    );
+                                  })}
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            )}
                           </ActionIconGroup>
                         )}
                       </div>
@@ -454,12 +551,15 @@ export function RecordList<T>({
               <TableHeader>
                 <TableRow className="data-table-header-row">
                   {selectAllEnabled && bulkActions.length > 0 && (
-                    <TableHead className="w-10 px-4 text-[11px] font-bold uppercase tracking-wide text-secondary-foreground">
-                      <Checkbox
-                        checked={indeterminate ? "indeterminate" : allSelected}
-                        onCheckedChange={handleToggleSelectAll}
-                        aria-label="Selecionar todos"
-                      />
+                    <TableHead className="w-14 px-2 text-[11px] font-bold uppercase tracking-wide text-secondary-foreground">
+                      <label htmlFor={`${checkboxIdPrefix}-todos`} className="flex h-11 w-11 cursor-pointer items-center justify-center">
+                        <Checkbox
+                          id={`${checkboxIdPrefix}-todos`}
+                          checked={indeterminate ? "indeterminate" : allSelected}
+                          onCheckedChange={handleToggleSelectAll}
+                          aria-label="Selecionar todos"
+                        />
+                      </label>
                     </TableHead>
                   )}
                   {visibleColumns.map((column) => (
@@ -470,15 +570,26 @@ export function RecordList<T>({
                         column.width,
                         column.align === "center" && "text-center",
                         column.align === "right" && "text-right",
-                        column.sortable && "cursor-pointer select-none hover:bg-muted/50 transition-colors"
                       )}
-                      onClick={column.sortable ? () => handleSort(column.key) : undefined}
-                      aria-sort={sort === column.key ? (sortDir === "asc" ? "ascending" : "descending") : "none"}
-                      aria-label={column.sortable ? `Ordenar por ${column.label}` : undefined}
+                      aria-sort={column.sortable && sort === column.key ? (sortDir === "asc" ? "ascending" : "descending") : undefined}
                     >
-                      {column.label}
-                      {column.sortable && sort === column.key && (
-                        <ChevronIcon dir={sortDir} className="ml-1 h-3 w-3 text-muted-foreground" />
+                      {column.sortable ? (
+                        <button
+                          type="button"
+                          onClick={() => handleSort(column.key)}
+                          aria-label={`Ordenar por ${column.label}`}
+                          className={cn(
+                            "-mx-2 inline-flex min-h-11 items-center gap-1 rounded-md px-2 uppercase tracking-wide transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                            column.align === "right" && "flex-row-reverse",
+                          )}
+                        >
+                          {column.label}
+                          {sort === column.key && (
+                            <ChevronIcon dir={sortDir ?? "asc"} className="h-3 w-3 text-muted-foreground" />
+                          )}
+                        </button>
+                      ) : (
+                        column.label
                       )}
                     </TableHead>
                   ))}
@@ -503,12 +614,18 @@ export function RecordList<T>({
                       )}
                     >
                       {selectAllEnabled && bulkActions.length > 0 && (
-                        <TableCell className="px-4 py-3 w-10">
-                          <Checkbox
-                            checked={isSelected}
-                            onCheckedChange={() => handleToggleRow(item)}
-                            aria-label={`Selecionar ${id}`}
-                          />
+                        <TableCell className="w-14 px-2 py-3">
+                          <label
+                            htmlFor={`${checkboxIdPrefix}-${id.replace(/[^a-zA-Z0-9_-]/g, "-")}`}
+                            className="-my-2 flex h-11 w-11 cursor-pointer items-center justify-center"
+                          >
+                            <Checkbox
+                              id={`${checkboxIdPrefix}-${id.replace(/[^a-zA-Z0-9_-]/g, "-")}`}
+                              checked={isSelected}
+                              onCheckedChange={() => handleToggleRow(item)}
+                              aria-label={`Selecionar ${rowLabel(item)}`}
+                            />
+                          </label>
                         </TableCell>
                       )}
                       {visibleColumns.map((column) => (
@@ -536,7 +653,7 @@ export function RecordList<T>({
                                 type="button"
                                 variant="ghost"
                                 size="icon"
-                                className="h-11 w-11 shrink-0"
+                                className={cn("h-11 w-11 shrink-0", action.variant === "destructive" && "text-destructive hover:text-destructive")}
                                 aria-label={action.label}
                                 title={action.label}
                                 disabled={action.disabled?.(item)}
@@ -560,10 +677,10 @@ export function RecordList<T>({
                                       <DropdownMenuItem
                                         key={action.label}
                                         disabled={disabled}
-                                        className={cn("min-h-11", disabled && "text-muted-foreground", action.variant === "destructive" && "text-destructive")}
+                                        className={cn("min-h-11 sm:min-h-11", disabled && "text-muted-foreground", action.variant === "destructive" && "text-destructive focus:text-destructive")}
                                         onClick={(e) => handleRowAction(action, item, e)}
                                       >
-                                        {Icon && <Icon className={cn("mr-2", ACTION_ICON_CLASS, actionTone(action))} />}
+                                        {Icon && <Icon className={cn("mr-2", ACTION_ICON_CLASS, actionTone(action), action.variant === "destructive" && "text-destructive")} />}
                                         {action.label}
                                       </DropdownMenuItem>
                                     );

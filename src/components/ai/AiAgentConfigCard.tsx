@@ -152,7 +152,7 @@ export function AiAgentConfigCard() {
               </Button>
               {configured && (
                 <Button variant="outline" onClick={remove} disabled={busy}>
-                  <Trash2 className="mr-2 h-4 w-4" />Remover chave
+                  <Trash2 className="mr-2 h-4 w-4 text-destructive" />Remover chave
                 </Button>
               )}
             </div>

@@ -333,7 +333,7 @@ export default function PDV() {
           <AlertDialog>
             <AlertDialogTrigger asChild>
               <Button type="button" variant="ghost" className="gap-2" disabled={saving || (linhas.length === 0 && !cliente)}>
-                <Trash2 className="h-4 w-4" />Limpar venda
+                <Trash2 className="h-4 w-4 text-destructive" />Limpar venda
               </Button>
             </AlertDialogTrigger>
             <AlertDialogContent>
@@ -454,7 +454,7 @@ export default function PDV() {
                     {c.desc > 0 && <p className="text-xs text-emerald-700">- {formatCurrency(c.desc)} {l.modoDesc === "pct" ? `(${l.pct}%)` : `(${formatCurrency(l.descValor)})`}</p>}
                   </div>
                 </div>
-                <Button type="button" size="icon" variant="ghost" className="absolute right-1 top-1 h-11 w-11 shrink-0 p-0 text-slate-400 hover:text-destructive md:static md:justify-self-center" title="Remover item" onClick={() => setLinhas((p) => p.filter((x) => x.key !== l.key))}><Trash2 className="h-4 w-4" /></Button>
+                <Button type="button" size="icon" variant="ghost" className="absolute right-1 top-1 h-11 w-11 shrink-0 p-0 text-destructive hover:text-destructive md:static md:justify-self-center" title="Remover item" onClick={() => setLinhas((p) => p.filter((x) => x.key !== l.key))}><Trash2 className="h-4 w-4 text-destructive" /></Button>
               </div>
             ); })}
           </div>

@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { CalendarClock, TrendingDown, Plus, Wallet, Loader2, Edit, Trash2, Search, CreditCard, AlertTriangle, CheckCircle2, RotateCcw, Pencil } from "lucide-react";
+import { CalendarClock, TrendingDown, Plus, Wallet, Loader2, Search, CreditCard, AlertTriangle, CheckCircle2, RotateCcw, Pencil } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
@@ -82,6 +82,7 @@ export default function ContasPagar() {
   const [fornecedores, setFornecedores] = useState<Fornecedor[]>([]);
   const [categorias, setCategorias] = useState<string[]>(CATEGORIAS_PADRAO);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<Error | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("abertos");
 
@@ -117,6 +118,7 @@ export default function ContasPagar() {
   const fetchContas = async () => {
     if (!organization?.id) return;
     setLoading(true);
+    setLoadError(null);
     try {
       const { data, error } = await contasTable()
         .select("*")
@@ -128,7 +130,7 @@ export default function ContasPagar() {
       const usadas = [...new Set(lista.map((c) => c.categoria).filter(Boolean))].sort();
       setCategorias([...new Set([...usadas, ...CATEGORIAS_PADRAO])]);
     } catch (error) {
-      toast.error("Erro ao carregar contas a pagar: " + getErrorMessage(error));
+      setLoadError(new Error("Erro ao carregar contas a pagar: " + getErrorMessage(error)));
     } finally {
       setLoading(false);
     }
@@ -430,10 +432,10 @@ export default function ContasPagar() {
           <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
             <div className="relative flex-1 max-w-xs">
               <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input placeholder="Filtrar por descrição, categoria, fornecedor..." aria-label="Filtrar contas a pagar nesta lista" className="pl-9 h-9 text-xs bg-muted/30 border-border/50" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+              <Input placeholder="Filtrar por descrição, categoria, fornecedor..." aria-label="Filtrar contas a pagar nesta lista" className="pl-9 min-h-11 text-base bg-muted/30 border-border/50 md:h-9 md:min-h-0 md:text-xs" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
             </div>
             <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="h-9 w-full sm:w-48 text-xs"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="min-h-11 w-full text-base sm:w-48 sm:min-h-11 md:h-9 md:min-h-0 md:text-xs"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="abertos">Em aberto</SelectItem>
                 <SelectItem value="pendente">Pendentes</SelectItem>
@@ -457,16 +459,21 @@ export default function ContasPagar() {
           <PremiumTable
             columns={[
               { key: "vencimento", label: "Vencimento", align: "left" },
-              { key: "descricao", label: "Descrição", align: "left" },
+              { key: "descricao", label: "Descrição", align: "left", mobileRole: "summary" },
               { key: "categoria", label: "Categoria", align: "center" },
               { key: "valor", label: "Valor", align: "right" },
-              { key: "saldo", label: "Em aberto", align: "right" },
-              { key: "status", label: "Status", align: "center" },
-              { key: "actions", label: "", align: "right" },
+              { key: "saldo", label: "Em aberto", align: "right", mobileRole: "summary" },
+              { key: "status", label: "Status", align: "center", mobileRole: "summary" },
+              { key: "actions", label: "", align: "right", mobileRole: "action" },
             ]}
             data={filtered}
             rowKey={(row) => row.id}
             loading={loading}
+            error={loadError}
+            onRetry={fetchContas}
+            filtered={Boolean(searchTerm) || statusFilter !== "abertos"}
+            onClearFilters={() => { setSearchTerm(""); setStatusFilter("abertos"); }}
+            resetKey={`${searchTerm}|${statusFilter}`}
             emptyMessage={searchTerm || statusFilter !== "abertos" ? "Nenhuma conta encontrada" : "Nenhuma conta a pagar cadastrada"}
             emptyIcon={<CalendarClock className="h-8 w-8" />}
             emptyAction={{ label: "Nova Conta", onClick: () => setDialogOpen(true) }}
@@ -502,7 +509,7 @@ export default function ContasPagar() {
                   return (
                     <ActionIconGroup>
                       {row.status !== "pago" && (
-                        <Button size="sm" variant="outline" className="h-7 text-xs" onClick={(e) => { e.stopPropagation(); abrirPagar(row); }}>
+                        <Button size="sm" variant="outline" className="text-xs" onClick={(e) => { e.stopPropagation(); abrirPagar(row); }}>
                           <CreditCard className="mr-1 h-3 w-3" />Pagar
                         </Button>
                       )}

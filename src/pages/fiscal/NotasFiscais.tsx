@@ -98,10 +98,10 @@ export default function NotasFiscais() {
 
   const acoesNota = (n: { id: string; xml_url?: string | null; pdf_url?: string | null; status: string }) => (
     <div className="flex flex-wrap gap-1" onClick={(e) => e.stopPropagation()}>
-      {n.xml_url && <Button size="sm" variant="ghost" className="min-h-11 px-2 text-xs" asChild><a href={n.xml_url} target="_blank" rel="noreferrer"><Download className="mr-1.5 h-[18px] w-[18px]" />XML</a></Button>}
-      {n.pdf_url && <Button size="sm" variant="ghost" className="min-h-11 px-2 text-xs" asChild><a href={n.pdf_url} target="_blank" rel="noreferrer"><FileText className="mr-1 h-4 w-4" />Baixar DANFE</a></Button>}
+      {n.xml_url && <Button size="sm" variant="ghost" className="min-h-11 px-2 text-xs sm:min-h-11" asChild><a href={n.xml_url} target="_blank" rel="noreferrer"><Download className="mr-1.5 h-[18px] w-[18px]" />XML</a></Button>}
+      {n.pdf_url && <Button size="sm" variant="ghost" className="min-h-11 px-2 text-xs sm:min-h-11" asChild><a href={n.pdf_url} target="_blank" rel="noreferrer"><FileText className="mr-1 h-4 w-4" />Baixar DANFE</a></Button>}
       {(n.status === "processando" || notaComErro(n)) && (
-        <Button size="sm" variant="ghost" className="min-h-11 px-2 text-xs" disabled={atualizandoId === n.id} onClick={() => atualizarStatus(n)}>
+        <Button size="sm" variant="ghost" className="min-h-11 px-2 text-xs sm:min-h-11" disabled={atualizandoId === n.id} onClick={() => atualizarStatus(n)}>
           {atualizandoId === n.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-1 h-4 w-4" />}Atualizar status
         </Button>
       )}
@@ -179,7 +179,7 @@ export default function NotasFiscais() {
                       <span>{new Date(n.created_at).toLocaleDateString("pt-BR")}</span>
                     </div>
                     <div className="mt-3 flex flex-wrap items-center gap-1 border-t border-border/70 pt-2">
-                      <Button type="button" size="sm" className="min-h-11 flex-1 gradient-primary" onClick={() => setSel(n)}>Ver detalhes</Button>
+                      <Button type="button" size="sm" className="min-h-11 flex-1 gradient-primary sm:min-h-11" onClick={() => setSel(n)}>Ver detalhes</Button>
                       {acoesNota(n)}
                     </div>
                   </li>

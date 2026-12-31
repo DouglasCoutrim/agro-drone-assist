@@ -72,6 +72,7 @@ export function FechamentoDia() {
   const [vendas, setVendas] = useState<VendaResumo[]>([]);
   const [fechamento, setFechamento] = useState<FechamentoRegistro | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<Error | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dinheiroContado, setDinheiroContado] = useState("");
   const [observacao, setObservacao] = useState("");
@@ -79,6 +80,7 @@ export function FechamentoDia() {
 
   const carregar = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const [resumoRes, fechamentoRes, vendasRes] = await Promise.all([
         (supabase.rpc as any)("resumo_vendas_dia", { _data: data }),
@@ -93,7 +95,7 @@ export function FechamentoDia() {
       setVendas((vendasRes.data as VendaResumo[]) ?? []);
     } catch (e) {
       console.error(e);
-      toast.error(getErrorMessage(e));
+      setLoadError(new Error("Erro ao carregar o fechamento do dia: " + getErrorMessage(e)));
     } finally {
       setLoading(false);
     }
@@ -180,7 +182,7 @@ export function FechamentoDia() {
             <Input
               id="fechamento-data"
               type="date"
-              className="h-9 w-44 pl-9"
+              className="min-h-11 w-44 pl-9 text-base md:h-9 md:min-h-0 md:text-sm"
               value={data}
               max={hojeISO()}
               onChange={(e) => setData(e.target.value)}
@@ -205,9 +207,9 @@ export function FechamentoDia() {
             <p className="mb-2 text-sm font-medium text-muted-foreground">Recebimentos por forma de pagamento</p>
             <PremiumTable
               columns={[
-                { key: "label", label: "Forma" },
+                { key: "label", label: "Forma", mobileRole: "summary" },
                 { key: "quantidade", label: "Quantidade", align: "center" },
-                { key: "total", label: "Total", align: "right" },
+                { key: "total", label: "Total", align: "right", mobileRole: "summary" },
               ]}
               data={formas}
               rowKey={(row) => row.forma}
@@ -217,6 +219,12 @@ export function FechamentoDia() {
                 if (key === "quantidade") return row.quantidade;
                 return formatCurrency(row.total);
               }}
+              loading={loading}
+              error={loadError}
+              onRetry={carregar}
+              filtered={data !== hojeISO()}
+              onClearFilters={() => setData(hojeISO())}
+              resetKey={data}
               emptyMessage="Nenhum recebimento registrado nesta data"
             />
           </div>

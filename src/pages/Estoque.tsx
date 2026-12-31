@@ -14,7 +14,7 @@ import { Separator } from "@/components/ui/separator";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter, DialogTrigger } from "@/components/ui/dialog";
 import {
   Plus, AlertTriangle, Package, TrendingDown, TrendingUp,
-  Edit, Trash2, Loader2, Eye, Search, ImageIcon, ArrowRightLeft, Pencil } from "lucide-react";
+  Loader2, Search, ImageIcon, ArrowRightLeft, Pencil } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Tables } from "@/integrations/supabase/types";
@@ -251,10 +251,12 @@ export default function Estoque() {
   const [itens, setItens] = useState<ItemEstoque[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<Error | null>(null);
 
   const fetchItens = useCallback(async () => {
     if (!organization?.id) return;
     setLoading(true);
+    setLoadError(null);
     try {
       let query = supabase
         .from("itens_estoque")
@@ -278,7 +280,7 @@ export default function Estoque() {
       if (error) throw error;
       setItens((data || []) as ItemEstoque[]);
       setTotal(count || 0);
-    } catch (error: any) { toast.error("Erro ao carregar estoque"); } finally { setLoading(false); }
+    } catch (error: any) { setLoadError(new Error("Erro ao carregar estoque: " + getErrorMessage(error))); } finally { setLoading(false); }
   }, [organization?.id, page, pageSize, sort, sortDir, search, filters]);
 
   useEffect(() => {
@@ -634,7 +636,7 @@ export default function Estoque() {
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
             <Input
               placeholder="Filtrar por código, nome ou categoria..." aria-label="Filtrar estoque nesta lista"
-              className="pl-9 h-10 text-sm bg-gray-50 border-gray-200"
+              className="pl-9 min-h-11 text-base bg-gray-50 border-gray-200 md:h-10 md:min-h-0 md:text-sm"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -654,10 +656,12 @@ export default function Estoque() {
                 items={todosProdutos}
                 total={todosProdutos.length}
                 loading={loading}
-                error={null}
+                error={loadError}
+                onErrorRetry={fetchItens}
                 hasPermission={true}
                 columns={COLUNAS_PRODUTOS}
                 getRowId={(i) => i.id}
+                getRowLabel={(i) => i.descricao}
                 page={page}
                 pageSize={pageSize}
                 onPageChange={setPage}
@@ -689,7 +693,7 @@ export default function Estoque() {
                   label: "Adicionar primeiro item",
                   onClick: handleOpenNewDialog,
                 }}
-                toastOnError
+                toastOnError={false}
               />
             );
           })()}
@@ -709,10 +713,12 @@ export default function Estoque() {
                 items={todosInventario}
                 total={todosInventario.length}
                 loading={loading}
-                error={null}
+                error={loadError}
+                onErrorRetry={fetchItens}
                 hasPermission={true}
                 columns={COLUNAS_INVENTARIO}
                 getRowId={(i) => i.id}
+                getRowLabel={(i) => i.descricao}
                 page={page}
                 pageSize={pageSize}
                 onPageChange={setPage}
@@ -729,7 +735,7 @@ export default function Estoque() {
                 )}
                 emptyMessage="Nenhum item de inventário encontrado"
                 emptyIcon={<Package className="h-8 w-8" />}
-                toastOnError
+                toastOnError={false}
               />
             );
           })()}

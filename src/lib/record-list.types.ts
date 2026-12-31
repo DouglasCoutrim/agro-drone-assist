@@ -78,6 +78,12 @@ export interface RecordListProps<T> {
   // Identificador estável de cada linha
   getRowId: (item: T) => string;
 
+  /**
+   * Nome legível da linha para leitor de tela (ex.: nome do cliente).
+   * Usado no rótulo da caixa de seleção; sem ele, cai para o id.
+   */
+  getRowLabel?: (item: T) => string;
+
   // Paginação (server-side)
   page: number;
   pageSize: number;

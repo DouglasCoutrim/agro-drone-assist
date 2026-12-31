@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { formatCurrency, formatDate } from "@/lib/formatters";
 import { FileText, Receipt } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -28,6 +28,17 @@ const SITUACAO: Record<SituacaoComissao, { label: string; className: string }> =
 const podeFaturar = (item: OSStatementItem) =>
   item.situacao === "A_RECEBER" && !item.fatura_id && Number(item.comissao) > 0;
 
+function CampoCartao({ rotulo, children, destaque }: { rotulo: string; children: ReactNode; destaque?: boolean }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-[11px] uppercase tracking-wide text-muted-foreground">{rotulo}</dt>
+      <dd className={cn("mt-0.5 break-words tabular-nums [overflow-wrap:anywhere]", destaque && "font-semibold text-primary")}>
+        {children}
+      </dd>
+    </div>
+  );
+}
+
 export function OSStatementTable({ data, loading = false, onGenerateInvoice }: OSStatementTableProps) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -46,10 +57,11 @@ export function OSStatementTable({ data, loading = false, onGenerateInvoice }: O
       return proximo;
     });
 
+  const todasSelecionadas =
+    elegiveis.length > 0 && elegiveis.every((i) => selected.has(i.os_id));
+
   const toggleTodos = () =>
-    setSelected((atual) =>
-      atual.size === elegiveis.length ? new Set() : new Set(elegiveis.map((i) => i.os_id)),
-    );
+    setSelected(todasSelecionadas ? new Set() : new Set(elegiveis.map((i) => i.os_id)));
 
   const total = data.reduce(
     (acc, item) => ({
@@ -114,13 +126,85 @@ export function OSStatementTable({ data, loading = false, onGenerateInvoice }: O
         </span>
       </div>
 
-      <div className="overflow-x-auto">
+      <div className="border-b border-border/50 px-3 md:hidden" data-statement-mobile="true">
+        <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium">
+          <Checkbox
+            checked={todasSelecionadas}
+            onCheckedChange={toggleTodos}
+            disabled={elegiveis.length === 0}
+            aria-label="Selecionar todas as OS a receber"
+          />
+          Selecionar todas as elegíveis ({elegiveis.length})
+        </label>
+      </div>
+
+      <ul className="space-y-3 p-3 md:hidden" aria-label="Extrato de serviços em cartões" data-statement-cards="true">
+        {data.map((item) => {
+          const saldo = Number(item.commission_base || 0) - Number(item.imposto || 0) - Number(item.custo || 0);
+          const situacao = SITUACAO[item.situacao] ?? SITUACAO.AGUARDANDO_CLIENTE;
+          const semRateio = item.sem_rateio;
+          const traco = <span className="text-muted-foreground/60">—</span>;
+          const elegivel = podeFaturar(item);
+          return (
+            <li key={item.os_id} className="rounded-lg border border-border/60 bg-card p-3 shadow-soft">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-1">
+                  <label className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center">
+                    <Checkbox
+                      checked={selected.has(item.os_id)}
+                      onCheckedChange={() => toggle(item.os_id)}
+                      disabled={!elegivel}
+                      aria-label={`Selecionar OS ${item.os_numero}`}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="flex min-h-11 min-w-0 items-center rounded-md px-1 font-mono font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    onClick={() => setOpenId(item.os_id)}
+                    aria-label={`Abrir OS ${item.os_numero}`}
+                  >
+                    OS #{item.os_numero}
+                  </button>
+                </div>
+                <Badge variant="outline" className={cn("shrink-0 text-[10px]", situacao.className)}>
+                  {situacao.label}
+                </Badge>
+              </div>
+              <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
+                <CampoCartao rotulo="Data">{formatDate(item.data_conclusao)}</CampoCartao>
+                <CampoCartao rotulo="Valor da OS">{formatCurrency(Number(item.valor_os || 0))}</CampoCartao>
+                <CampoCartao rotulo="Imposto">{semRateio ? traco : formatCurrency(Number(item.imposto || 0))}</CampoCartao>
+                <CampoCartao rotulo="Custo">{semRateio ? traco : formatCurrency(Number(item.custo || 0))}</CampoCartao>
+                <CampoCartao rotulo="Saldo">{semRateio ? traco : formatCurrency(saldo)}</CampoCartao>
+                <CampoCartao rotulo="Sua comissão" destaque>
+                  {formatCurrency(Number(item.comissao || 0))}
+                  {semRateio && <span className="ml-1 text-[10px] font-normal text-amber-600">sem rateio</span>}
+                </CampoCartao>
+                <CampoCartao rotulo="Fatura">
+                  {item.fatura_numero ? `#${item.fatura_numero} (${item.fatura_status})` : "—"}
+                </CampoCartao>
+              </dl>
+            </li>
+          );
+        })}
+        <li className="rounded-lg border-2 border-border bg-muted/50 p-3" aria-label="Total do extrato">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Total</p>
+          <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 text-sm font-semibold">
+            <CampoCartao rotulo="Valor das OS">{formatCurrency(total.valor_os)}</CampoCartao>
+            <CampoCartao rotulo="Imposto">{formatCurrency(total.imposto)}</CampoCartao>
+            <CampoCartao rotulo="Custo">{formatCurrency(total.custo)}</CampoCartao>
+            <CampoCartao rotulo="Sua comissão" destaque>{formatCurrency(total.comissao)}</CampoCartao>
+          </dl>
+        </li>
+      </ul>
+
+      <div className="hidden overflow-x-auto md:block">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border/50 bg-muted/30 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
               <th className="px-3 py-2.5 w-[40px]">
                 <Checkbox
-                  checked={elegiveis.length > 0 && selected.size === elegiveis.length}
+                  checked={todasSelecionadas}
                   onCheckedChange={toggleTodos}
                   disabled={elegiveis.length === 0}
                   aria-label="Selecionar todas as OS a receber"
@@ -210,7 +294,7 @@ export function OSStatementTable({ data, loading = false, onGenerateInvoice }: O
         </p>
         <Button
           size="sm"
-          className="gradient-primary"
+          className="gradient-primary min-h-11 w-full sm:min-h-11 sm:w-auto"
           disabled={selected.size === 0 || !onGenerateInvoice}
           onClick={() => onGenerateInvoice?.(Array.from(selected))}
         >

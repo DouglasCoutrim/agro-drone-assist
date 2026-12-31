@@ -75,6 +75,8 @@ const OPERADORES: { value: string; label: string }[] = [
 /** Operadores que não usam valor digitado. */
 const SEM_VALOR = ["is_null", "not_null"];
 const LIMITE_PADRAO = 5000;
+/** Cartões no celular: prévia enxuta; CSV/PDF continuam com todas as linhas geradas. */
+export const LIMITE_PREVIA_MOBILE = 100;
 const LIMITE_MAXIMO = 10000;
 
 function valorTexto(valor: unknown, tipo: TipoColuna): string {
@@ -115,6 +117,81 @@ function baixarCsv(csv: string, nome: string) {
   a.download = nome;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+/**
+ * Prévia do resultado: no celular, cartões genéricos (primeira coluna como título,
+ * demais como rótulo/valor) limitados a LIMITE_PREVIA_MOBILE linhas, com aviso claro.
+ * No desktop, a tabela completa. A exportação usa `resultado.linhas` inteiro — a
+ * limitação é só da prévia mobile, nunca dos dados.
+ */
+export function ResultadoRelatorioPrevia({ resultado }: { resultado: ResultadoRelatorio }) {
+  const [primeiraColuna, ...demaisColunas] = resultado.colunas;
+  const linhasMobile = resultado.linhas.slice(0, LIMITE_PREVIA_MOBILE);
+  const previaLimitada = resultado.linhas.length > LIMITE_PREVIA_MOBILE;
+  return (
+    <>
+      {previaLimitada && (
+        <p
+          role="note"
+          className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 md:hidden"
+        >
+          Prévia no celular limitada às primeiras {LIMITE_PREVIA_MOBILE} de {resultado.linhas.length} linhas
+          geradas. A exportação em CSV e PDF traz todas as {resultado.linhas.length} linhas.
+        </p>
+      )}
+      <ul className="space-y-3 md:hidden" aria-label="Resultado do relatório em cartões" data-relatorio-mobile="true">
+        {linhasMobile.map((linha, idx) => (
+          <li key={idx} className="rounded-lg border border-border/60 bg-card p-3 shadow-soft">
+            {primeiraColuna && (
+              <div className="min-w-0">
+                <p className="text-[11px] uppercase tracking-wide text-muted-foreground">{primeiraColuna.rotulo}</p>
+                <p className="mt-0.5 break-words font-semibold [overflow-wrap:anywhere]">
+                  {valorTexto(linha[primeiraColuna.nome], primeiraColuna.tipo)}
+                </p>
+              </div>
+            )}
+            {demaisColunas.length > 0 && (
+              <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
+                {demaisColunas.map((col) => (
+                  <div key={col.nome} className="min-w-0">
+                    <dt className="text-[11px] uppercase tracking-wide text-muted-foreground">{col.rotulo}</dt>
+                    <dd className="mt-0.5 break-words tabular-nums [overflow-wrap:anywhere]">
+                      {valorTexto(linha[col.nome], col.tipo)}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+          </li>
+        ))}
+      </ul>
+      <div className="hidden overflow-x-auto border rounded-lg md:block">
+        <Table>
+          <TableHeader className="data-table-header-row">
+            <TableRow>
+              {resultado.colunas.map((col) => (
+                <TableHead key={col.nome} className="whitespace-nowrap px-3 py-2 text-xs">
+                  {col.rotulo}
+                </TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {resultado.linhas.map((linha, idx) => (
+              <TableRow key={idx}>
+                {resultado.colunas.map((col) => (
+                  <TableCell key={col.nome} className="whitespace-nowrap px-3 py-1.5 text-xs">
+                    {valorTexto(linha[col.nome], col.tipo)}
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    </>
+  );
 }
 
 export function RelatorioPersonalizado() {
@@ -452,7 +529,7 @@ export function RelatorioPersonalizado() {
                                 atualizarFiltro(filtro.id, { campo: v, valor: "" })
                               }
                             >
-                              <SelectTrigger className="w-52">
+                              <SelectTrigger className="w-full sm:w-52">
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent>
@@ -470,7 +547,7 @@ export function RelatorioPersonalizado() {
                               value={filtro.operador}
                               onValueChange={(v) => atualizarFiltro(filtro.id, { operador: v })}
                             >
-                              <SelectTrigger className="w-56">
+                              <SelectTrigger className="w-full sm:w-56">
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent>
@@ -489,7 +566,7 @@ export function RelatorioPersonalizado() {
                                 value={filtro.valor}
                                 onValueChange={(v) => atualizarFiltro(filtro.id, { valor: v })}
                               >
-                                <SelectTrigger className="w-32">
+                                <SelectTrigger className="w-full sm:w-32">
                                   <SelectValue placeholder="Escolha" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -499,7 +576,7 @@ export function RelatorioPersonalizado() {
                               </Select>
                             ) : (
                               <Input
-                                className="w-56"
+                                className="w-full sm:w-56"
                                 type={tipoDoCampo(filtro.campo) === "data" ? "date" : "text"}
                                 value={filtro.valor}
                                 disabled={SEM_VALOR.includes(filtro.operador)}
@@ -585,30 +662,7 @@ export function RelatorioPersonalizado() {
                     Nenhum registro encontrado com os critérios informados.
                   </p>
                 ) : (
-                  <div className="overflow-x-auto border rounded-lg">
-                    <Table>
-                      <TableHeader className="data-table-header-row">
-                        <TableRow>
-                          {resultado.colunas.map((col) => (
-                            <TableHead key={col.nome} className="whitespace-nowrap px-3 py-2 text-xs">
-                              {col.rotulo}
-                            </TableHead>
-                          ))}
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {resultado.linhas.map((linha, idx) => (
-                          <TableRow key={idx}>
-                            {resultado.colunas.map((col) => (
-                              <TableCell key={col.nome} className="whitespace-nowrap px-3 py-1.5 text-xs">
-                                {valorTexto(linha[col.nome], col.tipo)}
-                              </TableCell>
-                            ))}
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </div>
+                  <ResultadoRelatorioPrevia resultado={resultado} />
                 )}
               </div>
             )}
