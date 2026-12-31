@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { valorCobradoOS, type OsValorInput } from "./os-valor";
+import { concluirChaveIdempotencia, obterChaveIdempotencia } from "./idempotencia";
 
 export interface OsCobranca {
   id: string;
@@ -119,9 +120,13 @@ export interface RecebimentoParams {
   observacoes?: string;
   /** Identificador do recebimento em grupo (mesmo id para todas as OS recebidas juntas). */
   grupoId?: string | null;
+  chaveIdempotencia?: string;
+  href?: "/ordens-servico" | "/financeiro" | "/contas-receber";
 }
 
 export interface RecebimentoResult {
+  ja_executado?: boolean;
+  status?: string;
   os_id: string;
   total: number;
   pago: number;
@@ -139,15 +144,22 @@ export interface RecebimentoLoteItem {
 /**
  * Registra um recebimento (parcial ou total) de uma OS.
  *
- * Chama o RPC `registrar_recebimento_os` na assinatura JÁ publicada no banco
- * (`p_os_id, p_valor, p_forma, p_equipamento, p_condicoes, p_vencimento, p_obs`).
- * A versão com `_chave_idempotencia` ainda está em
- * `supabase/APROVACAO_recebimento_os.sql`, aguardando aprovação: só depois de
- * aprovada e aplicada o front passa a usar a assinatura nova. Enquanto isso,
- * o app continua funcionando com a função existente.
+ * A intenção é estável para o mesmo conteúdo até o servidor confirmar:
+ * duplo clique e retry após timeout reaproveitam a chave e o banco devolve
+ * o recebimento já criado, sem lançar outra receita.
  */
 export async function registrarRecebimentoOS(p: RecebimentoParams): Promise<RecebimentoResult> {
-  const { data, error } = await supabase.rpc("registrar_recebimento_os" as any, {
+  const conteudo = {
+    os_id: p.osId,
+    valor: p.valor,
+    forma: p.formaPagamento ?? null,
+    equipamento: p.equipamento ?? null,
+    condicoes: p.condicoesPagamento ?? null,
+    vencimento: p.vencimento ?? null,
+    obs: p.observacoes ?? null,
+  };
+  const chave = p.chaveIdempotencia || obterChaveIdempotencia("recebimento-os", conteudo);
+  const { data, error } = await supabase.rpc("registrar_recebimento_os_idempotente" as any, {
       p_os_id: p.osId,
       p_valor: p.valor,
       p_forma: p.formaPagamento ?? null,
@@ -155,12 +167,12 @@ export async function registrarRecebimentoOS(p: RecebimentoParams): Promise<Rece
       p_condicoes: p.condicoesPagamento ?? null,
       p_vencimento: p.vencimento ?? null,
       p_obs: p.observacoes ?? null,
-      p_grupo_id: p.grupoId ?? null,
+      p_chave_idempotencia: chave,
+      p_href: p.href ?? "/ordens-servico",
     });
   if (error) throw error;
+  concluirChaveIdempotencia("recebimento-os", conteudo);
   const res = data as unknown as RecebimentoResult;
-  // A função publicada devolve `{ os_id, total, pago, saldo, conta_id }`.
-  // Deriva o status no front para manter o mesmo contrato da versão nova.
   const saldo = Number(res.saldo) || 0;
   const pago = Number(res.pago) || 0;
   if (saldo <= 0.005) res.status_pagamento = "pago";
@@ -171,8 +183,8 @@ export async function registrarRecebimentoOS(p: RecebimentoParams): Promise<Rece
 
 /**
  * Registra várias OS do mesmo cliente em uma única transação no banco.
- * O Financeiro continua recebendo uma linha por OS, mas o saldo agregado vira
- * uma única conta a receber vinculada às OS pela tabela contas_receber_os.
+ * A chave da intenção fica estável até confirmar; ela não é mais gerada a
+ * cada chamada, que era o que anulava a proteção numa repetição.
  */
 export async function registrarRecebimentoOSLote(params: {
   itens: RecebimentoLoteItem[];
@@ -180,11 +192,17 @@ export async function registrarRecebimentoOSLote(params: {
   condicoesPagamento?: string;
   vencimento?: string | null;
   observacoes?: string;
+  chaveIdempotencia?: string;
 }): Promise<RecebimentoResult & { os_ids?: RecebimentoLoteItem[] }> {
-  const chave = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-    ? crypto.randomUUID()
-    : `lote-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  const { data, error } = await supabase.rpc("registrar_recebimento_os_lote" as any, {
+  const conteudo = {
+    itens: params.itens,
+    forma: params.formaPagamento ?? null,
+    vencimento: params.vencimento ?? null,
+    condicoes: params.condicoesPagamento ?? null,
+    obs: params.observacoes ?? null,
+  };
+  const chave = params.chaveIdempotencia || obterChaveIdempotencia("recebimento-os-lote", conteudo);
+  const { data, error } = await supabase.rpc("registrar_recebimento_os_lote_idempotente" as any, {
     p_itens: params.itens.map((item) => ({ os_id: item.osId, valor: item.valor })),
     p_forma: params.formaPagamento ?? null,
     p_vencimento: params.vencimento ?? null,
@@ -193,6 +211,7 @@ export async function registrarRecebimentoOSLote(params: {
     p_chave_idempotencia: chave,
   });
   if (error) throw error;
+  concluirChaveIdempotencia("recebimento-os-lote", conteudo);
   const res = data as unknown as RecebimentoResult & { os_ids?: RecebimentoLoteItem[] };
   const saldo = Number(res.saldo) || 0;
   const pago = Number(res.pago) || 0;
@@ -206,19 +225,56 @@ export async function registrarRecebimentoContaAgrupada(params: {
   valor: number;
   formaPagamento?: string;
   observacoes?: string;
+  chaveIdempotencia?: string;
 }): Promise<RecebimentoResult> {
-  const { data, error } = await supabase.rpc("registrar_recebimento_conta_agrupada" as any, {
+  const conteudo = {
+    conta_id: params.contaId,
+    valor: params.valor,
+    forma: params.formaPagamento ?? null,
+    obs: params.observacoes ?? null,
+  };
+  const chave = params.chaveIdempotencia || obterChaveIdempotencia("recebimento-conta-agrupada", conteudo);
+  const { data, error } = await supabase.rpc("registrar_recebimento_conta_agrupada_idempotente" as any, {
     p_conta_id: params.contaId,
     p_valor: params.valor,
     p_forma: params.formaPagamento ?? null,
     p_obs: params.observacoes ?? null,
+    p_chave_idempotencia: chave,
   });
   if (error) throw error;
+  concluirChaveIdempotencia("recebimento-conta-agrupada", conteudo);
   const res = data as unknown as RecebimentoResult;
   const saldo = Number(res.saldo) || 0;
   const pago = Number(res.pago) || 0;
   res.status_pagamento = saldo <= 0.005 ? "pago" : pago > 0 ? "parcial" : "pendente";
   return res;
+}
+
+/** Baixa uma conta avulsa sem duplicar receita em repetição. */
+export async function registrarRecebimentoContaAvulsa(params: {
+  contaId: string;
+  valor: number;
+  descricao: string;
+  observacoes?: string;
+  chaveIdempotencia?: string;
+}): Promise<RecebimentoResult> {
+  const conteudo = {
+    conta_id: params.contaId,
+    valor: params.valor,
+    descricao: params.descricao,
+    observacoes: params.observacoes ?? null,
+  };
+  const chave = params.chaveIdempotencia || obterChaveIdempotencia("recebimento-conta-avulsa", conteudo);
+  const { data, error } = await supabase.rpc("registrar_recebimento_conta_avulsa_idempotente" as any, {
+    _conta_id: params.contaId,
+    _valor: params.valor,
+    _descricao: params.descricao,
+    _observacoes: params.observacoes ?? null,
+    _chave_idempotencia: chave,
+  });
+  if (error) throw error;
+  concluirChaveIdempotencia("recebimento-conta-avulsa", conteudo);
+  return data as unknown as RecebimentoResult;
 }
 
 /** Estorna um lançamento de recebimento sem apagar seu registro auditável. */

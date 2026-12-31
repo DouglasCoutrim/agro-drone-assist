@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Loader2, Send } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { concluirChaveIdempotencia, obterChaveIdempotencia } from "@/lib/idempotencia";
 import { useOrganization } from "@/hooks/useOrganization";
 import { formatCurrency } from "@/lib/formatters";
 import { toast } from "sonner";
@@ -42,7 +43,8 @@ export default function DevolucaoCompra() {
     const sel = Object.entries(qtd).filter(([, q]) => q > 0).map(([nota_compra_item_id, quantidade]) => ({ nota_compra_item_id, quantidade }));
     if (!sel.length) return setErro("Informe a quantidade de pelo menos um item.");
     setBusy(true); setErro("");
-    const { data, error } = await supabase.functions.invoke("emitir-devolucao-compra", { body: { action: "emitir", nota_compra_id: nota.id, itens: sel, motivo: motivo || undefined } });
+    const conteudoNota = { nota_compra_id: nota.id, itens: sel, motivo: motivo || null };
+    const { data, error } = await supabase.functions.invoke("emitir-devolucao-compra", { body: { action: "emitir", nota_compra_id: nota.id, itens: sel, motivo: motivo || undefined, chave_idempotencia: obterChaveIdempotencia("emitir-devolucao-compra", conteudoNota) } });
     setBusy(false);
     let nfId = data?.nf_id;
     if (!nfId && error) { try { nfId = (await (error as any)?.context?.clone?.().json())?.nf_id; } catch { /* */ } }

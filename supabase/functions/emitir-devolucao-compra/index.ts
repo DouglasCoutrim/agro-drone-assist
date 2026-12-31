@@ -7,6 +7,11 @@ import { verificarAcessoUsuario } from '../_shared/user-access.ts';
 import { z } from 'npm:zod@3';
 import { absoluteUrl, dataEmissaoBrasil, focusErrorMessage, focusRequest, focusToken, mapStatus, onlyDigits, withFocusToken } from '../_shared/focus-nfe.ts';
 import { baixarEstoqueDevolucao } from '../_shared/devolucao-estoque.ts';
+import {
+  ErroOperacaoIdempotente, concluirOperacaoIdempotente, falharOperacaoIdempotente,
+  iniciarOperacaoIdempotente, mensagemErroOperacao, registrarRecursoOperacaoIdempotente,
+  type ClaimOperacao,
+} from '../_shared/idempotencia-operacao.ts';
 
 const Body = z.discriminatedUnion('action', [
   z.object({
@@ -14,6 +19,7 @@ const Body = z.discriminatedUnion('action', [
     nota_compra_id: z.string().uuid(),
     itens: z.array(z.object({ nota_compra_item_id: z.string().uuid(), quantidade: z.number().positive() })).min(1).max(200),
     motivo: z.string().max(500).optional(),
+    chave_idempotencia: z.string().max(160).optional(),
   }),
   z.object({ action: z.literal('consultar'), nf_id: z.string().uuid() }),
 ]);
@@ -84,7 +90,7 @@ Deno.serve(async (req) => {
       return json({ success: true, nf: updated });
     }
 
-    const { nota_compra_id, itens, motivo } = parsed.data;
+    const { nota_compra_id, itens, motivo, chave_idempotencia } = parsed.data;
     const { data: nc } = await admin.from('notas_compra').select('*, notas_compra_itens(*)').eq('id', nota_compra_id).eq('organization_id', orgId).maybeSingle();
     if (!nc) return json({ error: 'Nota de compra não encontrada' }, 404);
     if (!nc.chave_acesso || onlyDigits(nc.chave_acesso).length !== 44) return json({ error: 'A nota de compra não tem chave de acesso para referenciar.' }, 422);
@@ -105,11 +111,21 @@ Deno.serve(async (req) => {
     if (!regra) problemas.push('Regra fiscal de devolução não cadastrada.');
     else if (regra.status !== 'aprovado') problemas.push(`A regra fiscal de devolução (CFOP ${regra.cfop}) ainda aguarda validação do contador.`);
 
+    const { data: devsAnteriores } = await admin.from('devolucoes_compra')
+      .select('itens, estoque_baixado, nota_fiscal_emitida!inner(status)')
+      .eq('organization_id', orgId).eq('nota_compra_id', nota_compra_id);
+    const comprometido = new Map<string, number>();
+    for (const d of devsAnteriores || []) {
+      if ((d as any).nota_fiscal_emitida?.status !== 'autorizado' || (d as any).estoque_baixado) continue;
+      for (const it of ((d as any).itens || [])) {
+        comprometido.set(it.nota_compra_item_id, (comprometido.get(it.nota_compra_item_id) || 0) + Number(it.quantidade || 0));
+      }
+    }
     const mapa = new Map((nc.notas_compra_itens || []).map((i: any) => [i.id, i]));
     const linhas = itens.map((sel) => {
       const it: any = mapa.get(sel.nota_compra_item_id);
       if (!it) { problemas.push('Item não pertence a esta nota de compra.'); return null; }
-      const saldo = Number(it.quantidade) - Number(it.quantidade_devolvida || 0);
+      const saldo = Number(it.quantidade) - Number(it.quantidade_devolvida || 0) - (comprometido.get(it.id) || 0);
       if (sel.quantidade > saldo + 1e-9) problemas.push(`${it.descricao}: quantidade maior que o saldo disponível (${saldo}).`);
       if (onlyDigits(it.ncm).length !== 8) problemas.push(`${it.descricao}: NCM com 8 dígitos é obrigatório.`);
       const valorUnitario = valorUnitarioOriginal(it);
@@ -118,9 +134,8 @@ Deno.serve(async (req) => {
     }).filter(Boolean) as { it: any; quantidade: number; valorUnitario: number }[];
     if (problemas.length) return json({ error: 'Não é possível emitir a devolução', problemas }, 422);
 
-    const { data: pend } = await admin.from('devolucoes_compra').select('id, nota_fiscal_emitida!inner(status)')
-      .eq('nota_compra_id', nota_compra_id).eq('nota_fiscal_emitida.status', 'processando').limit(1);
-    if (pend?.length) return json({ error: 'Já existe uma devolução em processamento para esta nota.' }, 409);
+    const pend = (devsAnteriores || []).filter((d: any) => d.nota_fiscal_emitida?.status === 'processando');
+    if (pend.length) return json({ error: 'Já existe uma devolução em processamento para esta nota. Aguarde e confira o resultado.', processando: true }, 409);
 
     const simples = config.regime_tributario === 1 || config.regime_tributario === 2;
     const items = linhas.map(({ it, quantidade, valorUnitario }, idx) => ({
@@ -155,27 +170,82 @@ Deno.serve(async (req) => {
       items,
     };
 
-    const referencia = `${orgId.slice(0, 8)}-devcompra-${nc.numero}-${Date.now()}`;
-    const { data: nf, error: nfErr } = await admin.from('nota_fiscal_emitida').insert({
-      organization_id: orgId, tipo: 'nfe', ambiente: config.ambiente, referencia,
-      cliente_nome: forn.nome, cliente_cpf_cnpj: docForn, valor_total: total, valor_liquido: total,
-      status: 'processando', provider: 'focusnfe', provider_id: referencia, payload_envio: payload, emitida_por: userId,
-    }).select().single();
-    if (nfErr) throw nfErr;
-
-    await admin.from('devolucoes_compra').insert({
-      organization_id: orgId, nota_compra_id, nf_id: nf.id, valor_total: total, created_by: userId,
-      itens: linhas.map(({ it, quantidade, valorUnitario }) => ({ nota_compra_item_id: it.id, item_estoque_id: it.item_estoque_id, quantidade, valor_unitario: Number(valorUnitario.toFixed(10)) })),
-    });
-
-    const r = await focusRequest(config, 'POST', `/v2/nfe?ref=${encodeURIComponent(referencia)}`, payload);
-    if (!r.ok && r.status !== 202) {
-      await admin.from('nota_fiscal_emitida').update({ status: 'rejeitado', motivo_rejeicao: focusErrorMessage(r.data), payload_retorno: r.data }).eq('id', nf.id);
-      return json({ error: focusErrorMessage(r.data), nf_id: nf.id }, 400);
+    let claim: ClaimOperacao;
+    try {
+      claim = await iniciarOperacaoIdempotente(admin, {
+        organizationId: orgId, userId, operacao: 'emitir_devolucao_compra',
+        chave: chave_idempotencia || '', conteudo: { nota_compra_id, itens, motivo: motivo || null },
+      });
+    } catch (e) {
+      if (e instanceof ErroOperacaoIdempotente && e.jaExecutado) {
+        return json({ ...(e.resultado || {}), ja_executado: true, processando: !!e.processando, error: e.processando ? e.message : undefined }, e.processando ? 409 : 200);
+      }
+      throw e;
     }
-    return json({ success: true, nf_id: nf.id, status: 'processando' });
+    const referencia = `livreos-devcompra-${claim.hashConteudo.slice(0, 32)}`;
+
+    let nf: any = null;
+    if (claim.retomada && claim.recursoIdAnterior) {
+      const { data: anterior } = await admin.from('nota_fiscal_emitida').select('*')
+        .eq('id', claim.recursoIdAnterior).eq('organization_id', orgId).maybeSingle();
+      if (anterior && anterior.status !== 'rejeitado' && anterior.status !== 'denegado') {
+        const consulta = await focusRequest(config, 'GET', `/v2/nfe/${encodeURIComponent(anterior.referencia)}`);
+        if (consulta.status !== 404) {
+          const resultado = { success: true, nf_id: anterior.id, status: anterior.status };
+          await concluirOperacaoIdempotente(admin, claim, 'nota_fiscal', anterior.id, resultado);
+          return json({ ...resultado, ja_executado: true, processando: anterior.status === 'processando' });
+        }
+        nf = anterior;
+      }
+    }
+    if (!nf) {
+      const { data: nova, error: nfErr } = await admin.from('nota_fiscal_emitida').insert({
+        organization_id: orgId, tipo: 'nfe', ambiente: config.ambiente, referencia,
+        cliente_nome: forn.nome, cliente_cpf_cnpj: docForn, valor_total: total, valor_liquido: total,
+        status: 'processando', provider: 'focusnfe', provider_id: referencia, payload_envio: payload, emitida_por: userId,
+        tipo_operacao: 'devolucao_compra', nota_compra_id,
+      }).select().single();
+      if (nfErr) {
+        if (nfErr.code === '23505') {
+          const { data: ativa } = await admin.from('nota_fiscal_emitida').select('*')
+            .eq('organization_id', orgId).eq('tipo_operacao', 'devolucao_compra').eq('nota_compra_id', nota_compra_id)
+            .eq('status', 'processando').order('created_at', { ascending: false }).limit(1).maybeSingle();
+          if (ativa) {
+            const resultado = { success: true, nf_id: ativa.id, status: 'processando' };
+            await concluirOperacaoIdempotente(admin, claim, 'nota_fiscal', ativa.id, resultado);
+            return json({ ...resultado, ja_executado: true, processando: true, error: 'Já existe uma devolução em processamento para esta nota. Aguarde e confira o resultado.' }, 409);
+          }
+        }
+        throw nfErr;
+      }
+      nf = nova;
+      await registrarRecursoOperacaoIdempotente(admin, claim, 'nota_fiscal', nf.id, { nf_id: nf.id, referencia });
+      const { error: devErr } = await admin.from('devolucoes_compra').insert({
+        organization_id: orgId, nota_compra_id, nf_id: nf.id, valor_total: total, created_by: userId,
+        itens: linhas.map(({ it, quantidade, valorUnitario }) => ({ nota_compra_item_id: it.id, item_estoque_id: it.item_estoque_id, quantidade, valor_unitario: Number(valorUnitario.toFixed(10)) })),
+      });
+      if (devErr) {
+        await admin.from('nota_fiscal_emitida').delete().eq('id', nf.id).eq('status', 'processando');
+        await falharOperacaoIdempotente(admin, claim, 'falha_registrar_devolucao_compra');
+        throw new Error('Não foi possível registrar a devolução. Tente novamente.');
+      }
+    }
+
+    const r = await focusRequest(config, 'POST', `/v2/nfe?ref=${encodeURIComponent(nf.referencia)}`, nf.payload_envio || payload);
+    if (!r.ok && r.status !== 202) {
+      if (r.status >= 400 && r.status < 500 && r.status !== 429) {
+        await admin.from('nota_fiscal_emitida').update({ status: 'rejeitado', motivo_rejeicao: focusErrorMessage(r.data), payload_retorno: r.data }).eq('id', nf.id);
+        await falharOperacaoIdempotente(admin, claim, 'focus_recusou_devolucao_compra');
+        return json({ error: focusErrorMessage(r.data), nf_id: nf.id }, 400);
+      }
+      return json({ error: 'Não foi possível confirmar o envio à Focus. A devolução ficou em processamento; confira o resultado antes de repetir.', nf_id: nf.id, processando: true }, 503);
+    }
+    const resultado = { success: true, nf_id: nf.id, status: 'processando' };
+    await concluirOperacaoIdempotente(admin, claim, 'nota_fiscal', nf.id, resultado);
+    return json(resultado);
   } catch (e: any) {
     console.error('emitir-devolucao-compra', e);
-    return json({ error: e?.message || 'Erro interno' }, 500);
+    const status = e instanceof ErroOperacaoIdempotente ? e.status : 500;
+    return json({ error: mensagemErroOperacao(e, 'Não foi possível emitir a devolução. Confira a situação da nota antes de repetir.') }, status);
   }
 });

@@ -1,3 +1,5 @@
+import { alvoDaReferenciaExterna } from './idempotencia-operacao.ts';
+
 // All provider references must stay inside the account that issued the charge.
 export async function validateChargeReferences(admin: any, organizationId: string, refs: {
   ordem_servico_id?: string; orcamento_id?: string;
@@ -12,9 +14,9 @@ export async function validateChargeReferences(admin: any, organizationId: strin
   return true;
 }
 
-export async function applyPaidReference(admin: any, organizationId: string, reference: unknown) {
-  if (!organizationId || typeof reference !== 'string' ||
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reference)) return;
+export async function applyPaidReference(admin: any, organizationId: string, referenceBruta: unknown) {
+  const reference = alvoDaReferenciaExterna(referenceBruta);
+  if (!organizationId || !reference) return;
   const { data: os, error } = await admin.from('ordens_servico').select('id')
     .eq('id', reference).eq('organization_id', organizationId).maybeSingle();
   if (error) throw error;

@@ -3,6 +3,11 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { corsHeaders } from "../_shared/cors.ts";
 import { loadPlatformAsaasConfig } from "../_shared/platform-asaas.ts";
 import { verificarAcessoUsuario } from "../_shared/user-access.ts";
+import {
+  ErroOperacaoIdempotente, concluirOperacaoIdempotente, falharOperacaoIdempotente,
+  iniciarOperacaoIdempotente, mensagemErroOperacao, referenciaExternaIdempotente,
+  registrarRecursoOperacaoIdempotente,
+} from "../_shared/idempotencia-operacao.ts";
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -11,7 +16,7 @@ serve(async (req) => {
 
   const authHeader = req.headers.get('authorization');
   if (!authHeader?.startsWith('Bearer ')) {
-    return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+    return new Response(JSON.stringify({ error: 'Sessão expirada. Entre novamente.' }), {
       status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   }
@@ -28,7 +33,7 @@ serve(async (req) => {
   const { data: claimsData, error: claimsError } = await supabase.auth.getClaims(token);
 
   if (claimsError || !claimsData?.claims) {
-    return new Response(JSON.stringify({ error: 'Invalid token' }), {
+    return new Response(JSON.stringify({ error: 'Sessão expirada. Entre novamente.' }), {
       status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   }
@@ -45,7 +50,7 @@ serve(async (req) => {
   const userRole = roleData?.role;
   const isPlatformAdmin = !!platformAdmin;
   if (!isPlatformAdmin && (!userRole || !['admin', 'tecnico'].includes(userRole))) {
-    return new Response(JSON.stringify({ error: 'Forbidden: insufficient permissions' }), {
+    return new Response(JSON.stringify({ error: 'Você não tem permissão para esta ação.' }), {
       status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   }
@@ -205,20 +210,85 @@ serve(async (req) => {
     if (action === 'create_payment') {
       const orgGuard = requireOrg();
       if (orgGuard) return orgGuard;
-      const res = await fetch(`${baseUrl}/payments`, {
-        method: 'POST',
-        headers: asaasHeaders,
-        body: JSON.stringify({
-          customer: body.customer,
-          billingType: body.billingType,
-          value: body.value,
-          dueDate: body.dueDate,
-          description: body.description || undefined,
-          externalReference: body.externalReference || undefined,
-        }),
-      });
-      const data = await res.json();
-      return new Response(JSON.stringify(data), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: res.status });
+      const conteudo = {
+        customer: body.customer,
+        billingType: body.billingType,
+        value: Number(body.value),
+        dueDate: body.dueDate,
+        description: body.description || null,
+        externalReference: body.externalReference || null,
+      };
+      let claim;
+      try {
+        claim = await iniciarOperacaoIdempotente(serviceClient, {
+          organizationId: orgId!,
+          userId,
+          operacao: 'criar_cobranca_asaas',
+          chave: body.chave_idempotencia,
+          conteudo,
+        });
+      } catch (e) {
+        if (e instanceof ErroOperacaoIdempotente && e.jaExecutado) {
+          return new Response(JSON.stringify({
+            ...(e.resultado || {}), ja_executado: true, processando: !!e.processando,
+            error: e.processando ? e.message : undefined,
+          }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: e.processando ? 409 : 200 });
+        }
+        throw e;
+      }
+      const alvo = typeof body.externalReference === 'string' && /^[0-9a-f-]{36}$/i.test(body.externalReference)
+        ? body.externalReference : null;
+      const referencia = referenciaExternaIdempotente('cobranca-asaas', claim.hashConteudo, alvo);
+      let data: any = null;
+      if (claim.retomada) {
+        const busca = await fetch(`${baseUrl}/payments?externalReference=${encodeURIComponent(referencia)}&limit=1`, {
+          headers: asaasHeaders,
+        });
+        const encontrada = await busca.json().catch(() => ({}));
+        data = encontrada?.data?.[0] || null;
+      }
+      if (!data) {
+        const res = await fetch(`${baseUrl}/payments`, {
+          method: 'POST',
+          headers: asaasHeaders,
+          body: JSON.stringify({
+            customer: body.customer,
+            billingType: body.billingType,
+            value: body.value,
+            dueDate: body.dueDate,
+            description: body.description || undefined,
+            externalReference: referencia,
+          }),
+        });
+        data = await res.json().catch(() => ({}));
+        if (!res.ok || data.errors || !data.id) {
+          if (res.status >= 400 && res.status < 500 && res.status !== 429) {
+            await falharOperacaoIdempotente(serviceClient, claim, 'asaas_recusou_cobranca');
+            return new Response(JSON.stringify({ error: 'O Asaas recusou esta cobrança. Confira cliente, valor e vencimento.' }), {
+              headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400,
+            });
+          }
+          return new Response(JSON.stringify({
+            error: 'Não foi possível confirmar a cobrança no Asaas. Aguarde e tente novamente; a mesma tentativa não será duplicada.',
+            processando: true,
+          }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 503 });
+        }
+      }
+      const resultado = {
+        id: data.id,
+        customer: data.customer,
+        billingType: data.billingType,
+        value: data.value,
+        dueDate: data.dueDate,
+        status: data.status,
+        invoiceUrl: data.invoiceUrl,
+        bankSlipUrl: data.bankSlipUrl,
+        description: data.description,
+        externalReference: data.externalReference,
+      };
+      await registrarRecursoOperacaoIdempotente(serviceClient, claim, 'cobranca_asaas', data.id, resultado);
+      await concluirOperacaoIdempotente(serviceClient, claim, 'cobranca_asaas', data.id, resultado);
+      return new Response(JSON.stringify(resultado), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 });
     }
 
     if (action === 'list_payments') {
@@ -234,7 +304,7 @@ serve(async (req) => {
 
     if (action === 'get_payment') {
       const paymentId = getParam('id');
-      if (!paymentId) return new Response(JSON.stringify({ error: 'Payment ID required' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      if (!paymentId) return new Response(JSON.stringify({ error: 'Informe a cobrança.' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
       const res = await fetch(`${baseUrl}/payments/${paymentId}`, { headers: asaasHeaders });
       const data = await res.json();
       return new Response(JSON.stringify(data), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
@@ -242,7 +312,7 @@ serve(async (req) => {
 
     if (action === 'pix_qrcode') {
       const paymentId = getParam('id');
-      if (!paymentId) return new Response(JSON.stringify({ error: 'Payment ID required' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      if (!paymentId) return new Response(JSON.stringify({ error: 'Informe a cobrança.' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
       const res = await fetch(`${baseUrl}/payments/${paymentId}/pixQrCode`, { headers: asaasHeaders });
       const data = await res.json();
       return new Response(JSON.stringify(data), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
@@ -250,7 +320,7 @@ serve(async (req) => {
 
     if (action === 'delete_payment') {
       const paymentId = getParam('id');
-      if (!paymentId) return new Response(JSON.stringify({ error: 'Payment ID required' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      if (!paymentId) return new Response(JSON.stringify({ error: 'Informe a cobrança.' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
       const res = await fetch(`${baseUrl}/payments/${paymentId}`, { method: 'DELETE', headers: asaasHeaders });
       const data = await res.json();
       return new Response(JSON.stringify(data), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: res.status });
@@ -258,20 +328,23 @@ serve(async (req) => {
 
     if (action === 'payment_link') {
       const paymentId = getParam('id');
-      if (!paymentId) return new Response(JSON.stringify({ error: 'Payment ID required' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      if (!paymentId) return new Response(JSON.stringify({ error: 'Informe a cobrança.' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
       const res = await fetch(`${baseUrl}/payments/${paymentId}/identificationField`, { headers: asaasHeaders });
       const data = await res.json();
       return new Response(JSON.stringify(data), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
 
-    return new Response(JSON.stringify({ error: 'Invalid action' }), {
+    return new Response(JSON.stringify({ error: 'Ação não reconhecida.' }), {
       status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
 
   } catch (error) {
     console.error('[asaas] erro inesperado', error);
-    return new Response(JSON.stringify({ error: 'Internal server error' }), {
-      status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    const status = error instanceof ErroOperacaoIdempotente ? error.status : 500;
+    return new Response(JSON.stringify({
+      error: mensagemErroOperacao(error, 'Não foi possível concluir a ação. Confira o resultado antes de repetir.'),
+    }), {
+      status, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   }
 });

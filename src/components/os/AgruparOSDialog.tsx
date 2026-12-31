@@ -19,6 +19,7 @@ import { useEmpresaConfig } from "@/hooks/useEmpresaConfig";
 import { OsStatusBadge } from "@/components/os/OsStatusBadge";
 import { formatCurrency, formatDate, getErrorMessage, todayDateInput } from "@/lib/formatters";
 import { descontoEfetivoOS, totalItensOS, valorCobradoOS, valoresDoGrupoOS } from "@/lib/os-valor";
+import { concluirChaveIdempotencia, obterChaveIdempotencia } from "@/lib/idempotencia";
 import {
   ConsolidadoGrupo, GroupedStoredItem, generateOrcamentoConsolidadoPDF, grupoSubtotal,
   loadImageAsDataUrl, shareConsolidadoPDF,
@@ -83,7 +84,7 @@ export function AgruparOSDialog({ open, onOpenChange }: { open: boolean; onOpenC
         const map: Record<string, any[]> = {};
         if (ids.length) {
           const { data: its, error: e2 } = await supabase.from("itens_os")
-            .select("ordem_servico_id, tipo, descricao, quantidade, valor_unitario, valor_total, created_at")
+            .select("id, ordem_servico_id, tipo, descricao, quantidade, valor_unitario, valor_total, created_at")
             .in("ordem_servico_id", ids).order("created_at");
           if (e2) throw e2;
           for (const it of its || []) (map[(it as any).ordem_servico_id] ||= []).push(it);
@@ -120,6 +121,7 @@ export function AgruparOSDialog({ open, onOpenChange }: { open: boolean; onOpenC
       const its = itemsByOS[o.id] || [];
       const itensDisplay = its.length > 0
         ? its.map((i) => ({
+            id: i.id,
             tipo: i.tipo || "servico",
             descricao: i.descricao || "Item",
             quantidade: Number(i.quantidade) || 1,
@@ -182,26 +184,33 @@ export function AgruparOSDialog({ open, onOpenChange }: { open: boolean; onOpenC
     if (!guard() || !organization?.id || !user) return;
     setBusy(true);
     try {
-      const { data: last } = await supabase.from("vendas").select("numero").eq("organization_id", organization.id)
-        .order("criado_em", { ascending: false }).limit(1).maybeSingle();
-      const m = last?.numero?.match(/(\d+)$/);
-      const numero = `VND-${String(m ? parseInt(m[1]) + 1 : 1).padStart(5, "0")}`;
       const linhas = grupos.flatMap((g: any) => g.itens.map((i: any) => ({ ...i, os_numero: g.os_numero })));
-      const { data: venda, error } = await supabase.from("vendas").insert({
-        organization_id: organization.id, numero, data_venda: todayDateInput(),
-        cliente_id: clienteId, cliente_nome: cliente!.nome, forma_pagamento: forma, status_pagamento: "pago",
-        valor_produtos: subtotalBruto, valor_desconto: Math.round((desconto + descontoOs) * 100) / 100,
-        valor_impostos: 0, valor_total: total, vendido_por: user.id,
+      const payload = {
+        cliente_id: clienteId,
+        cliente_nome: cliente!.nome,
+        os_ids: grupos.map((g: any) => g._id),
+        forma_pagamento: forma,
+        valor_produtos: subtotalBruto,
+        desconto_total: Math.round((desconto + descontoOs) * 100) / 100,
+        valor_total: total,
         obs: `Venda do orçamento agrupado (${grupos.map(g => g.os_numero).join(", ")}) — recibo, sem nota fiscal`,
-        nfe_dados: { emitir_nota: false, origem: "orcamento_agrupado" },
-      } as any).select().single();
+        itens: linhas.map((i: any) => ({
+          item_os_id: i.id || null,
+          nome_produto: `${i.descricao} (${i.os_numero})`,
+          ncm: i.tipo === "servico" ? SERVICO_NCM : null,
+          quantidade: i.quantidade,
+          preco_unitario: i.valor_unitario,
+          valor_total: i.valor_total,
+        })),
+      };
+      const chave = obterChaveIdempotencia("registrar-venda-agrupada", payload);
+      const { data: resultado, error } = await supabase.rpc("registrar_venda_agrupada_idempotente" as any, {
+        _payload: payload,
+        _chave_idempotencia: chave,
+      });
       if (error) throw error;
-      const { error: e2 } = await supabase.from("venda_itens").insert(linhas.map((i: any) => ({
-        venda_id: venda.id, produto_id: null, nome_produto: `${i.descricao} (${i.os_numero})`,
-        ncm: i.tipo === "servico" ? SERVICO_NCM : null, cfop: null,
-        quantidade: i.quantidade, preco_unitario: i.valor_unitario, valor_total: i.valor_total,
-      })) as any);
-      if (e2) { await supabase.from("vendas").delete().eq("id", venda.id); throw e2; }
+      concluirChaveIdempotencia("registrar-venda-agrupada", payload);
+      const numero = (resultado as any)?.numero || "registrada";
 
       const doc = gerarDocumentoPadrao({
         titulo: "Recibo de Venda", numero,

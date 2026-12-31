@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Loader2, Send, FileCheck, Eye } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { concluirChaveIdempotencia, obterChaveIdempotencia } from "@/lib/idempotencia";
 import { useOrganization } from "@/hooks/useOrganization";
 import { formatCurrency } from "@/lib/formatters";
 import { toast } from "sonner";
@@ -59,7 +60,8 @@ export default function NfeVenda() {
     if (!venda || busy || nf) return;
     if (!podeEmitirNfe(venda.venda_itens || [])) { setErro(MSG_NFE_COM_SERVICO); return; }
     setBusy(true); setErro("");
-    const { data, error } = await supabase.functions.invoke("emitir-nfe-venda", { body: { action: "emitir", venda_id: venda.id } });
+    const conteudoNota = { venda_id: venda.id };
+    const { data, error } = await supabase.functions.invoke("emitir-nfe-venda", { body: { action: "emitir", ...conteudoNota, chave_idempotencia: obterChaveIdempotencia("emitir-nfe-venda", conteudoNota) } });
     setBusy(false);
     if (error || data?.error) {
       const msg = await fiscalErrorMessage(error, data, "Não foi possível emitir a NF-e.");

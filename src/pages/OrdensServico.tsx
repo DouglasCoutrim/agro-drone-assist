@@ -37,6 +37,7 @@ import {
 } from "@/lib/os-status-update";
 import { OSItemsSection, OSItem } from "@/components/os/OSItemsSection";
 import { dateOnlyToIso, formatCurrency, formatDate, getErrorMessage, todayDateInput } from "@/lib/formatters";
+import { concluirChaveIdempotencia, obterChaveIdempotencia } from "@/lib/idempotencia";
 import { gerarReciboRecebimentoOS, baixarReciboRecebimentoOS } from "@/lib/recibo-os";
 import { nowLocalISO } from "@/lib/date-utils";
 import { whatsappTemplates, openWhatsApp, WhatsAppOS } from "@/lib/whatsapp-templates";
@@ -1143,15 +1144,20 @@ export default function OrdensServico() {
       const dueDate = new Date();
       dueDate.setDate(dueDate.getDate() + 3);
       const dueDateStr = todayDateInput(dueDate);
+      const conteudoCobranca = {
+        customer: asaasId, billingType: "PIX", value: viewingOS.valor_orcamento, dueDate: dueDateStr,
+        description: `OS ${formatOSNumber(viewingOS.numero)}`, externalReference: viewingOS.id,
+      };
       const { data: result, error } = await supabase.functions.invoke('asaas', {
         body: {
           action: 'create_payment',
-          customer: asaasId, billingType: "PIX", value: viewingOS.valor_orcamento, dueDate: dueDateStr,
-          description: `OS ${formatOSNumber(viewingOS.numero)}`, externalReference: viewingOS.id,
+          ...conteudoCobranca,
+          chave_idempotencia: obterChaveIdempotencia('criar-cobranca-asaas', conteudoCobranca),
         },
       });
       if (error) throw error;
       if (result?.id) {
+        concluirChaveIdempotencia('criar-cobranca-asaas', conteudoCobranca);
         toast.success("Cobrança criada!");
         const telefone = cliente?.telefone || "";
         const fmtCurLocal = (v: number) => formatCurrency(v);

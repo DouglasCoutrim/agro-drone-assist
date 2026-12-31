@@ -6,6 +6,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { useFeatureAccess } from '@/hooks/useFeatureAccess';
 import { UpgradePlanModal } from './UpgradePlanModal';
+import { concluirChaveIdempotencia, mensagemErroFuncao, obterChaveIdempotencia } from '@/lib/idempotencia';
 
 interface PayButtonProps {
   cliente_id?: string;
@@ -27,12 +28,22 @@ export function PayButton(props: PayButtonProps) {
     if (!has('cobrancas_asaas')) { setShowUpgrade(true); return; }
     setLoading(true);
     try {
-      const { data, error } = await supabase.functions.invoke('create-customer-charge', { body: props });
+      const conteudo = {
+        cliente_id: props.cliente_id ?? null,
+        valor: props.valor,
+        descricao: props.descricao,
+        ordem_servico_id: props.ordem_servico_id ?? null,
+        orcamento_id: props.orcamento_id ?? null,
+      };
+      const { data, error } = await supabase.functions.invoke('create-customer-charge', {
+        body: { ...conteudo, chave_idempotencia: obterChaveIdempotencia('criar-cobranca-cliente', conteudo) },
+      });
       if (error) throw error;
       if ((data as any)?.error) throw new Error((data as any).error);
+      concluirChaveIdempotencia('criar-cobranca-cliente', conteudo);
       setResult(data);
     } catch (e: any) {
-      toast.error(e?.message || 'Falha ao gerar cobrança');
+      toast.error(await mensagemErroFuncao(e, null, 'Não foi possível gerar a cobrança. Tente novamente; se já tiver sido criada, ela será reaproveitada.'));
     } finally { setLoading(false); }
   };
 

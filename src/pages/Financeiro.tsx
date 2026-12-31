@@ -241,7 +241,7 @@ export default function Financeiro() {
     if (valor <= 0) { toast.error("Informe um valor válido"); return; }
     setReceberLoading(true);
     try {
-      const res = await registrarRecebimentoOS({ osId: receberOS.id, valor, formaPagamento: receberForma });
+      const res = await registrarRecebimentoOS({ osId: receberOS.id, valor, formaPagamento: receberForma, href: "/financeiro" });
       if (res.saldo > 0.005) {
         toast.success("Recebimento parcial registrado", { description: `Saldo em aberto: ${formatCurrency(res.saldo)}.` });
       } else {
