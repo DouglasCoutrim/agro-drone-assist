@@ -65,6 +65,29 @@ alter table public.nota_fiscal_emitida
   add column if not exists nota_origem_id uuid,
   add column if not exists nota_compra_id uuid;
 
+-- Produção (precheck 2026-12-31): devolucoes_venda já tem nf_id;
+-- devolucoes_compra não tem nf_id nem nf_devolucao_id (liga por
+-- chave_nfe_devolucao) e usa usuario_id, sem itens/organization_id na lista
+-- lida, embora as funções gravem e leiam essas colunas.
+-- Aditiva e idempotente: alinha o banco ao código sem mudar regra. Se o
+-- precheck mostrar a ligação com outro nome e dado gravado, parar e mapear
+-- esse nome antes de aplicar (backfill a partir dele), em vez de duplicar.
+alter table public.devolucoes_venda
+  add column if not exists nf_id uuid references public.nota_fiscal_emitida(id);
+alter table public.devolucoes_compra
+  add column if not exists nf_id uuid references public.nota_fiscal_emitida(id),
+  add column if not exists organization_id uuid,
+  add column if not exists itens jsonb not null default '[]'::jsonb;
+
+-- Linhas antigas de devolução de compra ligam pela chave: preencher nf_id
+-- antes do backfill de nota_compra_id, sem inventar ligação.
+update public.devolucoes_compra d
+   set nf_id = nf.id
+  from public.nota_fiscal_emitida nf
+ where d.nf_id is null
+   and d.chave_nfe_devolucao is not null
+   and regexp_replace(d.chave_nfe_devolucao, '^NFe', '') = nf.chave_acesso;
+
 update public.nota_fiscal_emitida nf
    set tipo_operacao = 'devolucao_venda',
        nota_origem_id = d.nota_origem_id
@@ -540,8 +563,11 @@ begin
     _org, _uid, 'recebimento_os', p_chave_idempotencia, _conteudo);
   if _claim.ja_executado then return _claim.resultado; end if;
 
+  -- Produção (precheck 2026-12-31): registrar_recebimento_os tem 6 argumentos
+  -- (sem p_obs). p_obs segue só no hash do conteúdo do claim; não é gravado,
+  -- como já acontecia na função publicada. Não inventar assinatura de 7.
   _resultado := public.registrar_recebimento_os(
-    p_os_id, p_valor, p_forma, p_equipamento, p_condicoes, p_vencimento, p_obs);
+    p_os_id, p_valor, p_forma, p_equipamento, p_condicoes, p_vencimento);
   return public.idempotencia_concluir(
     _claim.operacao_id, _claim.claim_token, 'recebimento_os', p_os_id::text, _resultado);
 end $$;

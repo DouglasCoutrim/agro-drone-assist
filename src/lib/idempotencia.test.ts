@@ -141,6 +141,30 @@ describe("cobertura dos caminhos financeiros e fiscais", () => {
     }
   });
 
+  it("migration casa com o schema real de produção (precheck 2026-12-31)", async () => {
+    const { readFileSync } = await import("node:fs");
+    const ler = (p: string) => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
+    for (const arquivo of [
+      "drizzle/migrations/0039_idempotencia_financeira_fiscal.sql",
+      "supabase/APROVACAO_idempotencia_financeira_fiscal.sql",
+    ]) {
+      const sql = ler(arquivo);
+      // Devoluções em produção não têm nf_id: a migration cria antes do backfill.
+      expect(sql).toContain("alter table public.devolucoes_venda\n  add column if not exists nf_id");
+      expect(sql).toContain("alter table public.devolucoes_compra\n  add column if not exists nf_id");
+      expect(sql.indexOf("add column if not exists nf_id")).toBeLessThan(sql.indexOf("where d.nf_id = nf.id"));
+      // registrar_recebimento_os publicado tem 6 argumentos (sem p_obs).
+      expect(sql).toContain(
+        "public.registrar_recebimento_os(\n    p_os_id, p_valor, p_forma, p_equipamento, p_condicoes, p_vencimento);",
+      );
+      expect(sql).not.toContain("p_vencimento, p_obs);");
+      // devolucoes_compra real: usuario_id e chave, sem itens/organization_id.
+      expect(sql).toContain("add column if not exists organization_id uuid");
+      expect(sql).toContain("add column if not exists itens jsonb");
+      expect(sql).toContain("d.chave_nfe_devolucao");
+    }
+  });
+
   it("referência fiscal não depende do relógio e erro cru não volta ao usuário", async () => {
     const { readFileSync } = await import("node:fs");
     const ler = (p: string) => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
@@ -158,3 +182,4 @@ describe("cobertura dos caminhos financeiros e fiscais", () => {
     }
   });
 });
+

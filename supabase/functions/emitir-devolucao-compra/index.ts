@@ -221,7 +221,8 @@ Deno.serve(async (req) => {
       nf = nova;
       await registrarRecursoOperacaoIdempotente(admin, claim, 'nota_fiscal', nf.id, { nf_id: nf.id, referencia });
       const { error: devErr } = await admin.from('devolucoes_compra').insert({
-        organization_id: orgId, nota_compra_id, nf_id: nf.id, valor_total: total, created_by: userId,
+        organization_id: orgId, nota_compra_id, nf_id: nf.id, valor_total: total, usuario_id: userId,
+        motivo: motivo || null, chave_nfe_referenciada: onlyDigits(nc.chave_acesso),
         itens: linhas.map(({ it, quantidade, valorUnitario }) => ({ nota_compra_item_id: it.id, item_estoque_id: it.item_estoque_id, quantidade, valor_unitario: Number(valorUnitario.toFixed(10)) })),
       });
       if (devErr) {
