@@ -13,6 +13,7 @@ import { toast } from 'sonner';
 import { getErrorMessage } from '@/lib/formatters';
 import { mensagemDoErroFuncao } from '@/lib/functionsError';
 import { useAuth } from '@/hooks/useAuth';
+import { AdminMobileCard, AdminMobileList } from './AdminMobileCards';
 
 const PROJECT_REF = 'qanmmpjofbacoxlxcgfy';
 const WEBHOOK_URL = `https://${PROJECT_REF}.supabase.co/functions/v1/asaas-platform-webhook`;
@@ -571,7 +572,28 @@ export default function ConfigTab() {
           </div>
         </CardHeader>
         <CardContent>
-          <div className="overflow-x-auto">
+          <AdminMobileList
+            label="Auditoria administrativa em cartões"
+            emptyMessage="Nenhuma ação administrativa registrada com esses filtros."
+            isEmpty={filteredAudit.length === 0}
+          >
+            {filteredAudit.map((row) => (
+              <AdminMobileCard
+                key={row.id}
+                title={actionLabel(row.action)}
+                subtitle={dateTime(row.created_at)}
+                fields={[
+                  {
+                    label: 'Empresa',
+                    value: row.organization_id ? orgs[row.organization_id] || `${row.organization_id.slice(0, 8)}…` : '—',
+                  },
+                  { label: 'Executado por', value: personLabel(row.performed_by) },
+                  { label: 'Detalhes', value: describeDetails(row.details) },
+                ]}
+              />
+            ))}
+          </AdminMobileList>
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[820px] text-sm">
               <thead>
                 <tr className="border-b text-left text-muted-foreground">
