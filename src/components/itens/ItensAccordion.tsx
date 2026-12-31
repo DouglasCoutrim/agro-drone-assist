@@ -111,7 +111,7 @@ export function ItensAccordion<T extends { id: string }>({
                       className="min-h-[44px] text-destructive hover:text-destructive"
                       onClick={() => handleRemove(item, idx)}
                     >
-                      <Trash2 className="h-4 w-4" />
+                      <Trash2 className="h-4 w-4 text-destructive" />
                       Remover item
                     </Button>
                   </div>

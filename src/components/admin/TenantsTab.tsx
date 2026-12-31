@@ -622,7 +622,7 @@ export default function TenantsTab() {
       </div>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" className="min-h-11 min-w-11" disabled={busy === o.id} aria-label={`Ações de ${o.name}`}>
+          <Button variant="ghost" size="icon" className="min-h-11 min-w-11 sm:min-h-11 sm:min-w-11" disabled={busy === o.id} aria-label={`Ações de ${o.name}`}>
             {busy === o.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreHorizontal className="h-4 w-4" />}
           </Button>
         </DropdownMenuTrigger>
@@ -1037,7 +1037,7 @@ export default function TenantsTab() {
                             <Button
                               variant="ghost"
                               size="sm"
-                              className="min-h-11"
+                              className="min-h-11 sm:min-h-11"
                               onClick={() => setPasswordDialog({ userId: u.id, email: u.email, password: '', reason: '' })}
                             >
                               <Key className="mr-1 h-3 w-3" />Resetar senha
@@ -1106,7 +1106,7 @@ export default function TenantsTab() {
                             { label: 'Valor', value: formatCurrency(Number(inv.valor || 0)) },
                           ]}
                           actions={inv.payment_url ? (
-                            <Button asChild size="sm" variant="ghost" className="min-h-11">
+                            <Button asChild size="sm" variant="ghost" className="min-h-11 sm:min-h-11">
                               <a href={inv.payment_url} target="_blank" rel="noreferrer">Abrir link</a>
                             </Button>
                           ) : <span className="text-xs text-muted-foreground">Sem link</span>}

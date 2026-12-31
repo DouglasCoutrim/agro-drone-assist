@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -25,6 +25,51 @@ export interface ImpactoComissaoRow {
   paga: boolean;
   fatura_numero: string | null;
   fatura_status: string | null;
+}
+
+function SituacaoBadge({ row }: { row: ImpactoComissaoRow }) {
+  if (row.paga)
+    return (
+      <Badge variant="outline" className="border-blue-500/30 bg-blue-500/15 text-[10px] text-blue-700">
+        Paga
+      </Badge>
+    );
+  if (row.fatura_numero)
+    return (
+      <Badge variant="outline" className="border-amber-500/30 bg-amber-500/15 text-[10px] text-amber-700">
+        #{row.fatura_numero} ({row.fatura_status})
+      </Badge>
+    );
+  return (
+    <Badge variant="outline" className="text-[10px]">
+      Em aberto
+    </Badge>
+  );
+}
+
+function DiferencaValor({ diferenca }: { diferenca: number }) {
+  const dif = Number(diferenca || 0);
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 font-mono font-semibold tabular-nums",
+        Math.abs(dif) < 0.01 ? "text-muted-foreground" : dif > 0 ? "text-emerald-600" : "text-destructive",
+      )}
+    >
+      {Math.abs(dif) >= 0.01 &&
+        (dif > 0 ? <TrendingUp className="h-3.5 w-3.5" /> : <TrendingDown className="h-3.5 w-3.5" />)}
+      {formatCurrency(dif)}
+    </span>
+  );
+}
+
+function CampoCartao({ rotulo, children }: { rotulo: string; children: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-[11px] uppercase tracking-wide text-muted-foreground">{rotulo}</dt>
+      <dd className="mt-0.5 break-words font-mono tabular-nums [overflow-wrap:anywhere]">{children}</dd>
+    </div>
+  );
 }
 
 /**
@@ -115,7 +160,7 @@ export function CommissionImpactTable({ period }: { period: PeriodRange }) {
             </p>
           </div>
           <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center">
-            <label className="flex cursor-pointer items-center gap-2 text-xs">
+            <label className="flex min-h-11 cursor-pointer items-center gap-2 text-xs md:min-h-0">
               <Checkbox checked={somenteNaoPagas} onCheckedChange={(v) => setSomenteNaoPagas(!!v)} />
               Só OS sem fatura paga
             </label>
@@ -145,7 +190,31 @@ export function CommissionImpactTable({ period }: { period: PeriodRange }) {
         ) : rows.length === 0 ? (
           <p className="py-10 text-center text-sm text-muted-foreground">Nenhuma OS concluída no período.</p>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          <ul className="space-y-3 p-3 md:hidden" aria-label="Conferência da comissão em cartões" data-commission-mobile="true">
+            {rows.map((r) => (
+              <li key={r.os_id} className="rounded-lg border border-border/60 bg-card p-3 shadow-soft">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="break-words font-semibold [overflow-wrap:anywhere]">{r.tecnico || "Sem técnico"}</p>
+                    <p className="font-mono text-xs text-muted-foreground">OS #{r.numero}</p>
+                  </div>
+                  <SituacaoBadge row={r} />
+                </div>
+                <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
+                  <CampoCartao rotulo="Data">{formatDate(r.data)}</CampoCartao>
+                  <CampoCartao rotulo="Valor da OS">{formatCurrency(Number(r.valor_os || 0))}</CampoCartao>
+                  <CampoCartao rotulo="Comissão antiga">{formatCurrency(Number(r.comissao_antiga || 0))}</CampoCartao>
+                  <CampoCartao rotulo="Comissão nova">{formatCurrency(Number(r.comissao_nova || 0))}</CampoCartao>
+                  <div className="col-span-2">
+                    <dt className="text-[11px] uppercase tracking-wide text-muted-foreground">Diferença</dt>
+                    <dd className="mt-0.5"><DiferencaValor diferenca={r.diferenca} /></dd>
+                  </div>
+                </dl>
+              </li>
+            ))}
+          </ul>
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border/50 bg-muted/30 text-left text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
@@ -176,30 +245,11 @@ export function CommissionImpactTable({ period }: { period: PeriodRange }) {
                       <td className="px-3 py-2.5 text-right font-mono tabular-nums">
                         {formatCurrency(Number(r.comissao_nova || 0))}
                       </td>
-                      <td
-                        className={cn(
-                          "px-3 py-2.5 text-right font-mono tabular-nums font-semibold",
-                          Math.abs(dif) < 0.01 ? "text-muted-foreground" : dif > 0 ? "text-emerald-600" : "text-destructive",
-                        )}
-                      >
-                        <span className="inline-flex items-center gap-1">
-                          {Math.abs(dif) >= 0.01 &&
-                            (dif > 0 ? <TrendingUp className="h-3.5 w-3.5" /> : <TrendingDown className="h-3.5 w-3.5" />)}
-                          {formatCurrency(dif)}
-                        </span>
+                      <td className="px-3 py-2.5 text-right">
+                        <DiferencaValor diferenca={dif} />
                       </td>
                       <td className="px-3 py-2.5">
-                        {r.paga ? (
-                          <Badge variant="outline" className="border-blue-500/30 bg-blue-500/15 text-[10px] text-blue-700">
-                            Paga
-                          </Badge>
-                        ) : r.fatura_numero ? (
-                          <Badge variant="outline" className="border-amber-500/30 bg-amber-500/15 text-[10px] text-amber-700">
-                            #{r.fatura_numero} ({r.fatura_status})
-                          </Badge>
-                        ) : (
-                          <Badge variant="outline" className="text-[10px]">Em aberto</Badge>
-                        )}
+                        <SituacaoBadge row={r} />
                       </td>
                     </tr>
                   );
@@ -207,6 +257,7 @@ export function CommissionImpactTable({ period }: { period: PeriodRange }) {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </PremiumCard>
     </div>

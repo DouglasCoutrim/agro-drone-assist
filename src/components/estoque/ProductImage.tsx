@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { ImageOff, ImageIcon, Loader2, Link2, Search, Trash2 } from "lucide-react";
+import { ImageOff, ImageIcon, Loader2, Link2, Search } from "lucide-react";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { ActionIconButton } from "@/components/ui/action-icon-button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { FunctionsHttpError } from "@supabase/supabase-js";
@@ -81,7 +82,7 @@ export function ProductPhotoPanel({ itemId, descricao, url, onChange }: { itemId
       <SafeImg src={url} className="h-44 w-full rounded-md border" />
       <div className="flex gap-2">
         <Button type="button" size="sm" variant="outline" className="flex-1" onClick={buscar}><Search className="mr-1 h-4 w-4" />{url ? "Trocar foto" : "Buscar foto"}</Button>
-        {url && <Button type="button" size="icon" variant="ghost" title="Remover foto" onClick={() => salvar(null)}><Trash2 className="h-4 w-4" /></Button>}
+        {url && <ActionIconButton kind="excluir" label="Remover foto" onClick={() => salvar(null)} />}
       </div>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-lg">

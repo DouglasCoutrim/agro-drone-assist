@@ -13,7 +13,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Wrench, Plus, Edit, Trash2, Loader2, Clock } from "lucide-react";
+import { Wrench, Plus, Loader2, Clock } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Tables } from "@/integrations/supabase/types";
@@ -116,10 +116,12 @@ export default function Servicos() {
   const [servicos, setServicos] = useState<Servico[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<Error | null>(null);
 
   const fetchServicos = useCallback(async () => {
     if (!organization?.id) return;
     setLoading(true);
+    setLoadError(null);
     try {
       let query = supabase
         .from("servicos")
@@ -144,8 +146,8 @@ export default function Servicos() {
       if (error) throw error;
       setServicos((data || []) as Servico[]);
       setTotal(count || 0);
-    } catch {
-      toast.error("Erro ao carregar serviços");
+    } catch (error) {
+      setLoadError(error instanceof Error ? error : new Error("Erro ao carregar serviços"));
     } finally {
       setLoading(false);
     }
@@ -445,10 +447,12 @@ export default function Servicos() {
           items={servicos}
           total={total}
           loading={loading}
-          error={null}
+          error={loadError}
+          onErrorRetry={fetchServicos}
           hasPermission={true}
           columns={COLUNAS}
           getRowId={(s) => s.id}
+          getRowLabel={(s) => s.descricao}
           page={page}
           pageSize={pageSize}
           onPageChange={setPage}
@@ -492,7 +496,7 @@ export default function Servicos() {
             onClick: () => setDialogOpen(true),
           }}
           emptyIcon={<Wrench className="h-8 w-8" />}
-          toastOnError
+          toastOnError={false}
         />
       </div>
     </MainLayout>

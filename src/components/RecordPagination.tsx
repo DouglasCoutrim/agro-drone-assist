@@ -30,80 +30,111 @@ export function RecordPagination({ total, page, pageSize, setPage, setPageSize }
 
   return (
     <div
-      className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3 text-xs text-muted-foreground"
+      className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-border px-4 py-3 text-xs text-muted-foreground"
       aria-label="Paginação de registros"
     >
-      <span>
+      <span className="min-w-0">
         Exibindo <span className="font-medium text-foreground">{first}</span>–
         <span className="font-medium text-foreground">{last}</span> de{' '}
         <span className="font-medium text-foreground">{total}</span> registros
       </span>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <Select
-          value={String(pageSize)}
-          onValueChange={(v) => {
-            setPageSize(Number(v));
-            setPage(1);
-          }}
+      <Select
+        value={String(pageSize)}
+        onValueChange={(v) => {
+          setPageSize(Number(v));
+          setPage(1);
+        }}
+      >
+        {/* h-8 é o desktop denso; o min-h-11 da base segura 44px no celular. */}
+        <SelectTrigger aria-label="Registros por página" className="h-8 w-[120px] shrink-0">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {[10, 20, 50].map((size) => (
+            <SelectItem key={size} value={String(size)}>
+              {size} por página
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+
+      {/* Celular: anterior/próxima com alvo de 44px e "Página X de Y",
+          sem fileira de números estourando a largura de 360px. */}
+      <div className="flex w-full items-center justify-between gap-2 sm:hidden">
+        <Button
+          variant="outline"
+          size="icon"
+          className="h-11 w-11 shrink-0"
+          aria-label="Página anterior"
+          title="Página anterior"
+          disabled={currentPage === 1}
+          onClick={() => setPage(currentPage - 1)}
         >
-          <SelectTrigger aria-label="Registros por página" className="h-8 w-[120px]">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {[10, 20, 50].map((size) => (
-              <SelectItem key={size} value={String(size)}>
-                {size} por página
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          <ChevronLeft />
+        </Button>
+        <span className="min-w-0 text-center tabular-nums" aria-live="polite">
+          Página <span className="font-medium text-foreground">{currentPage}</span> de{' '}
+          <span className="font-medium text-foreground">{pageCount}</span>
+        </span>
+        <Button
+          variant="outline"
+          size="icon"
+          className="h-11 w-11 shrink-0"
+          aria-label="Próxima página"
+          title="Próxima página"
+          disabled={currentPage === pageCount}
+          onClick={() => setPage(currentPage + 1)}
+        >
+          <ChevronRight />
+        </Button>
+      </div>
 
-        <div className="flex items-center gap-1">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8"
-            aria-label="Página anterior"
-            title="Página anterior"
-            disabled={currentPage === 1}
-            onClick={() => setPage(currentPage - 1)}
-          >
-            <ChevronLeft />
-          </Button>
+      {/* Desktop denso: páginas numeradas como antes. */}
+      <div className="hidden items-center gap-1 sm:flex">
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-8 w-8"
+          aria-label="Página anterior"
+          title="Página anterior"
+          disabled={currentPage === 1}
+          onClick={() => setPage(currentPage - 1)}
+        >
+          <ChevronLeft />
+        </Button>
 
-          {pageItems(currentPage, pageCount).map((item, index) =>
-            item === '…' ? (
-              <span key={`gap-${index}`} className="px-1 text-muted-foreground">
-                …
-              </span>
-            ) : (
-              <Button
-                key={item}
-                variant={item === currentPage ? 'default' : 'ghost'}
-                size="icon"
-                className={cn('h-8 w-8 text-xs tabular-nums', item === currentPage && 'font-semibold')}
-                aria-label={`Página ${item}`}
-                aria-current={item === currentPage ? 'page' : undefined}
-                onClick={() => setPage(item)}
-              >
-                {item}
-              </Button>
-            ),
-          )}
+        {pageItems(currentPage, pageCount).map((item, index) =>
+          item === '…' ? (
+            <span key={`gap-${index}`} className="px-1 text-muted-foreground">
+              …
+            </span>
+          ) : (
+            <Button
+              key={item}
+              variant={item === currentPage ? 'default' : 'ghost'}
+              size="icon"
+              className={cn('h-8 w-8 text-xs tabular-nums', item === currentPage && 'font-semibold')}
+              aria-label={`Página ${item}`}
+              aria-current={item === currentPage ? 'page' : undefined}
+              onClick={() => setPage(item)}
+            >
+              {item}
+            </Button>
+          ),
+        )}
 
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8"
-            aria-label="Próxima página"
-            title="Próxima página"
-            disabled={currentPage === pageCount}
-            onClick={() => setPage(currentPage + 1)}
-          >
-            <ChevronRight />
-          </Button>
-        </div>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-8 w-8"
+          aria-label="Próxima página"
+          title="Próxima página"
+          disabled={currentPage === pageCount}
+          onClick={() => setPage(currentPage + 1)}
+        >
+          <ChevronRight />
+        </Button>
       </div>
     </div>
   );

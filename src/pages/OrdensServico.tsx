@@ -15,7 +15,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Plus, Edit, FileText, Loader2, Eye, MessageCircle, Download, UserPlus, CreditCard, Clock, Wrench, CheckCircle2, XCircle, ChevronRight, Settings2, MoreHorizontal, Trash2, Printer, Check, SlidersHorizontal, Image } from "lucide-react";
+import { Plus, FileText, Loader2, MessageCircle, Download, UserPlus, CreditCard, Clock, Wrench, CheckCircle2, XCircle, ChevronRight, Settings2, MoreHorizontal, Trash2, Printer, Check, SlidersHorizontal, Image } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Tables, Enums } from "@/integrations/supabase/types";
@@ -147,6 +147,7 @@ export default function OrdensServico() {
   const [ordens, setOrdens] = useState<OrdemServico[]>([]);
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<Error | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
 
   const { canCreateOS, osUsed, osLimit, plan } = useUsageLimits();
@@ -323,7 +324,7 @@ export default function OrdensServico() {
   };
 
   const fetchData = async () => {
-    let didToast = false;
+    setLoadError(null);
     try {
       let ordensQuery = supabase
         .from("ordens_servico")
@@ -368,7 +369,7 @@ export default function OrdensServico() {
         const retryRes = await retry;
         if (retryRes.error) {
           console.error("Erro detalhado do Supabase (retry ordens_servico):", retryRes.error);
-          if (!didToast) { toast.error(getErrorMessage(retryRes.error)); didToast = true; }
+          setLoadError(new Error("Erro ao carregar ordens de serviço: " + getErrorMessage(retryRes.error)));
         } else {
           setOrdens(retryRes.data || []);
         }
@@ -378,13 +379,13 @@ export default function OrdensServico() {
 
       if (clientesRes.error) {
         console.error("Erro detalhado do Supabase (clientes):", clientesRes.error);
-        if (!didToast) { toast.error(getErrorMessage(clientesRes.error)); didToast = true; }
+        setLoadError((prev) => prev ?? new Error("Erro ao carregar clientes: " + getErrorMessage(clientesRes.error)));
       } else {
         setClientes(clientesRes.data || []);
       }
     } catch (err) {
       console.error("Erro detalhado do Supabase:", err);
-      if (!didToast) toast.error(getErrorMessage(err));
+      setLoadError(new Error("Erro ao carregar ordens de serviço: " + getErrorMessage(err)));
     } finally {
       setLoading(false);
     }
@@ -1240,10 +1241,12 @@ export default function OrdensServico() {
       ),
     },
     {
+      // Sem sortable: "cliente" não é coluna de ordens_servico e ordenar
+      // por ele quebrava a consulta; ordenar por cliente_id (UUID) não
+      // ordena por nome. Resíduo registrado no AGENTS.md (Lote 2 UX).
       key: "cliente",
       label: "Cliente",
       width: "w-[240px]",
-      sortable: true,
       render: (os) => (
         <div>
           <p className="font-medium text-sm truncate" title={os.clientes?.nome || "—"}>{os.clientes?.nome || "—"}</p>
@@ -1297,12 +1300,12 @@ export default function OrdensServico() {
   const rowActionsOS = [
     {
       label: "Ver detalhes",
-      icon: Eye,
+      kind: "ver" as const,
       onClick: handleView,
     },
     {
       label: "Editar OS",
-      icon: Edit,
+      kind: "editar" as const,
       onClick: (os: OrdemServico) => {
         if (!canEdit) { toast.error(readOnlyOsMessage); return; }
         if (!canUserManageOS(os, user?.id, isAdmin)) { toast.error("Você só pode editar OSs designadas a você."); return; }
@@ -1312,23 +1315,23 @@ export default function OrdensServico() {
     },
     {
       label: "Enviar WhatsApp",
-      icon: MessageCircle,
+      kind: "whatsapp" as const,
       onClick: (os: OrdemServico) => { setViewingOS(os); handleWhatsAppTemplate("statusUpdate"); },
     },
     {
       label: "Imprimir OS",
-      icon: Printer,
+      kind: "imprimir" as const,
       onClick: (os: OrdemServico) => { setViewingOS(os); setTimeout(handlePrintOS, 100); },
     },
     {
       label: "Imprimir etiqueta",
-      icon: Printer,
+      kind: "imprimir" as const,
       onClick: handlePrintEtiqueta,
     },
     ...(isAdmin ? [{
       label: "Deletar OS",
       variant: "destructive" as const,
-      icon: Trash2,
+      kind: "excluir" as const,
       onClick: handleDeleteOS,
       requiresConfirmation: true,
       confirmationTitle: (os: OrdemServico) => `Deletar OS ${formatOSNumber(os.numero)}?`,
@@ -1413,7 +1416,7 @@ export default function OrdensServico() {
         <PremiumCard delay={200}>
           <div className="p-4 border-b border-border">
             <div className="flex flex-wrap gap-2 items-center">
-              <select data-tour="os-filtros" aria-label="Filtrar por técnico" className="h-9 rounded-md border border-border bg-background px-2 text-xs" value={typeof filters.tecnico === "string" && filters.tecnico ? filters.tecnico : "todos"} onChange={(e) => setFilters({ ...filters, tecnico: e.target.value })}>
+              <select data-tour="os-filtros" aria-label="Filtrar por técnico" className="min-h-11 rounded-md border border-border bg-background px-2 text-base md:h-9 md:min-h-0 md:text-xs" value={typeof filters.tecnico === "string" && filters.tecnico ? filters.tecnico : "todos"} onChange={(e) => setFilters({ ...filters, tecnico: e.target.value })}>
                 <option value="todos">Todos os técnicos</option>
                 <option value="meus">Minhas OS</option>
                 {tecnicos.map((t: any) => <option key={t.id} value={t.id}>{t.nome}</option>)}
@@ -1422,7 +1425,7 @@ export default function OrdensServico() {
                 value={typeof filters.status === "string" && filters.status ? filters.status : "todas"}
                 onValueChange={(v) => setFilters({ ...filters, status: v })}
               >
-                <SelectTrigger className="h-9 w-[140px]"><SelectValue placeholder="Status" /></SelectTrigger>
+                <SelectTrigger className="min-h-11 w-[140px] text-base sm:min-h-11 md:h-9 md:min-h-0 md:text-xs"><SelectValue placeholder="Status" /></SelectTrigger>
                 <SelectContent>
                   {STATUS_FILTERS.map(f => <SelectItem key={f.key} value={f.key}>{f.label}</SelectItem>)}
                 </SelectContent>
@@ -1433,14 +1436,16 @@ export default function OrdensServico() {
             const RecordListOS = RecordList<OrdemServico>;
             return (
               <RecordListOS
-                searchPlaceholder="Filtrar por número, cliente ou defeito..."
+                searchPlaceholder="Filtrar por número da OS..."
                 items={ordens}
                 total={ordens.length}
                 loading={loading}
-                error={null}
+                error={loadError}
+                onErrorRetry={fetchData}
                 hasPermission={true}
                 columns={COLUNAS_OS}
                 getRowId={(o) => o.id}
+                getRowLabel={(o) => `OS ${formatOSNumber(o.numero)}${o.clientes?.nome ? ` de ${o.clientes.nome}` : ""}`}
                 page={page}
                 pageSize={pageSize}
                 onPageChange={setPage}
@@ -1502,7 +1507,7 @@ export default function OrdensServico() {
                     resetForm(); setDialogOpen(true);
                   },
                 }}
-                toastOnError
+                toastOnError={false}
               />
             );
           })()}

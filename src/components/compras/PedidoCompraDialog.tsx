@@ -233,7 +233,7 @@ export function PedidoCompraDialog({ open, onOpenChange, pedido, itensPedido, es
                 <Input type="number" min={1} className="h-8 w-20" disabled={!editavel(l)} value={l.quantidade}
                   onChange={(e) => setLinhas((p) => p.map((x) => x.key === l.key ? { ...x, quantidade: Number(e.target.value) } : x))} aria-label="Quantidade" />
                 <Button type="button" variant="ghost" size="icon" className="h-8 w-8" disabled={!editavel(l)} title="Remover item"
-                  onClick={() => setLinhas((p) => p.filter((x) => x.key !== l.key))}><Trash2 className="h-4 w-4" /></Button>
+                  onClick={() => setLinhas((p) => p.filter((x) => x.key !== l.key))}><Trash2 className="h-4 w-4 text-destructive" /></Button>
               </div>
             ))}
           </div>
@@ -243,7 +243,7 @@ export function PedidoCompraDialog({ open, onOpenChange, pedido, itensPedido, es
         <DialogFooter className="gap-2">
           {temRascunho && <Button variant="ghost" onClick={descartarRascunho}>Descartar rascunho</Button>}
           <Button variant="outline" onClick={() => { if (temRascunho) toast.info("Rascunho guardado. Ao abrir de novo, ele volta."); onOpenChange(false); }}>Fechar</Button>
-          {pedido && <Button variant="ghost" onClick={excluirPedido}><Trash2 className="mr-1 h-4 w-4" />Excluir pedido</Button>}
+          {pedido && <Button variant="ghost" className="text-destructive hover:text-destructive" onClick={excluirPedido}><Trash2 className="mr-1 h-4 w-4 text-destructive" />Excluir pedido</Button>}
           <Button onClick={salvar} disabled={saving || !pronto}>{saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{pedido ? "Salvar pedido" : "Enviar pedido"}</Button>
         </DialogFooter>
       </DialogContent>

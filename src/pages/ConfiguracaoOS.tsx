@@ -2,6 +2,7 @@ import { useState } from "react";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
+import { ActionIconButton } from "@/components/ui/action-icon-button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -14,7 +15,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { toast } from "sonner";
 import { useConfirm } from "@/hooks/useConfirm";
 import {
-  Loader2, Plus, Pencil, Trash2, ChevronUp, ChevronDown, ListChecks,
+  Loader2, Plus, Pencil, ChevronUp, ChevronDown, ListChecks,
   Boxes, CheckCircle2, ClipboardList, ShieldAlert, X
 } from "lucide-react";
 import { useChecklistConfig, DB_ENUM_OPCOES } from "@/hooks/useChecklistConfig";
@@ -244,9 +245,7 @@ export default function ConfiguracaoOS() {
                       <Button size="sm" variant="outline" onClick={() => openEditTipo(t.id)}>
                         <Pencil className="h-4 w-4 mr-1" /> Editar
                       </Button>
-                      <Button size="sm" variant="ghost" onClick={() => handleDeleteTipo(t.id)}>
-                        <Trash2 className="h-4 w-4 text-destructive" />
-                      </Button>
+                      <ActionIconButton kind="excluir" label={`Excluir tipo ${t.label}`} onClick={() => handleDeleteTipo(t.id)} />
                     </div>
                   </CardContent>
                 </Card>
@@ -403,12 +402,8 @@ export default function ConfiguracaoOS() {
                           {item.obrigatorio ? "Obrigatório" : "Opcional"}
                         </p>
                       </div>
-                      <Button size="sm" variant="ghost" onClick={() => setEditingItem({ id: item.id, label: item.label, obrigatorio: item.obrigatorio })}>
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                      <Button size="sm" variant="ghost" onClick={() => handleDeleteItem(item.id)}>
-                        <Trash2 className="h-4 w-4 text-destructive" />
-                      </Button>
+                      <ActionIconButton kind="editar" label={`Editar item ${item.label}`} onClick={() => setEditingItem({ id: item.id, label: item.label, obrigatorio: item.obrigatorio })} />
+                      <ActionIconButton kind="excluir" label={`Excluir item ${item.label}`} onClick={() => handleDeleteItem(item.id)} />
                     </>
                   )}
                 </div>

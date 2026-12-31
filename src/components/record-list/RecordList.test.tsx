@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { render, screen, fireEvent, cleanup, within } from "@testing-library/react";
+import { Trash2 } from "lucide-react";
 import { RecordList } from "./RecordList";
 import { ConfirmProvider } from "@/hooks/useConfirm";
 import type { RecordColumn, RecordListProps } from "@/lib/record-list.types";
@@ -53,6 +54,9 @@ const renderRecordList = (props: Partial<RecordListProps<Item>>) => {
       selectedIds={props.selectedIds}
       onSelectionChange={props.onSelectionChange}
       mobilePrimaryAction={props.mobilePrimaryAction}
+      onErrorRetry={props.onErrorRetry}
+      getRowLabel={props.getRowLabel}
+      selectAllEnabled={props.selectAllEnabled}
       emptyMessage="Nenhum registro encontrado"
       searchPlaceholder={props.searchPlaceholder}
       hideSearch={props.hideSearch}
@@ -90,7 +94,7 @@ describe("RecordList", () => {
   });
 
   it("exibe estado de erro", () => {
-    renderRecordList({ error: new Error("Falha ao carregar") });
+    renderRecordList({ items: [], total: 0, error: new Error("Falha ao carregar") });
     expect(screen.getByText(/não foi possível carregar/i)).toBeInTheDocument();
   });
 
@@ -122,16 +126,16 @@ describe("RecordList", () => {
   it("chama onSortChange ao clicar no cabeçalho ordenável", () => {
     const onSortChange = vi.fn();
     renderRecordList({ onSortChange });
-    const header = screen.getByText("Nome");
-    fireEvent.click(header.closest("th")!);
+    const header = screen.getByRole("button", { name: "Ordenar por Nome" });
+    expect(header.tagName).toBe("BUTTON");
+    fireEvent.click(header);
     expect(onSortChange).toHaveBeenCalledWith("nome", "asc");
   });
 
   it("inverte a ordenação ao clicar novamente no mesmo cabeçalho", () => {
     const onSortChange = vi.fn();
     renderRecordList({ sort: "nome", sortDir: "asc", onSortChange });
-    const header = screen.getByText("Nome");
-    fireEvent.click(header.closest("th")!);
+    fireEvent.click(screen.getByRole("button", { name: "Ordenar por Nome" }));
     expect(onSortChange).toHaveBeenCalledWith("nome", "desc");
   });
 
@@ -221,5 +225,142 @@ describe("RecordList", () => {
     });
     expect(screen.getByText("Item A")).toBeInTheDocument();
     expect(screen.getByText("Com CPF/CNPJ")).toBeInTheDocument();
+  });
+
+  it("toolbar e busca preservadas em loading e em erro", () => {
+    const { unmount } = renderRecordList({ loading: true, search: "Item A" });
+    expect(screen.getByPlaceholderText(/filtrar/i)).toHaveValue("Item A");
+    expect(screen.getByRole("status", { name: /carregando/i })).toBeInTheDocument();
+    unmount();
+    renderRecordList({ items: [], total: 0, error: new Error("x"), search: "Item B", onErrorRetry: vi.fn() });
+    expect(screen.getByPlaceholderText(/filtrar/i)).toHaveValue("Item B");
+    expect(screen.getByRole("alert")).toHaveTextContent(/não foi possível carregar/i);
+  });
+
+  it("retry que falha continua mostrando o erro (sem esconder o estado)", () => {
+    const onErrorRetry = vi.fn();
+    renderRecordList({ items: [], total: 0, error: new Error("x"), onErrorRetry });
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    expect(onErrorRetry).toHaveBeenCalledTimes(1);
+    // a carga continua em erro: o estado não some nem vira lista vazia
+    expect(screen.getByRole("alert")).toHaveTextContent(/não foi possível carregar/i);
+    expect(screen.queryByText("Nenhum registro encontrado")).not.toBeInTheDocument();
+  });
+
+  it("erro com itens mostra faixa com retry sem apagar a lista", () => {
+    const onErrorRetry = vi.fn();
+    renderRecordList({ error: new Error("x"), onErrorRetry });
+    expect(screen.getByRole("alert")).toHaveTextContent(/não foi possível atualizar/i);
+    expect(screen.getByText("Item A")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    expect(onErrorRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it("busca com alvo de 44, fonte base no celular e botão limpar de 44", () => {
+    const onSearchChange = vi.fn();
+    renderRecordList({ search: "Item", onSearchChange });
+    const input = screen.getByPlaceholderText(/filtrar/i);
+    expect(input.className).toContain("min-h-11");
+    expect(input.className).toContain("text-base");
+    const limpar = screen.getByRole("button", { name: "Limpar busca" });
+    expect(limpar.className).toContain("h-11");
+    expect(limpar.className).toContain("w-11");
+    fireEvent.click(limpar);
+    expect(onSearchChange).toHaveBeenCalledWith("");
+    expect(input).toHaveValue("");
+  });
+
+  it("ordenação no celular por select abaixo de md", () => {
+    const onSortChange = vi.fn();
+    renderRecordList({ onSortChange });
+    const select = screen.getByLabelText("Ordenar lista");
+    expect(select.closest("label")?.className).toContain("md:hidden");
+    expect(select.className).toContain("min-h-11");
+    fireEvent.change(select, { target: { value: "nome:desc" } });
+    expect(onSortChange).toHaveBeenCalledWith("nome", "desc");
+  });
+
+  it("cartão mobile: principal + até 2 ícones + Mais ações", () => {
+    renderRecordList({
+      mobileCard: (item) => <div><strong>{item.nome}</strong></div>,
+      rowActions: [
+        { label: "Ver", kind: "ver", onClick: vi.fn() },
+        { label: "Editar", kind: "editar", onClick: vi.fn() },
+        { label: "Imprimir", kind: "imprimir", onClick: vi.fn() },
+        { label: "Duplicar", kind: "duplicar", onClick: vi.fn() },
+        { label: "Excluir", kind: "excluir", variant: "destructive", onClick: vi.fn() },
+      ],
+    });
+    const cartao = within(screen.getByLabelText("Lista em cartões")).getAllByRole("listitem")[0];
+    expect(within(cartao).getByRole("button", { name: "Ver" })).toHaveTextContent("Ver");
+    expect(within(cartao).getByRole("button", { name: "Editar" })).toBeInTheDocument();
+    expect(within(cartao).getByRole("button", { name: "Imprimir" })).toBeInTheDocument();
+    // o resto não vira ícone apertado: vai para o menu
+    expect(within(cartao).queryByRole("button", { name: "Duplicar" })).not.toBeInTheDocument();
+    expect(within(cartao).queryByRole("button", { name: "Excluir" })).not.toBeInTheDocument();
+    const mais = within(cartao).getByRole("button", { name: "Mais ações" });
+    expect(mais.className).toContain("h-11");
+    expect(mais.className).toContain("w-11");
+  });
+
+  it("seleção da página no celular e rótulo legível da linha (getRowLabel)", () => {
+    const onSelectionChange = vi.fn();
+    renderRecordList({
+      mobileCard: (item) => <div><strong>{item.nome}</strong></div>,
+      bulkActions: [{ label: "Exportar", onClick: vi.fn() }],
+      selectedIds: new Set<string>(),
+      onSelectionChange,
+      getRowLabel: (item) => item.nome,
+    });
+    expect(screen.getAllByRole("checkbox", { name: "Selecionar Item A" }).length).toBeGreaterThan(0);
+    const pagina = screen.getByRole("checkbox", { name: "Selecionar página" });
+    expect(pagina.closest("label")?.className).toContain("min-h-11");
+    fireEvent.click(pagina);
+    expect(onSelectionChange).toHaveBeenCalledWith(new Set(["1", "2", "3"]));
+  });
+
+  it("checkbox do desktop tem área de toque de 44", () => {
+    renderRecordList({
+      bulkActions: [{ label: "Exportar", onClick: vi.fn() }],
+      selectedIds: new Set<string>(),
+      onSelectionChange: vi.fn(),
+      getRowLabel: (item) => item.nome,
+    });
+    const todos = screen.getByRole("checkbox", { name: "Selecionar todos" });
+    expect(todos.closest("label")?.className).toContain("h-11");
+    expect(todos.closest("label")?.className).toContain("w-11");
+    const linha = screen.getByRole("checkbox", { name: "Selecionar Item A" });
+    expect(linha.closest("label")?.className).toContain("h-11");
+    expect(linha.closest("label")?.className).toContain("w-11");
+  });
+
+  it("ações em massa com botões de 44 e quebra de linha", () => {
+    renderRecordList({
+      bulkActions: [
+        { label: "Exportar selecionados", onClick: vi.fn() },
+        { label: "Excluir selecionados", variant: "destructive", onClick: vi.fn() },
+      ],
+      selectedIds: new Set(["1"]),
+      onSelectionChange: vi.fn(),
+    });
+    const exportar = screen.getByRole("button", { name: /exportar selecionados/i });
+    expect(exportar.className).toContain("min-h-11");
+    expect(exportar.className).toContain("sm:min-h-11");
+    expect(exportar.closest("div.flex-wrap")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Limpar seleção" }).className).toContain("min-h-11");
+  });
+
+  it("ação legada destrutiva (sem kind) é vermelha no celular e no desktop", () => {
+    renderRecordList({
+      mobileCard: (item) => <div><strong>{item.nome}</strong></div>,
+      rowActions: [
+        { label: "Ver", kind: "ver", onClick: vi.fn() },
+        { label: "Apagar", icon: Trash2, variant: "destructive", onClick: vi.fn() },
+      ],
+    });
+    const botoes = screen.getAllByRole("button", { name: "Apagar" });
+    // cartão mobile + linha do desktop
+    expect(botoes.length).toBeGreaterThanOrEqual(2);
+    botoes.forEach((b) => expect(b.className).toContain("text-destructive"));
   });
 });

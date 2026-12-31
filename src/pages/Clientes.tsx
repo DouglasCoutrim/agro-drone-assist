@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogSection, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Users, Search, Plus, Phone, Mail, MapPin, User, Building, Edit, Trash2, Loader2, Eye, Pencil } from "lucide-react";
+import { Users, Search, Plus, Phone, Mail, MapPin, User, Building, Loader2, Pencil } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Tables } from "@/integrations/supabase/types";
@@ -143,10 +143,12 @@ export default function Clientes() {
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<Error | null>(null);
 
   const fetchClientes = useCallback(async () => {
     if (!organization?.id) return;
     setLoading(true);
+    setLoadError(null);
     try {
       let query = supabase
         .from("clientes")
@@ -172,8 +174,8 @@ export default function Clientes() {
       if (error) throw error;
       setClientes((data || []) as Cliente[]);
       setTotal(count || 0);
-    } catch {
-      toast.error("Erro ao carregar clientes");
+    } catch (error) {
+      setLoadError(new Error("Erro ao carregar clientes: " + getErrorMessage(error)));
     } finally {
       setLoading(false);
     }
@@ -474,10 +476,12 @@ export default function Clientes() {
                 items={clientes}
                 total={total}
                 loading={loading}
-                error={null}
+                error={loadError}
+                onErrorRetry={fetchClientes}
                 hasPermission={true}
                 columns={COLUNAS}
                 getRowId={(c) => c.id}
+                getRowLabel={(c) => c.nome}
                 page={page}
                 pageSize={pageSize}
                 onPageChange={setPage}
@@ -533,7 +537,7 @@ export default function Clientes() {
                   onClick: () => setDialogOpen(true),
                 }}
                 emptyIcon={<Users className="h-8 w-8" />}
-                toastOnError
+                toastOnError={false}
               />
             );
           })()}

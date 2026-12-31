@@ -222,7 +222,7 @@ export default function Patrimonio({ meu = false }: { meu?: boolean }) {
                   {isAdmin && <>
                     <Button size="sm" variant="outline" onClick={() => setEntrega({ item: i, tecnico: i.tecnico_atual_id || "none", status: "disponivel" })} aria-label="Entregar ou devolver"><ArrowRightLeft className="h-4 w-4" /></Button>
                     <Button size="sm" variant="outline" onClick={() => setForm({ ...i, valor_referencia: String(i.valor_referencia ?? ""), vida_util_meses: String(i.vida_util_meses), valor_residual_pct: String(i.valor_residual_pct) })} aria-label="Editar"><Pencil className="h-4 w-4" /></Button>
-                    <Button size="sm" variant="outline" onClick={() => excluir(i)} aria-label="Excluir"><Trash2 className="h-4 w-4" /></Button>
+                    <Button size="sm" variant="outline" onClick={() => excluir(i)} aria-label="Excluir"><Trash2 className="h-4 w-4 text-destructive" /></Button>
                   </>}
                 </div>
               </CardContent></Card>

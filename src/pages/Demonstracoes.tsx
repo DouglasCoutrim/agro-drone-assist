@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { gerarDocumentoPadrao, loadImageAsDataUrl } from "@/lib/pdf-padrao";
-import { Plus, FileDown, CheckCircle2, Undo2, Banknote, Search, Loader2, Package, Trash2 } from "lucide-react";
+import { Plus, FileDown, CheckCircle2, Undo2, Banknote, Search, Loader2, Package } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/hooks/useOrganization";
 import { useAuth } from "@/hooks/useAuth";
@@ -10,6 +10,7 @@ import { MainLayout } from "@/components/layout/MainLayout";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PainelOrdenavel } from "@/components/layout/PainelOrdenavel";
 import { Button } from "@/components/ui/button";
+import { ActionIconButton } from "@/components/ui/action-icon-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -243,7 +244,7 @@ export default function Demonstracoes() {
                   <div key={i.id} className="rounded-md bg-muted/40 p-2">
                     <div className="flex items-center gap-2">
                       <p className="min-w-0 flex-1 truncate text-sm font-medium">{idx + 1}. {i.descricao}</p>
-                      <Button size="icon" variant="ghost" title="Remover item" onClick={() => setItens(itens.filter((p) => p.id !== i.id))}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                      <ActionIconButton kind="excluir" label="Remover item" onClick={() => setItens(itens.filter((p) => p.id !== i.id))} />
                     </div>
                     <div className="mt-1.5 flex items-center gap-2">
                       <Input type="number" min="1" max={i.estoque} className="w-20" value={i.qtd}

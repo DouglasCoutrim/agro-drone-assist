@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, FileDown, Send, Trash2, ShoppingBag, Pencil, ClipboardList, Eye, Ban, X } from "lucide-react";
+import { Plus, FileDown, Send, ShoppingBag, ClipboardList, Ban, X } from "lucide-react";
 import { loadImageAsDataUrl } from "@/lib/pdf-padrao";
 import { useConfirm } from "@/hooks/useConfirm";
 import { PedidoCompraDialog, SETORES, setorLabel } from "@/components/compras/PedidoCompraDialog";
@@ -10,6 +10,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
+import { ActionIconButton } from "@/components/ui/action-icon-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -253,7 +254,7 @@ export default function PedidosCompra() {
                       <p className="text-xs text-muted-foreground">{new Date(p.created_at).toLocaleDateString("pt-BR")} · {its.length} item(ns){pend !== its.length ? ` · ${pend} pendente(s)` : ""}</p>
                     </div>
                     <Badge variant="secondary">{setorLabel(p.setor)}</Badge>
-                    {pode && <Button size="icon" variant="ghost" title="Editar pedido"><Pencil className="h-4 w-4" /></Button>}
+                    {pode && <ActionIconButton kind="editar" label="Editar pedido" />}
                   </CardContent>
                 </Card>
               );
@@ -287,7 +288,7 @@ export default function PedidosCompra() {
                         <SelectContent><SelectItem value={SEM}>{s.fornecedor_nome ? `${s.fornecedor_nome} (não cadastrado)` : "Sem fornecedor"}</SelectItem>{fornecedores.map((f: any) => <SelectItem key={f.id} value={f.id}>{f.nome}</SelectItem>)}</SelectContent>
                       </Select>
                     ) : <span className="text-sm text-muted-foreground">{fornNome(s) || "Sem fornecedor"}</span>}
-                    {(isAdmin || s.solicitado_por === user?.id) && <Button variant="ghost" size="icon" title="Excluir solicitação" onClick={() => excluir(s.id)}><Trash2 className="h-4 w-4" /></Button>}
+                    {(isAdmin || s.solicitado_por === user?.id) && <ActionIconButton kind="excluir" label="Excluir solicitação" onClick={() => excluir(s.id)} />}
                   </div>
                 ))}
               </CardContent>
@@ -313,11 +314,11 @@ export default function PedidosCompra() {
                   <div className="flex-1"><p className="font-medium">Cotação nº {c.numero} — {c.fornecedor_nome || "Sem fornecedor"}</p><p className="text-xs text-muted-foreground">{new Date(c.created_at).toLocaleDateString("pt-BR")} · {n} item(ns)</p></div>
                   <Badge variant={c.status === "cancelada" ? "destructive" : "outline"}>{c.status === "aberta" ? "Aberta" : c.status === "comprada" ? "Comprada" : "Cancelada"}</Badge>
                   <div className="flex flex-wrap gap-1" onClick={(e) => e.stopPropagation()}>
-                    <Button size="icon" variant="ghost" title="Ver / editar" onClick={() => abrirCotacao(c)}><Eye className="h-4 w-4" /></Button>
-                    <Button size="icon" variant="ghost" title="Baixar PDF" onClick={() => pdfCotacao(c)}><FileDown className="h-4 w-4" /></Button>
+                    <ActionIconButton kind="ver" label="Ver / editar" onClick={() => abrirCotacao(c)} />
+                    <ActionIconButton kind="baixar" label="Baixar PDF" onClick={() => pdfCotacao(c)} />
                     {isAdmin && c.status === "aberta" && <Button size="sm" onClick={() => mudarCotacao(c, "comprada")}>Marcar comprada</Button>}
-                    {isAdmin && c.status === "aberta" && <Button size="icon" variant="ghost" title="Cancelar cotação" onClick={() => cancelarCotacao(c)}><Ban className="h-4 w-4" /></Button>}
-                    {isAdmin && <Button size="icon" variant="ghost" title="Excluir cotação" onClick={() => excluirCotacao(c)}><Trash2 className="h-4 w-4" /></Button>}
+                    {isAdmin && c.status === "aberta" && <ActionIconButton kind="cancelar" label="Cancelar cotação" onClick={() => cancelarCotacao(c)} />}
+                    {isAdmin && <ActionIconButton kind="excluir" label="Excluir cotação" onClick={() => excluirCotacao(c)} />}
                   </div>
                 </CardContent></Card>
               );
@@ -366,7 +367,7 @@ export default function PedidosCompra() {
           <DialogFooter className="flex-wrap gap-2">
             {cotAberta && <Button variant="outline" onClick={() => pdfCotacao(cotAberta)}><FileDown className="mr-1 h-4 w-4" />PDF</Button>}
             {isAdmin && cotAberta?.status === "aberta" && <Button variant="ghost" onClick={() => cancelarCotacao(cotAberta)}><Ban className="mr-1 h-4 w-4" />Cancelar cotação</Button>}
-            {isAdmin && cotAberta && <Button variant="ghost" onClick={() => excluirCotacao(cotAberta)}><Trash2 className="mr-1 h-4 w-4" />Excluir</Button>}
+            {isAdmin && cotAberta && <Button variant="ghost" className="text-destructive hover:text-destructive" onClick={() => excluirCotacao(cotAberta)}>Excluir</Button>}
             {isAdmin && cotAberta?.status === "aberta" && <Button onClick={salvarCotacao}>Salvar alterações</Button>}
           </DialogFooter>
         </DialogContent>

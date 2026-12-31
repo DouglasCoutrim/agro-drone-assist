@@ -36,7 +36,7 @@ import {
 } from "@/components/ui/select";
 import {
   Plus, Package, DollarSign, CreditCard, FileText, Search,
-  Edit, Trash2, Loader2, Eye, ChevronDown, Truck, User,
+  Trash2, Loader2, Eye, ChevronDown, Truck, User,
   FileCheck, XCircle, AlertTriangle, Download, RefreshCw, MessageCircle, Pencil, Ban } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -576,15 +576,15 @@ export default function Vendas() {
                                 onClear={() => handleItemChange(idx, "produto_id", "manual")}
                               />
                             </div>
-                            <Button type="button" variant="ghost" size="sm" className="h-6 shrink-0 px-1.5 text-[11px] text-destructive/80 hover:text-destructive" onClick={() => handleRemoveItem(idx)}><Trash2 className="mr-0.5 h-[18px] w-[18px] text-destructive" />Remover</Button>
+                            <Button type="button" variant="ghost" size="sm" aria-label={`Remover item ${idx + 1}`} className="h-11 min-h-11 shrink-0 px-2 text-xs text-destructive/80 hover:text-destructive md:h-6 md:min-h-0 md:px-1.5 md:text-[11px]" onClick={() => handleRemoveItem(idx)}><Trash2 className="mr-0.5 h-[18px] w-[18px] text-destructive" />Remover</Button>
                           </div>
-                          <div className="grid grid-cols-[32%_14%_20%_14%_1fr] gap-1 items-center">
-                            <Input value={item.nome_produto} onChange={(e) => handleItemChange(idx, "nome_produto", e.target.value)} placeholder="Nome do item" className="h-7 w-full min-w-0 px-1.5 text-[11px]" />
-                            <NumberInput value={item.quantidade} onChange={(v) => handleItemChange(idx, "quantidade", itemDeEstoque(item.produto_id) ? Math.max(1, Math.round(v)) : v)} step={itemDeEstoque(item.produto_id) ? 1 : 0.001} min={itemDeEstoque(item.produto_id) ? 1 : 0.001} placeholder="Qtd" className="h-7 w-full min-w-0 px-1.5 text-[11px] text-center" />
+                          <div className="grid grid-cols-2 items-center gap-2 md:grid-cols-[32%_14%_20%_14%_1fr] md:gap-1">
+                            <Input value={item.nome_produto} onChange={(e) => handleItemChange(idx, "nome_produto", e.target.value)} placeholder="Nome do item" aria-label={`Nome do item ${idx + 1}`} className="col-span-2 h-11 w-full min-w-0 px-2 text-base md:col-span-1 md:h-7 md:px-1.5 md:text-[11px]" />
+                            <NumberInput value={item.quantidade} onChange={(v) => handleItemChange(idx, "quantidade", itemDeEstoque(item.produto_id) ? Math.max(1, Math.round(v)) : v)} step={itemDeEstoque(item.produto_id) ? 1 : 0.001} min={itemDeEstoque(item.produto_id) ? 1 : 0.001} placeholder="Qtd" aria-label={`Quantidade do item ${idx + 1}`} className="h-11 w-full min-w-0 px-2 text-center text-base md:h-7 md:px-1.5 md:text-[11px]" />
                             {/* Preço editável para todos os itens (catálogo ou manual) */}
-                                                        <NumberInput value={item.preco_unitario} onChange={(v) => handleItemChange(idx, "preco_unitario", v)} step={0.01} min={0} placeholder="Preço unit." title="Preço unitário" className="h-7 w-full min-w-0 px-1.5 text-[11px] text-right" />
-                            <NumberInput value={item.desconto_percentual} onChange={(v) => handleItemChange(idx, "desconto_percentual", v)} step={0.1} min={0} max={tetoDesconto(item.desconto_maximo_percentual)} placeholder="Desc %" title={`Desconto máximo: ${tetoDesconto(item.desconto_maximo_percentual)}%`} className="h-7 w-full min-w-0 px-1.5 text-[11px] text-center" />
-                            <div className="h-7 flex items-center justify-end truncate px-1 text-[11px] font-semibold text-primary">{formatCurrency(item.valor_total)}</div>
+                                                        <NumberInput value={item.preco_unitario} onChange={(v) => handleItemChange(idx, "preco_unitario", v)} step={0.01} min={0} placeholder="Preço unit." title="Preço unitário" aria-label={`Preço unitário do item ${idx + 1}`} className="h-11 w-full min-w-0 px-2 text-right text-base md:h-7 md:px-1.5 md:text-[11px]" />
+                            <NumberInput value={item.desconto_percentual} onChange={(v) => handleItemChange(idx, "desconto_percentual", v)} step={0.1} min={0} max={tetoDesconto(item.desconto_maximo_percentual)} placeholder="Desc %" title={`Desconto máximo: ${tetoDesconto(item.desconto_maximo_percentual)}%`} aria-label={`Desconto percentual do item ${idx + 1}`} className="h-11 w-full min-w-0 px-2 text-center text-base md:h-7 md:px-1.5 md:text-[11px]" />
+                            <div className="flex h-11 min-w-0 items-center justify-end break-words px-1 text-right text-sm font-semibold text-primary md:h-7 md:text-[11px]">{formatCurrency(item.valor_total)}</div>
                           </div>
                           {item.desconto_valor > 0 && <p className="text-[10px] text-muted-foreground text-right">Desconto: - {formatCurrency(item.desconto_valor)} ({item.desconto_percentual}%)</p>}
                         </div>
@@ -735,7 +735,7 @@ export default function Vendas() {
                   placeholder="Filtrar por venda, cliente, CPF/CNPJ..." aria-label="Filtrar vendas nesta lista"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  className="pl-9"
+                  className="pl-9 min-h-11 text-base md:text-sm"
                 />
               </div>
             </div>
@@ -745,12 +745,12 @@ export default function Vendas() {
               columns={[
                 { key: "numero", label: "Número", width: "w-[110px]" },
                 { key: "data_venda", label: "Data", width: "w-[100px]" },
-                { key: "cliente_nome", label: "Cliente", width: "flex-1" },
-                { key: "valor_total", label: "Total", width: "w-[120px]", align: "right" as const },
+                { key: "cliente_nome", label: "Cliente", width: "flex-1", mobileRole: "summary" as const },
+                { key: "valor_total", label: "Total", width: "w-[120px]", align: "right" as const, mobileRole: "summary" as const },
                 { key: "forma_pagamento", label: "Pagamento", width: "w-[100px]" },
-                { key: "status_pagamento", label: "Status", width: "w-[100px]", align: "center" as const },
+                { key: "status_pagamento", label: "Status", width: "w-[100px]", align: "center" as const, mobileRole: "summary" as const },
                 { key: "nf_numero", label: "NF-e", width: "w-[100px]" },
-                { key: "acoes", label: "Ações", width: "w-[300px]" },
+                { key: "acoes", label: "Ações", width: "w-[300px]", mobileRole: "action" as const },
               ]}
               renderCell={(item, key) => {
                 if (key === "data_venda") return <span>{formatDate(item.data_venda)}</span>;
@@ -783,24 +783,29 @@ export default function Vendas() {
                 if (key === "acoes") {
                   return (
                     <div className="flex gap-1 justify-end" onClick={(e) => e.stopPropagation()}>
-                      <Button variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => setViewingVenda(item)}><Eye className="mr-1 h-[18px] w-[18px]" />Ver</Button>
-                      <Button variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => handleEditVenda(item)}><Pencil className="mr-1 h-[18px] w-[18px]" />Editar</Button>
+                      <Button variant="ghost" size="sm" className="px-2 text-xs" onClick={() => setViewingVenda(item)}><Eye className="mr-1 h-[18px] w-[18px]" />Ver</Button>
+                      <Button variant="ghost" size="sm" className="px-2 text-xs" onClick={() => handleEditVenda(item)}><Pencil className="mr-1 h-[18px] w-[18px]" />Editar</Button>
                       {!item.nf_numero && item.status_pagamento !== "cancelado" && (item as any).nfe_dados?.emitir_nota === true && (
-                        <Button variant="ghost" size="sm" className="h-8 px-2 text-xs text-blue-600" onClick={() => handleEmitirNFe(item.id)}><FileText className="mr-1 h-4 w-4" />Emitir NF-e</Button>
+                        <Button variant="ghost" size="sm" className="px-2 text-xs text-blue-600" onClick={() => handleEmitirNFe(item.id)}><FileText className="mr-1 h-4 w-4" />Emitir NF-e</Button>
                       )}
                       {item.nf_numero && item.status_pagamento !== "cancelado" && (
-                        <Button variant="ghost" size="sm" className="h-8 px-2 text-xs text-red-600" onClick={() => handleCancelarNF(notasFiscais.find((n) => n.venda_id === item.id)!.id)}><Ban className="mr-1.5 h-[18px] w-[18px] text-destructive" />Cancelar NF</Button>
+                        <Button variant="ghost" size="sm" className="px-2 text-xs text-red-600" onClick={() => handleCancelarNF(notasFiscais.find((n) => n.venda_id === item.id)!.id)}><Ban className="mr-1.5 h-[18px] w-[18px] text-destructive" />Cancelar NF</Button>
                       )}
                       {item.status_pagamento !== "cancelado" && (
-                        <Button variant="ghost" size="sm" className="h-8 px-2 text-xs text-red-600" onClick={() => handleCancelarVenda(item.id)}><Ban className="mr-1.5 h-[18px] w-[18px] text-destructive" />Cancelar venda</Button>
+                        <Button variant="ghost" size="sm" className="px-2 text-xs text-red-600" onClick={() => handleCancelarVenda(item.id)}><Ban className="mr-1.5 h-[18px] w-[18px] text-destructive" />Cancelar venda</Button>
                       )}
                     </div>
                   );
                 }
                 return item[key];
               }}
-              emptyMessage="Nenhuma venda cadastrada"
+              emptyMessage={searchTerm ? "Nenhuma venda encontrada" : "Nenhuma venda cadastrada"}
               loading={loading}
+              error={error}
+              onRetry={fetchData}
+              filtered={Boolean(searchTerm)}
+              onClearFilters={() => setSearchTerm("")}
+              resetKey={searchTerm}
             />
 
             {/* View Dialog */}
@@ -812,14 +817,14 @@ export default function Vendas() {
                 </DialogHeader>
                 <div className="flex-1 overflow-y-auto p-4 pb-24">
                   <div className="grid gap-4 py-4">
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 gap-4 break-words [overflow-wrap:anywhere] sm:grid-cols-2">
                       <div><Label>Cliente</Label><p>{viewingVenda?.cliente_nome}</p></div>
                       <div><Label>CPF/CNPJ</Label><p>{viewingVenda?.cliente_cpf_cnpj || "—"}</p></div>
                       <div><Label>Email</Label><p>{viewingVenda?.cliente_email || "—"}</p></div>
                       <div><Label>Pagamento</Label><p>{FORMAS_PAGAMENTO.find(f => f.value === viewingVenda?.forma_pagamento)?.label || viewingVenda?.forma_pagamento}</p></div>
                     </div>
                     <Separator />
-                    <div className="grid grid-cols-4 gap-4">
+                    <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
                       <div><Label>Produtos</Label><p className="text-xl font-bold">{formatCurrency(viewingVenda?.valor_produtos || 0)}</p></div>
                       <div><Label>Desconto</Label><p className="text-xl font-bold text-red-700">-{formatCurrency(viewingVenda?.valor_desconto || 0)}</p></div>
                       <div><Label>Impostos</Label><p className="text-xl font-bold">{formatCurrency(viewingVenda?.valor_impostos || 0)}</p></div>
@@ -827,7 +832,23 @@ export default function Vendas() {
                     </div>
                     <Separator />
                     <h4 className="font-semibold">Itens</h4>
-                    <div className="overflow-x-auto">
+                    <ul className="space-y-3 md:hidden" aria-label="Itens da venda em cartões" data-venda-itens-mobile="true">
+                      {viewingVenda?.itens?.map((item) => (
+                        <li key={item.id} className="rounded-lg border border-border/60 bg-card p-3 shadow-soft">
+                          <p className="break-words font-medium [overflow-wrap:anywhere]">{item.nome_produto}</p>
+                          <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
+                            <div className="min-w-0"><dt className="text-[11px] uppercase tracking-wide text-muted-foreground">Qtd</dt><dd className="mt-0.5 tabular-nums">{item.quantidade}</dd></div>
+                            <div className="min-w-0"><dt className="text-[11px] uppercase tracking-wide text-muted-foreground">Unit.</dt><dd className="mt-0.5 tabular-nums">{formatCurrency(item.preco_unitario)}</dd></div>
+                            <div className="min-w-0"><dt className="text-[11px] uppercase tracking-wide text-muted-foreground">Desc.</dt><dd className="mt-0.5 tabular-nums">{formatCurrency(item.desconto_valor)}</dd></div>
+                            <div className="min-w-0"><dt className="text-[11px] uppercase tracking-wide text-muted-foreground">Total</dt><dd className="mt-0.5 font-semibold tabular-nums">{formatCurrency(item.valor_total)}</dd></div>
+                          </dl>
+                        </li>
+                      ))}
+                      {!viewingVenda?.itens?.length && (
+                        <li className="rounded-md border p-4 text-center text-sm text-muted-foreground">Nenhum item nesta venda.</li>
+                      )}
+                    </ul>
+                    <div className="hidden overflow-x-auto md:block">
                       <table className="w-full text-sm">
                         <thead><tr className="border-b"><th className="text-left p-2">Produto</th><th className="text-right p-2">Qtd</th><th className="text-right p-2">Unit.</th><th className="text-right p-2">Desc.</th><th className="text-right p-2">Total</th></tr></thead>
                         <tbody>
@@ -858,18 +879,18 @@ export default function Vendas() {
 
           {/* GANHOS TAB */}
           <TabsContent value="ganhos" className="mt-4">
-            {ganhosTecnico.length === 0 ? (
+            {ganhosTecnico.length === 0 && !error ? (
               <AlertBox type="info" title="Nenhum ganho registrado" items={[{ label: "", value: "Suas comissões sobre vendas aparecerão aqui" }]} />
             ) : (
               <PremiumTable
                 data={ganhosTecnico}
                 columns={[
                   { key: "created_at", label: "Data", width: "w-[100px]" },
-                  { key: "venda_id", label: "Venda", width: "w-[120px]" },
+                  { key: "venda_id", label: "Venda", width: "w-[120px]", mobileRole: "summary" as const },
                   { key: "valor_venda", label: "Valor Venda", width: "w-[120px]", align: "right" as const },
                   { key: "comissao_percentual", label: "% Comissão", width: "w-[100px]", align: "right" as const },
-                  { key: "valor_comissao", label: "Sua Comissão", width: "w-[120px]", align: "right" as const },
-                  { key: "status", label: "Status", width: "w-[100px]", align: "center" as const },
+                  { key: "valor_comissao", label: "Sua Comissão", width: "w-[120px]", align: "right" as const, mobileRole: "summary" as const },
+                  { key: "status", label: "Status", width: "w-[100px]", align: "center" as const, mobileRole: "summary" as const },
                 ]}
                 renderCell={(item, key) => {
                   if (key === "created_at") return <span>{formatDate(item.created_at)}</span>;
@@ -885,6 +906,9 @@ export default function Vendas() {
                 }}
                 emptyMessage="Nenhum ganho"
                 loading={loading}
+                error={error}
+                onRetry={fetchData}
+                resetKey={activeTab}
               />
             )}
           </TabsContent>
@@ -895,7 +919,7 @@ export default function Vendas() {
               <Button size="sm" variant={nfAmbiente === "producao" ? "secondary" : "ghost"} onClick={() => setNfAmbiente("producao")}>Produção</Button>
               <Button size="sm" variant={nfAmbiente === "homologacao" ? "secondary" : "ghost"} onClick={() => setNfAmbiente("homologacao")}>Homologação (testes)</Button>
             </div>
-            {notasAmbiente.length === 0 ? (
+            {notasAmbiente.length === 0 && !error ? (
               <AlertBox type="info" title="Nenhuma nota fiscal" items={[{ label: "", value: nfAmbiente === "producao" ? "Notas de produção emitidas para vendas e OS aparecerão aqui" : "Nenhuma nota de teste" }]} />
             ) : (
               <PremiumTable
@@ -904,10 +928,10 @@ export default function Vendas() {
                   { key: "tipo", label: "Tipo", width: "w-[80px]", align: "center" as const },
                   { key: "numero", label: "Número", width: "w-[100px]" },
                   { key: "emitida_em", label: "Emissão", width: "w-[150px]" },
-                  { key: "cliente_nome", label: "Cliente", width: "flex-1" },
-                  { key: "valor_total", label: "Total", width: "w-[120px]", align: "right" as const },
-                  { key: "status", label: "Status", width: "w-[120px]", align: "center" as const },
-                  { key: "acoes", label: "Ações", width: "w-[340px]" },
+                  { key: "cliente_nome", label: "Cliente", width: "flex-1", mobileRole: "summary" as const },
+                  { key: "valor_total", label: "Total", width: "w-[120px]", align: "right" as const, mobileRole: "summary" as const },
+                  { key: "status", label: "Status", width: "w-[120px]", align: "center" as const, mobileRole: "summary" as const },
+                  { key: "acoes", label: "Ações", width: "w-[340px]", mobileRole: "action" as const },
                 ]}
                 renderCell={(item, key) => {
                   if (key === "tipo") {
@@ -933,25 +957,25 @@ export default function Vendas() {
                       <div className="flex gap-1 justify-end">
                         {item.xml_url && (
                           <a href={item.xml_url} target="_blank" rel="noreferrer">
-                            <Button variant="ghost" size="sm" className="h-8 px-2 text-xs"><Download className="mr-1 h-4 w-4" />XML</Button>
+                            <Button variant="ghost" size="sm" className="px-2 text-xs"><Download className="mr-1 h-4 w-4" />XML</Button>
                           </a>
                         )}
                         {item.pdf_url && (
                           <a href={item.pdf_url} target="_blank" rel="noreferrer">
-                            <Button variant="ghost" size="sm" className="h-8 px-2 text-xs"><FileText className="mr-1 h-4 w-4" />DANFE</Button>
+                            <Button variant="ghost" size="sm" className="px-2 text-xs"><FileText className="mr-1 h-4 w-4" />DANFE</Button>
                           </a>
                         )}
                         {item.status === "processando" && (
-                          <Button variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => handleReconsultarNF(item)}><RefreshCw className="mr-1 h-4 w-4" />Atualizar status</Button>
+                          <Button variant="ghost" size="sm" className="px-2 text-xs" onClick={() => handleReconsultarNF(item)}><RefreshCw className="mr-1 h-4 w-4" />Atualizar status</Button>
                         )}
                         {item.status === "autorizado" && item.pdf_url && (
-                          <Button variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => {
+                          <Button variant="ghost" size="sm" className="px-2 text-xs" onClick={() => {
                             const msg = `Olá ${item.cliente_nome || ""}! Segue sua nota fiscal nº ${item.numero || ""}:\n${item.pdf_url}${item.xml_url ? `\nXML: ${item.xml_url}` : ""}`;
                             window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, "_blank");
                           }}><MessageCircle className="mr-1 h-4 w-4" />WhatsApp</Button>
                         )}
                         {item.status === "autorizado" && (
-                          <Button variant="ghost" size="sm" className="h-8 px-2 text-xs text-red-600" onClick={() => handleCancelarNF(item.id)}><Ban className="mr-1.5 h-[18px] w-[18px] text-destructive" />Cancelar nota</Button>
+                          <Button variant="ghost" size="sm" className="px-2 text-xs text-red-600" onClick={() => handleCancelarNF(item.id)}><Ban className="mr-1.5 h-[18px] w-[18px] text-destructive" />Cancelar nota</Button>
                         )}
                       </div>
                     );
@@ -960,6 +984,11 @@ export default function Vendas() {
                 }}
                 emptyMessage="Nenhuma nota fiscal"
                 loading={loading}
+                error={error}
+                onRetry={fetchData}
+                filtered={nfAmbiente !== "producao"}
+                onClearFilters={() => setNfAmbiente("producao")}
+                resetKey={nfAmbiente}
               />
             )}
           </TabsContent>

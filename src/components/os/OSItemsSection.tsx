@@ -211,7 +211,7 @@ function ItemCard({
           <Button type="button" size="icon" variant="ghost"
             className="h-5 w-5 text-destructive/60 hover:text-destructive shrink-0 p-0"
             onClick={onRemove}>
-            <Trash2 className="h-3 w-3" />
+            <Trash2 className="h-3 w-3 text-destructive" />
           </Button>
         )}
       </div>
