@@ -23,6 +23,8 @@ import {
 } from '@/lib/plan-catalog';
 import { toast } from 'sonner';
 import { track } from '@/lib/analytics';
+import { FieldError, FormErrorSummary, fieldErrorProps } from '@/components/ui/ux-feedback';
+import { fieldKeyboardProps, focusFirstError } from '@/lib/ux-feedback';
 
 type Pagador = { nome: string; cpfCnpj: string; email: string; telefone: string };
 
@@ -49,6 +51,11 @@ export default function CheckoutPublico() {
   const [pago, setPago] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [pagador, setPagador] = useState<Pagador>({ nome: '', cpfCnpj: '', email: '', telefone: '' });
+  const [submitAttempted, setSubmitAttempted] = useState(false);
+  const checkoutFieldErrors = {
+    cpfCnpj: validateCpfCnpj(pagador.cpfCnpj) ? undefined : 'Confira o CPF ou CNPJ informado.',
+  };
+  const checkoutFieldIds = { cpfCnpj: 'pagador-doc' } as const;
 
   const valor = pagamento?.valor ?? info?.valor;
   const vencimento = pagamento?.vencimento ?? info?.vencimento;
@@ -100,9 +107,11 @@ export default function CheckoutPublico() {
     return () => clearInterval(intervalo);
   }, [pagamento, pago, chamar, info, valor]);
 
-  const gerarCobranca = async () => {
-    if (!validateCpfCnpj(pagador.cpfCnpj)) {
-      toast.error('Confira o CPF ou CNPJ informado.');
+  const gerarCobranca = async (event?: React.FormEvent) => {
+    event?.preventDefault();
+    setSubmitAttempted(true);
+    if (checkoutFieldErrors.cpfCnpj) {
+      requestAnimationFrame(() => focusFirstError(checkoutFieldErrors, checkoutFieldIds, ['cpfCnpj']));
       return;
     }
     setEnviando(true);
@@ -284,6 +293,8 @@ export default function CheckoutPublico() {
 
             {!pagamento && (
               <Card className="p-6 space-y-4">
+                <form id="checkout-pagador-form" noValidate onSubmit={gerarCobranca} className="space-y-4">
+                {submitAttempted ? <FormErrorSummary errors={checkoutFieldErrors} idByField={checkoutFieldIds} order={['cpfCnpj']} /> : null}
                 <div>
                   <h2 className="font-semibold">Dados de quem vai pagar</h2>
                   <p className="text-sm text-muted-foreground">
@@ -296,7 +307,7 @@ export default function CheckoutPublico() {
                     <Label htmlFor="pagador-nome">Nome ou razão social</Label>
                     <Input
                       id="pagador-nome"
-                      autoComplete="name"
+                      {...fieldKeyboardProps("name")}
                       value={pagador.nome}
                       onChange={(e) => setPagador({ ...pagador, nome: e.target.value })}
                       placeholder="Ex.: Agro Drones Ltda"
@@ -306,28 +317,30 @@ export default function CheckoutPublico() {
                     <Label htmlFor="pagador-doc">CPF ou CNPJ</Label>
                     <Input
                       id="pagador-doc"
+                      {...fieldKeyboardProps("document")}
+                      {...fieldErrorProps(submitAttempted ? checkoutFieldErrors.cpfCnpj : undefined, 'pagador-doc-erro')}
                       value={pagador.cpfCnpj}
                       onChange={(e) => setPagador({ ...pagador, cpfCnpj: formatCpfCnpj(e.target.value) })}
                       placeholder="000.000.000-00"
-                      inputMode="numeric"
                     />
+                    <FieldError id="pagador-doc-erro" error={submitAttempted ? checkoutFieldErrors.cpfCnpj : undefined} />
                   </div>
                   <div>
                     <Label htmlFor="pagador-telefone">Telefone (opcional)</Label>
                     <Input
                       id="pagador-telefone"
-                      autoComplete="tel"
+                      type="tel"
+                      {...fieldKeyboardProps("phone")}
                       value={pagador.telefone}
                       onChange={(e) => setPagador({ ...pagador, telefone: formatPhone(e.target.value) })}
                       placeholder="(00) 00000-0000"
-                      inputMode="tel"
                     />
                   </div>
                   <div className="sm:col-span-2">
                     <Label htmlFor="pagador-email">E-mail</Label>
                     <Input
                       id="pagador-email"
-                      autoComplete="email"
+                      {...fieldKeyboardProps("email")}
                       type="email"
                       value={pagador.email}
                       onChange={(e) => setPagador({ ...pagador, email: e.target.value })}
@@ -348,10 +361,11 @@ export default function CheckoutPublico() {
                   </a>
                   .
                 </p>
-                <Button className="w-full" onClick={gerarCobranca} disabled={enviando}>
+                <Button type="submit" className="min-h-11 w-full" disabled={enviando}>
                   {enviando && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
                   Gerar cobrança
                 </Button>
+                </form>
               </Card>
             )}
 

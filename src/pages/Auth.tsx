@@ -22,6 +22,8 @@ import {
 } from "lucide-react";
 import { z } from "zod";
 import { LivreOSLogo } from "@/components/brand/LivreOSLogo";
+import { FieldError, FormErrorSummary, fieldErrorProps } from "@/components/ui/ux-feedback";
+import { fieldKeyboardProps, focusFirstError } from "@/lib/ux-feedback";
 
 const emailSchema = z.string().email("Email inválido");
 const passwordSchema = z.string().min(6, "Senha deve ter no mínimo 6 caracteres");
@@ -54,6 +56,13 @@ export default function Auth() {
   const [loginPassword, setLoginPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [submitAttempted, setSubmitAttempted] = useState(false);
+  const loginFieldErrors = {
+    email: emailSchema.safeParse(loginEmail).success ? undefined : "Informe um e-mail válido.",
+    senha: passwordSchema.safeParse(loginPassword).success ? undefined : "A senha deve ter no mínimo 6 caracteres.",
+  };
+  const loginFieldIds = { email: "login-email", senha: "login-password" } as const;
+  const loginFieldOrder = ["email", "senha"] as const;
 
   useEffect(() => {
     try {
@@ -91,14 +100,10 @@ export default function Auth() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    try {
-      emailSchema.parse(loginEmail);
-      passwordSchema.parse(loginPassword);
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        toast.error(error.issues[0].message);
-        return;
-      }
+    setSubmitAttempted(true);
+    if (Object.values(loginFieldErrors).some(Boolean)) {
+      requestAnimationFrame(() => focusFirstError(loginFieldErrors, loginFieldIds, loginFieldOrder));
+      return;
     }
     setLoading(true);
     const { error } = await signIn(loginEmail, loginPassword);
@@ -190,7 +195,8 @@ export default function Auth() {
             </p>
           </div>
 
-          <form onSubmit={handleLogin} className="livreos-login__form mt-6 flex flex-col gap-4" data-testid="login-form">
+          <form noValidate onSubmit={handleLogin} className="livreos-login__form mt-6 flex flex-col gap-4" data-testid="login-form">
+            {submitAttempted ? <FormErrorSummary errors={loginFieldErrors} idByField={loginFieldIds} order={loginFieldOrder} /> : null}
             <div className="livreos-login__field flex flex-col gap-2">
               <Label htmlFor="login-email" className="livreos-login__label text-sm font-semibold text-[#06231a]">
                 Email
@@ -204,7 +210,8 @@ export default function Auth() {
                   id="login-email"
                   name="email"
                   type="email"
-                  autoComplete="email"
+                  {...fieldKeyboardProps("email")}
+                  {...fieldErrorProps(submitAttempted ? loginFieldErrors.email : undefined, "login-email-erro")}
                   placeholder="seu@email.com"
                   value={loginEmail}
                   onChange={(e) => setLoginEmail(e.target.value)}
@@ -212,6 +219,7 @@ export default function Auth() {
                   required
                 />
               </div>
+              <FieldError id="login-email-erro" error={submitAttempted ? loginFieldErrors.email : undefined} />
             </div>
 
             <div className="livreos-login__field flex flex-col gap-2">
@@ -227,7 +235,8 @@ export default function Auth() {
                   id="login-password"
                   name="password"
                   type={showPassword ? "text" : "password"}
-                  autoComplete="current-password"
+                  {...fieldKeyboardProps("password-current")}
+                  {...fieldErrorProps(submitAttempted ? loginFieldErrors.senha : undefined, "login-password-erro")}
                   placeholder="••••••"
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
@@ -238,7 +247,7 @@ export default function Auth() {
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
                   aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
-                  className="livreos-login__reveal absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-2 text-slate-400 transition-colors hover:text-emerald-700"
+                  className="livreos-login__reveal absolute right-1 top-1/2 flex min-h-11 min-w-11 -translate-y-1/2 items-center justify-center rounded-lg p-2 text-slate-400 transition-colors hover:text-emerald-700"
                 >
                   {showPassword ? (
                     <EyeOff aria-hidden="true" className="livreos-login__reveal-icon h-4 w-4" />
@@ -247,6 +256,7 @@ export default function Auth() {
                   )}
                 </button>
               </div>
+              <FieldError id="login-password-erro" error={submitAttempted ? loginFieldErrors.senha : undefined} />
             </div>
 
             <div className="livreos-login__row flex flex-wrap items-center justify-between gap-2">

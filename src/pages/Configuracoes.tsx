@@ -21,6 +21,7 @@ import { formatPhone } from "@/lib/formatters";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FormSkeleton } from "@/components/ui/content-skeleton";
 import { useTabParam } from "@/hooks/useTabParam";
+import { fieldKeyboardProps } from "@/lib/ux-feedback";
 
 type Profile = Tables<"profiles">;
 export default function Configuracoes() {
@@ -105,7 +106,7 @@ export default function Configuracoes() {
 
         <Tabs value={aba} onValueChange={setAba} className="space-y-6">
           <TabsList className="flex h-auto flex-wrap justify-start" aria-label="Seções de configurações">
-            <TabsTrigger value="perfil">Meu perfil</TabsTrigger>
+            <TabsTrigger value="perfil">Meu perfil{perfilAlterado ? " (alterações pendentes)" : ""}</TabsTrigger>
             <TabsTrigger value="avisos">Avisos</TabsTrigger>
             <TabsTrigger value="seguranca">Segurança</TabsTrigger>
             <TabsTrigger value="equipe">Equipe</TabsTrigger>
@@ -141,19 +142,21 @@ export default function Configuracoes() {
                       <div className="mt-1">{getRoleBadge(role || undefined)}</div>
                     </div>
                   </div>
+                  <form noValidate onSubmit={(event) => { event.preventDefault(); void handleSaveProfile(); }} className="space-y-6">
                   <div className="grid gap-4 md:grid-cols-2">
-                    <div className="space-y-2"><label className="text-sm font-medium">Nome</label><Input value={profileForm.nome} onChange={(e) => setProfileForm({ ...profileForm, nome: e.target.value })} /></div>
-                    <div className="space-y-2"><label className="text-sm font-medium">E-mail</label><Input value={profileForm.email} disabled className="bg-muted" /></div>
-                    <div className="space-y-2"><label className="text-sm font-medium">Telefone</label><Input value={profileForm.telefone} onChange={(e) => setProfileForm({ ...profileForm, telefone: formatPhone(e.target.value) })} placeholder="(00) 00000-0000" inputMode="tel" /></div>
+                    <div className="space-y-2"><label htmlFor="perfil-nome" className="text-sm font-medium">Nome</label><Input id="perfil-nome" {...fieldKeyboardProps("name")} value={profileForm.nome} onChange={(e) => setProfileForm({ ...profileForm, nome: e.target.value })} /></div>
+                    <div className="space-y-2"><label htmlFor="perfil-email" className="text-sm font-medium">E-mail</label><Input id="perfil-email" type="email" {...fieldKeyboardProps("email")} value={profileForm.email} disabled className="bg-muted" /></div>
+                    <div className="space-y-2"><label htmlFor="perfil-telefone" className="text-sm font-medium">Telefone</label><Input id="perfil-telefone" type="tel" {...fieldKeyboardProps("phone")} value={profileForm.telefone} onChange={(e) => setProfileForm({ ...profileForm, telefone: formatPhone(e.target.value) })} placeholder="(00) 00000-0000" /></div>
                   </div>
                   <div className="flex flex-wrap items-center gap-3">
-                    <Button className="gradient-primary shadow-medium" onClick={handleSaveProfile} disabled={saving || !perfilAlterado}>
+                    <Button type="submit" className="min-h-11 gradient-primary shadow-medium" disabled={saving || !perfilAlterado}>
                       {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Salvar Alterações
                     </Button>
                     <span className="text-sm text-muted-foreground" role="status">
                       {perfilAlterado ? "Você tem alterações pendentes." : "Nenhuma alteração pendente."}
                     </span>
                   </div>
+                  </form>
                 </>
               )}
             </CardContent>

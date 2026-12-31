@@ -27,8 +27,8 @@ import { PremiumTable } from "@/components/premium/PremiumTable";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { SearchableInput } from "@/components/ui/searchable-input";
 import { EstadoErro } from "@/components/listagem/EstadoErro";
-import { FieldError, ProgressiveSection, fieldErrorProps } from "@/components/ui/ux-feedback";
-import { validatePositiveNumber, validateRequiredText } from "@/lib/ux-feedback";
+import { FieldError, FormErrorSummary, ProgressiveSection, fieldErrorProps } from "@/components/ui/ux-feedback";
+import { focusFirstError, validatePositiveNumber, validateRequiredText } from "@/lib/ux-feedback";
 
 type Transacao = Tables<"financeiro">;
 
@@ -56,6 +56,7 @@ export default function Financeiro() {
   const [receberForma, setReceberForma] = useState("pix");
   const [receberLoading, setReceberLoading] = useState(false);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const [submitAttempted, setSubmitAttempted] = useState(false);
 
   const [formData, setFormData] = useState({
     tipo: "receita" as Enums<"tipo_transacao">,
@@ -68,7 +69,9 @@ export default function Financeiro() {
     valor: validatePositiveNumber(formData.valor, "o valor"),
     data_transacao: formData.data_transacao ? undefined : "Informe a data do lançamento.",
   };
-  const showError = (field: keyof typeof fieldErrors) => touched[field] ? fieldErrors[field] : undefined;
+  const showError = (field: keyof typeof fieldErrors) => touched[field] || submitAttempted ? fieldErrors[field] : undefined;
+  const financeiroFieldIds = { valor: "financeiro-valor", descricao: "financeiro-descricao", data_transacao: "financeiro-data" } as const;
+  const financeiroFieldOrder = ["valor", "descricao", "data_transacao"] as const;
 
   const carregarOSAbertas = useCallback(async () => {
     if (!organization?.id) return;
@@ -125,7 +128,11 @@ export default function Financeiro() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setTouched({ descricao: true, valor: true, data_transacao: true });
-    if (Object.values(fieldErrors).some(Boolean)) { toast.error('Confira os campos destacados no formulário.'); return; }
+    setSubmitAttempted(true);
+    if (Object.values(fieldErrors).some(Boolean)) {
+      requestAnimationFrame(() => focusFirstError(fieldErrors, financeiroFieldIds, financeiroFieldOrder));
+      return;
+    }
     if (!user) { toast.error('Usuário não autenticado'); return; }
     setFormLoading(true);
     try {
@@ -186,6 +193,7 @@ export default function Financeiro() {
     setFormData({ tipo: "receita", descricao: "", valor: 0, categoria: "", data_transacao: todayDateInput(), observacoes: "" });
     setEditingTransacao(null);
     setTouched({});
+    setSubmitAttempted(false);
   };
 
 
@@ -270,7 +278,8 @@ export default function Financeiro() {
                       <DialogDescription className="text-xs">Registre uma nova transação financeira</DialogDescription>
                     </DialogHeader>
                     <div className="flex-1 overflow-y-auto p-4 pb-24">
-                      <form id="transacao-form" onSubmit={handleSubmit} className="space-y-3">
+                      <form id="transacao-form" noValidate onSubmit={handleSubmit} className="space-y-3">
+                        {submitAttempted ? <FormErrorSummary errors={fieldErrors} idByField={financeiroFieldIds} order={financeiroFieldOrder} /> : null}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <div className="space-y-1.5">
                             <Label className="text-xs">Tipo *</Label>
@@ -284,13 +293,13 @@ export default function Financeiro() {
                               </SelectContent>
                             </Select>
                           </div>
-                          <div className="space-y-1.5" onBlur={() => setTouched((prev) => ({ ...prev, valor: true }))}><Label className="text-xs">Valor (R$) *</Label><NumberInput step="0.01" className="h-9" value={formData.valor} onChange={(v) => setFormData({ ...formData, valor: v })} placeholder="0,00" required /><FieldError error={showError("valor")} /></div>
+                          <div className="space-y-1.5" onBlur={() => setTouched((prev) => ({ ...prev, valor: true }))}><Label htmlFor="financeiro-valor" className="text-xs">Valor (R$) *</Label><NumberInput id="financeiro-valor" step="0.01" className="h-9" {...fieldErrorProps(showError("valor"), "financeiro-valor-erro")} value={formData.valor} onChange={(v) => setFormData({ ...formData, valor: v })} placeholder="0,00" required /><FieldError id="financeiro-valor-erro" error={showError("valor")} /></div>
                           <div className="sm:col-span-2 space-y-1.5">
-                            <Label className="text-xs">Descrição *</Label>
-                            <Input className="h-9 w-full" value={formData.descricao} onChange={(e) => setFormData({ ...formData, descricao: e.target.value })} onBlur={() => setTouched((prev) => ({ ...prev, descricao: true }))} placeholder="Descreva livremente o lançamento" required {...fieldErrorProps(showError("descricao"), "financeiro-descricao-erro")} /><FieldError id="financeiro-descricao-erro" error={showError("descricao")} />
+                            <Label htmlFor="financeiro-descricao" className="text-xs">Descrição *</Label>
+                            <Input id="financeiro-descricao" className="h-9 w-full" value={formData.descricao} onChange={(e) => setFormData({ ...formData, descricao: e.target.value })} onBlur={() => setTouched((prev) => ({ ...prev, descricao: true }))} placeholder="Descreva livremente o lançamento" required {...fieldErrorProps(showError("descricao"), "financeiro-descricao-erro")} /><FieldError id="financeiro-descricao-erro" error={showError("descricao")} />
                           </div>
                           <div className="space-y-1.5"><Label className="text-xs">Categoria</Label><SearchableInput value={formData.categoria} onChange={(v) => setFormData({ ...formData, categoria: v })} suggestions={categorias} placeholder="Ex: Serviços, Estoque" onAddNew={(v) => { setFormData({ ...formData, categoria: v }); }} addNewLabel="Cadastrar nova" /></div>
-                          <div className="space-y-1.5"><Label className="text-xs">Data *</Label><Input type="date" className="h-9" value={formData.data_transacao} onChange={(e) => setFormData({ ...formData, data_transacao: e.target.value })} onBlur={() => setTouched((prev) => ({ ...prev, data_transacao: true }))} required {...fieldErrorProps(showError("data_transacao"), "financeiro-data-erro")} /><FieldError id="financeiro-data-erro" error={showError("data_transacao")} /></div>
+                          <div className="space-y-1.5"><Label htmlFor="financeiro-data" className="text-xs">Data *</Label><Input id="financeiro-data" type="date" className="h-9" value={formData.data_transacao} onChange={(e) => setFormData({ ...formData, data_transacao: e.target.value })} onBlur={() => setTouched((prev) => ({ ...prev, data_transacao: true }))} required {...fieldErrorProps(showError("data_transacao"), "financeiro-data-erro")} /><FieldError id="financeiro-data-erro" error={showError("data_transacao")} /></div>
                           <div className="sm:col-span-2"><ProgressiveSection title="Observações" description="Opcional: abra para anotar detalhes do lançamento." defaultOpen={Boolean(formData.observacoes)}><Textarea value={formData.observacoes} onChange={(e) => setFormData({ ...formData, observacoes: e.target.value })} rows={2} /></ProgressiveSection></div>
                         </div>
                       </form>

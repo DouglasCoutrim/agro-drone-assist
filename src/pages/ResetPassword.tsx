@@ -10,6 +10,8 @@ import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/
 import { toast } from "sonner";
 import { Loader2, Mail, Lock, ArrowLeft } from "lucide-react";
 import { LivreOSLogo } from "@/components/brand/LivreOSLogo";
+import { FieldError, FormErrorSummary, fieldErrorProps } from "@/components/ui/ux-feedback";
+import { fieldKeyboardProps, focusFirstError, validateEmail, validateMinLength } from "@/lib/ux-feedback";
 
 export default function ResetPassword() {
   const navigate = useNavigate();
@@ -20,6 +22,16 @@ export default function ResetPassword() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [requestAttempted, setRequestAttempted] = useState(false);
+  const [updateAttempted, setUpdateAttempted] = useState(false);
+  const requestFieldErrors = { email: validateEmail(email) };
+  const requestFieldIds = { email: "reset-email" } as const;
+  const updateFieldErrors = {
+    senha: validateMinLength(password, 6, "A senha deve ter no mínimo 6 caracteres."),
+    confirmacao: password === confirmPassword ? undefined : "As senhas não conferem.",
+  };
+  const updateFieldIds = { senha: "new-password", confirmacao: "confirm-password" } as const;
+  const updateFieldOrder = ["senha", "confirmacao"] as const;
 
   useEffect(() => {
     // Supabase recovery flow appends type=recovery in the URL hash
@@ -31,7 +43,11 @@ export default function ResetPassword() {
 
   const handleRequest = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email) return;
+    setRequestAttempted(true);
+    if (requestFieldErrors.email) {
+      requestAnimationFrame(() => focusFirstError(requestFieldErrors, requestFieldIds, ["email"]));
+      return;
+    }
     setLoading(true);
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo: `${window.location.origin}/reset-password`,
@@ -46,12 +62,9 @@ export default function ResetPassword() {
 
   const handleUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (password.length < 6) {
-      toast.error("A senha deve ter no mínimo 6 caracteres");
-      return;
-    }
-    if (password !== confirmPassword) {
-      toast.error("As senhas não conferem");
+    setUpdateAttempted(true);
+    if (Object.values(updateFieldErrors).some(Boolean)) {
+      requestAnimationFrame(() => focusFirstError(updateFieldErrors, updateFieldIds, updateFieldOrder));
       return;
     }
     setLoading(true);
@@ -82,7 +95,8 @@ export default function ResetPassword() {
         </CardHeader>
         <CardContent>
           {mode === "request" ? (
-            <form onSubmit={handleRequest} className="space-y-4">
+            <form noValidate onSubmit={handleRequest} className="space-y-4">
+              {requestAttempted ? <FormErrorSummary errors={requestFieldErrors} idByField={requestFieldIds} order={["email"]} /> : null}
               <div className="space-y-2">
                 <Label htmlFor="reset-email">Email</Label>
                 <div className="relative">
@@ -90,15 +104,18 @@ export default function ResetPassword() {
                   <Input
                     id="reset-email"
                     type="email"
+                    {...fieldKeyboardProps("email")}
+                    {...fieldErrorProps(requestAttempted ? requestFieldErrors.email : undefined, "reset-email-erro")}
                     placeholder="seu@email.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="pl-10"
+                    className="min-h-11 pl-10"
                     required
                   />
                 </div>
+                <FieldError id="reset-email-erro" error={requestAttempted ? requestFieldErrors.email : undefined} />
               </div>
-              <Button type="submit" className="w-full gradient-primary" disabled={loading}>
+              <Button type="submit" className="min-h-11 w-full gradient-primary" disabled={loading}>
                 {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Enviar link de recuperação"}
               </Button>
               <HostLink
@@ -109,7 +126,8 @@ export default function ResetPassword() {
               </HostLink>
             </form>
           ) : (
-            <form onSubmit={handleUpdate} className="space-y-4">
+            <form noValidate onSubmit={handleUpdate} className="space-y-4">
+              {updateAttempted ? <FormErrorSummary errors={updateFieldErrors} idByField={updateFieldIds} order={updateFieldOrder} /> : null}
               <div className="space-y-2">
                 <Label htmlFor="new-password">Nova senha</Label>
                 <div className="relative">
@@ -117,13 +135,16 @@ export default function ResetPassword() {
                   <Input
                     id="new-password"
                     type="password"
+                    {...fieldKeyboardProps("password-new")}
+                    {...fieldErrorProps(updateAttempted ? updateFieldErrors.senha : undefined, "new-password-erro")}
                     placeholder="••••••"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="pl-10"
+                    className="min-h-11 pl-10"
                     required
                   />
                 </div>
+                <FieldError id="new-password-erro" error={updateAttempted ? updateFieldErrors.senha : undefined} />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="confirm-password">Confirmar senha</Label>
@@ -132,15 +153,18 @@ export default function ResetPassword() {
                   <Input
                     id="confirm-password"
                     type="password"
+                    {...fieldKeyboardProps("password-new")}
+                    {...fieldErrorProps(updateAttempted ? updateFieldErrors.confirmacao : undefined, "confirm-password-erro")}
                     placeholder="••••••"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    className="pl-10"
+                    className="min-h-11 pl-10"
                     required
                   />
                 </div>
+                <FieldError id="confirm-password-erro" error={updateAttempted ? updateFieldErrors.confirmacao : undefined} />
               </div>
-              <Button type="submit" className="w-full gradient-primary" disabled={loading}>
+              <Button type="submit" className="min-h-11 w-full gradient-primary" disabled={loading}>
                 {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Atualizar senha"}
               </Button>
             </form>

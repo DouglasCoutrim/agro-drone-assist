@@ -4,6 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { FieldError, fieldErrorProps } from "@/components/ui/ux-feedback";
 
 interface SearchableInputProps {
   id?: string;
@@ -15,6 +16,8 @@ interface SearchableInputProps {
   addNewLabel?: string;
   className?: string;
   required?: boolean;
+  error?: string;
+  onBlur?: () => void;
 }
 
 export function SearchableInput({
@@ -27,6 +30,8 @@ export function SearchableInput({
   addNewLabel = "Adicionar",
   className,
   required,
+  error,
+  onBlur,
 }: SearchableInputProps) {
   const [open, setOpen] = useState(false);
   const [inputValue, setInputValue] = useState(value);
@@ -65,16 +70,19 @@ export function SearchableInput({
           setOpen(true);
         }}
         onFocus={() => setOpen(true)}
+        onBlur={onBlur}
         placeholder={placeholder}
         required={required}
+        {...fieldErrorProps(error, id ? `${id}-erro` : "searchable-input-erro")}
       />
+      <FieldError id={id ? `${id}-erro` : undefined} error={error} />
       {open && inputValue.length > 0 && (filtered.length > 0 || !exactMatch) && (
         <div className="absolute z-50 w-full mt-1 bg-popover border border-border rounded-md shadow-md max-h-48 overflow-y-auto">
           {filtered.map((item) => (
             <button
               key={item}
               type="button"
-              className="w-full text-left px-3 py-2 text-sm hover:bg-accent hover:text-accent-foreground transition-colors"
+              className="min-h-11 w-full text-left px-3 py-2 text-sm hover:bg-accent hover:text-accent-foreground transition-colors"
               onClick={() => {
                 setInputValue(item);
                 onChange(item);
@@ -87,7 +95,7 @@ export function SearchableInput({
           {!exactMatch && inputValue.trim() && onAddNew && (
             <button
               type="button"
-              className="w-full text-left px-3 py-2 text-sm hover:bg-accent hover:text-accent-foreground transition-colors flex items-center gap-2 text-primary border-t border-border"
+              className="flex min-h-11 w-full items-center gap-2 text-left px-3 py-2 text-sm hover:bg-accent hover:text-accent-foreground transition-colors text-primary border-t border-border"
               onClick={() => {
                 onAddNew(inputValue.trim());
                 setOpen(false);

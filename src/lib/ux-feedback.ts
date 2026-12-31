@@ -48,6 +48,10 @@ export function validateNonNegativeNumber(value: number, label: string): string 
   return Number.isFinite(value) && value >= 0 ? undefined : `${label} não pode ser negativo.`;
 }
 
+export function validateMinLength(value: string, min: number, message: string): string | undefined {
+  return value.length >= min ? undefined : message;
+}
+
 export function validatePassword(value: string): string | undefined {
   if (!value) return "Crie uma senha.";
   return value.length >= 8 ? undefined : `Senha curta: faltam ${8 - value.length} caractere(s) para chegar a 8.`;
@@ -79,6 +83,124 @@ export function buildWorkSteps(labels: string[], currentIndex: number, detail?: 
   }));
 }
 
-export function firstErrorField<T extends string>(errors: FieldErrors<T>): T | undefined {
-  return (Object.keys(errors) as T[]).find((field) => Boolean(errors[field]));
+export function firstErrorField<T extends string>(
+  errors: FieldErrors<T>,
+  order?: readonly T[],
+): T | undefined {
+  const fields = order?.length ? order : (Object.keys(errors) as T[]);
+  return fields.find((field) => Boolean(errors[field]));
+}
+
+export function countFieldErrors<T extends string>(errors: FieldErrors<T>): number {
+  return Object.values(errors).filter(Boolean).length;
+}
+
+export interface FormBlock<T extends string = string> {
+  label: string;
+  fields: readonly T[];
+}
+
+export interface FormBlockState<T extends string = string> extends FormBlock<T> {
+  state: "done" | "current" | "pending" | "error";
+  errorCount: number;
+  pendingCount: number;
+}
+
+/**
+ * Progresso honesto de formulário longo: um bloco só fica "done" quando
+ * nenhum campo dele tem erro. `touched` evita pintar erro em bloco que a
+ * pessoa ainda nem alcançou; sem `touched`, todo erro conta.
+ */
+export function formBlockStates<T extends string>(
+  blocks: readonly FormBlock<T>[],
+  errors: FieldErrors<T>,
+  touched?: Partial<Record<T, boolean>>,
+): { blocks: FormBlockState<T>[]; done: number; total: number; percent: number } {
+  let currentAssigned = false;
+  const states = blocks.map((block) => {
+    const visibleErrors = block.fields.filter(
+      (field) => Boolean(errors[field]) && (!touched || touched[field]),
+    );
+    const pendingCount = block.fields.filter((field) => Boolean(errors[field])).length;
+    let state: FormBlockState<T>["state"];
+    if (visibleErrors.length > 0) {
+      state = "error";
+    } else if (pendingCount === 0) {
+      state = "done";
+    } else if (!currentAssigned) {
+      state = "current";
+      currentAssigned = true;
+    } else {
+      state = "pending";
+    }
+    return { ...block, state, errorCount: visibleErrors.length, pendingCount };
+  });
+  const done = states.filter((block) => block.state === "done").length;
+  return { blocks: states, done, total: blocks.length, percent: progressPercent(done, blocks.length) };
+}
+
+/**
+ * Leva a pessoa ao primeiro erro: rola até o campo e foca nele, em vez de
+ * deixar um toast longe do problema. Retorna o campo focado, se houver.
+ * Em aba/seção fechada, quem chama abre a aba antes e chama de novo no
+ * próximo frame.
+ */
+export function focusFirstError<T extends string>(
+  errors: FieldErrors<T>,
+  idByField: Partial<Record<T, string>>,
+  order?: readonly T[],
+): T | undefined {
+  const field = firstErrorField(errors, order);
+  if (!field || typeof document === "undefined") return field;
+  const id = idByField[field];
+  if (!id) return field;
+  const element = document.getElementById(id);
+  if (!element) return field;
+  element.scrollIntoView({ block: "center", behavior: "smooth" });
+  if (element instanceof HTMLElement) element.focus({ preventScroll: true });
+  return field;
+}
+
+export type FieldKeyboardKind =
+  | "name"
+  | "organization"
+  | "email"
+  | "phone"
+  | "document"
+  | "cep"
+  | "street"
+  | "city"
+  | "password-new"
+  | "password-current"
+  | "decimal"
+  | "numeric";
+
+/** Teclado mobile e preenchimento automático certos por tipo de campo. */
+export function fieldKeyboardProps(kind: FieldKeyboardKind) {
+  switch (kind) {
+    case "name":
+      return { autoComplete: "name" } as const;
+    case "organization":
+      return { autoComplete: "organization" } as const;
+    case "email":
+      return { type: "email", inputMode: "email", autoComplete: "email" } as const;
+    case "phone":
+      return { type: "tel", inputMode: "tel", autoComplete: "tel" } as const;
+    case "document":
+      return { inputMode: "numeric", autoComplete: "off" } as const;
+    case "cep":
+      return { inputMode: "numeric", autoComplete: "postal-code" } as const;
+    case "street":
+      return { autoComplete: "street-address" } as const;
+    case "city":
+      return { autoComplete: "address-level2" } as const;
+    case "password-new":
+      return { type: "password", autoComplete: "new-password" } as const;
+    case "password-current":
+      return { type: "password", autoComplete: "current-password" } as const;
+    case "decimal":
+      return { inputMode: "decimal" } as const;
+    case "numeric":
+      return { inputMode: "numeric" } as const;
+  }
 }

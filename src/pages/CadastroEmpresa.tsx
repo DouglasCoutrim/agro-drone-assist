@@ -14,8 +14,8 @@ import { track } from '@/lib/analytics';
 import { usePublicPlans } from '@/hooks/usePublicPlans';
 import { useViaCep } from '@/hooks/useViaCep';
 import { formatCep, formatCpfCnpj, formatPhone, validateCpfCnpj } from '@/lib/formatters';
-import { FieldError, WorkProgress, fieldErrorProps } from '@/components/ui/ux-feedback';
-import { buildWorkSteps, validateCep, validateEmail, validatePassword, validatePhone, validateRequiredText } from '@/lib/ux-feedback';
+import { FieldError, FormBlockProgress, FormErrorSummary, WorkProgress, fieldErrorProps } from '@/components/ui/ux-feedback';
+import { buildWorkSteps, focusFirstError, validateCep, validateEmail, validatePassword, validatePhone, validateRequiredText } from '@/lib/ux-feedback';
 import {
   BILLING_CYCLES,
   NOTAS_FISCAIS_MODULE,
@@ -35,6 +35,19 @@ import {
 
 const onlyDigits = (value: string) => value.replace(/\D/g, '');
 
+const SIGNUP_FIELD_ORDER = [
+  'empresa', 'cnpj', 'nome', 'email', 'celular', 'telefone',
+  'cep', 'endereco', 'numero', 'bairro', 'cidade', 'password',
+] as const;
+const SIGNUP_FIELD_IDS = Object.fromEntries(
+  SIGNUP_FIELD_ORDER.map((field) => [field, `signup-${field}`]),
+) as Record<(typeof SIGNUP_FIELD_ORDER)[number], string>;
+const SIGNUP_BLOCKS = [
+  { label: 'Empresa e responsável', fields: ['empresa', 'cnpj', 'nome', 'email', 'celular', 'telefone'] },
+  { label: 'Endereço', fields: ['cep', 'endereco', 'numero', 'bairro', 'cidade'] },
+  { label: 'Acesso e plano', fields: ['password'] },
+] as const;
+
 export default function CadastroEmpresa() {
   const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
   const loginHref = loginUrlFor(hostname);
@@ -42,6 +55,7 @@ export default function CadastroEmpresa() {
   const [searchParams] = useSearchParams();
   const [loading, setLoading] = useState(false);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const [submitAttempted, setSubmitAttempted] = useState(false);
   const { plans } = usePublicPlans();
   const { fetchCep } = useViaCep();
   const planFromUrl = searchParams.get('plan');
@@ -106,8 +120,9 @@ export default function CadastroEmpresa() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setTouched(Object.fromEntries(Object.keys(fieldErrors).map((field) => [field, true])));
+    setSubmitAttempted(true);
     if (Object.values(fieldErrors).some(Boolean)) {
-      toast.error('Confira os campos destacados no cadastro.');
+      requestAnimationFrame(() => focusFirstError(fieldErrors, SIGNUP_FIELD_IDS, SIGNUP_FIELD_ORDER));
       return;
     }
     setLoading(true);
@@ -171,10 +186,14 @@ export default function CadastroEmpresa() {
             <CardDescription>Preencha os dados abaixo para começar</CardDescription>
           </CardHeader>
           <CardContent>
-            <form onSubmit={handleSubmit} className="space-y-5" onBlur={(e) => {
+            <form onSubmit={handleSubmit} noValidate className="space-y-5" onBlur={(e) => {
                 const id = (e.target as HTMLElement).id.replace('signup-', '');
                 if (id) setTouched((prev) => ({ ...prev, [id]: true }));
               }}>
+              <FormBlockProgress blocks={SIGNUP_BLOCKS} errors={fieldErrors} touched={touched} />
+              {submitAttempted ? (
+                <FormErrorSummary errors={fieldErrors} idByField={SIGNUP_FIELD_IDS} order={SIGNUP_FIELD_ORDER} />
+              ) : null}
               <section className="space-y-3">
                 <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
                   <User className="h-4 w-4 text-primary" />
@@ -185,6 +204,7 @@ export default function CadastroEmpresa() {
                     <Label htmlFor="signup-empresa">Nome da empresa *</Label>
                     <Input
                       id="signup-empresa"
+                      {...fieldErrorProps(showError('empresa'), 'signup-empresa-erro')}
                       autoComplete="organization"
                       data-testid="signup-empresa"
                       required
@@ -197,6 +217,7 @@ export default function CadastroEmpresa() {
                     <Label htmlFor="signup-cnpj">CPF ou CNPJ *</Label>
                     <Input
                       id="signup-cnpj"
+                      {...fieldErrorProps(showError('cnpj'), 'signup-cnpj-erro')}
                       data-testid="signup-cnpj"
                       required
                       inputMode="numeric"
@@ -210,6 +231,7 @@ export default function CadastroEmpresa() {
                     <Label htmlFor="signup-nome">Seu nome *</Label>
                     <Input
                       id="signup-nome"
+                      {...fieldErrorProps(showError('nome'), 'signup-nome-erro')}
                       autoComplete="name"
                       data-testid="signup-nome"
                       required
@@ -222,6 +244,7 @@ export default function CadastroEmpresa() {
                     <Label htmlFor="signup-email">E-mail *</Label>
                     <Input
                       id="signup-email"
+                      {...fieldErrorProps(showError('email'), 'signup-email-erro')}
                       autoComplete="email"
                       data-testid="signup-email"
                       type="email"
@@ -235,6 +258,7 @@ export default function CadastroEmpresa() {
                     <Label htmlFor="signup-celular">Celular / WhatsApp *</Label>
                     <Input
                       id="signup-celular"
+                      {...fieldErrorProps(showError('celular'), 'signup-celular-erro')}
                       autoComplete="tel"
                       data-testid="signup-celular"
                       required
@@ -249,6 +273,7 @@ export default function CadastroEmpresa() {
                     <Label htmlFor="signup-telefone">Telefone fixo (opcional)</Label>
                     <Input
                       id="signup-telefone"
+                      {...fieldErrorProps(showError('telefone'), 'signup-telefone-erro')}
                       autoComplete="tel"
                       data-testid="signup-telefone"
                       inputMode="tel"
@@ -271,6 +296,7 @@ export default function CadastroEmpresa() {
                     <Label htmlFor="signup-cep">CEP *</Label>
                     <Input
                       id="signup-cep"
+                      {...fieldErrorProps(showError('cep'), 'signup-cep-erro')}
                       autoComplete="postal-code"
                       data-testid="signup-cep"
                       required
@@ -285,6 +311,7 @@ export default function CadastroEmpresa() {
                     <Label htmlFor="signup-endereco">Rua *</Label>
                     <Input
                       id="signup-endereco"
+                      {...fieldErrorProps(showError('endereco'), 'signup-endereco-erro')}
                       autoComplete="street-address"
                       data-testid="signup-endereco"
                       required
@@ -297,6 +324,7 @@ export default function CadastroEmpresa() {
                     <Label htmlFor="signup-numero">Número *</Label>
                     <Input
                       id="signup-numero"
+                      {...fieldErrorProps(showError('numero'), 'signup-numero-erro')}
                       data-testid="signup-numero"
                       required
                       value={form.numero}
@@ -318,6 +346,7 @@ export default function CadastroEmpresa() {
                     <Label htmlFor="signup-bairro">Bairro *</Label>
                     <Input
                       id="signup-bairro"
+                      {...fieldErrorProps(showError('bairro'), 'signup-bairro-erro')}
                       data-testid="signup-bairro"
                       required
                       value={form.bairro}
@@ -329,6 +358,7 @@ export default function CadastroEmpresa() {
                     <Label htmlFor="signup-cidade">Cidade *</Label>
                     <Input
                       id="signup-cidade"
+                      {...fieldErrorProps(showError('cidade'), 'signup-cidade-erro')}
                       autoComplete="address-level2"
                       data-testid="signup-cidade"
                       required
@@ -340,7 +370,7 @@ export default function CadastroEmpresa() {
                 </div>
               </section>
 
-              <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border p-3">
+              <label className="flex min-h-11 cursor-pointer items-start gap-2.5 rounded-lg border p-3">
                 <input
                   type="checkbox"
                   checked={form.marketing_opt_in}
@@ -361,6 +391,7 @@ export default function CadastroEmpresa() {
                   <Label htmlFor="signup-password">Senha *</Label>
                   <Input
                     id="signup-password"
+                      {...fieldErrorProps(showError('password'), 'signup-password-erro')}
                     autoComplete="new-password"
                     type="password"
                     required
@@ -382,7 +413,7 @@ export default function CadastroEmpresa() {
                   {plans.map((p) => (
                     <label
                       key={p.slug}
-                      className={`border rounded-lg p-3 cursor-pointer transition-colors ${
+                      className={`min-h-11 border rounded-lg p-3 cursor-pointer transition-colors ${
                         form.plan_slug === p.slug ? 'border-primary bg-primary/5' : 'hover:border-primary/40'
                       }`}
                     >
@@ -410,7 +441,7 @@ export default function CadastroEmpresa() {
                       onClick={() => setForm({ ...form, cycle: c.value })}
                       aria-pressed={form.cycle === c.value}
                       data-testid={`signup-cycle-${c.value}`}
-                      className={`flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors ${
+                      className={`flex min-h-11 items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors ${
                         form.cycle === c.value
                           ? 'border-primary bg-primary text-primary-foreground'
                           : 'border-border text-muted-foreground hover:border-primary/40'
@@ -423,7 +454,7 @@ export default function CadastroEmpresa() {
                 </div>
               </div>
 
-              <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border p-3">
+              <label className="flex min-h-11 cursor-pointer items-start gap-2.5 rounded-lg border p-3">
                 <input
                   type="checkbox"
                   checked={form.notas_fiscais}

@@ -34,8 +34,8 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { KpiCard } from "@/components/premium/KpiCard";
 import { PremiumTable } from "@/components/premium/PremiumTable";
 import { canConvertOrcamento } from "@/lib/orcamento-conversion";
-import { FieldError, ProgressiveSection, fieldErrorProps } from "@/components/ui/ux-feedback";
-import { validateNonNegativeNumber, validateRequiredText } from "@/lib/ux-feedback";
+import { FieldError, FormBlockProgress, FormErrorSummary, ProgressiveSection, fieldErrorProps } from "@/components/ui/ux-feedback";
+import { focusFirstError, validateNonNegativeNumber, validateRequiredText } from "@/lib/ux-feedback";
 
 type Cliente = Tables<"clientes">;
 
@@ -67,6 +67,7 @@ export default function Orcamentos() {
   const [viewingOrc, setViewingOrc] = useState<Orcamento | null>(null);
   const [formLoading, setFormLoading] = useState(false);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const [submitAttempted, setSubmitAttempted] = useState(false);
   const [convertId, setConvertId] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [orgId, setOrgId] = useState<string | null>(null);
@@ -87,7 +88,17 @@ export default function Orcamentos() {
     validade: formData.validade ? undefined : "Informe até quando o orçamento vale.",
     desconto: validateNonNegativeNumber(formData.desconto, "O desconto"),
   };
-  const showError = (field: keyof typeof fieldErrors) => touched[field] ? fieldErrors[field] : undefined;
+  const showError = (field: keyof typeof fieldErrors) => touched[field] || submitAttempted ? fieldErrors[field] : undefined;
+  const orcamentoFieldIds = {
+    cliente_id: "orcamento-cliente", equipamento: "orcamento-equipamento",
+    desconto: "orcamento-desconto", validade: "orcamento-validade",
+  } as const;
+  const orcamentoFieldOrder = ["cliente_id", "equipamento", "desconto", "validade"] as const;
+  const orcamentoBlocks = [
+    { label: "Cliente e equipamento", fields: ["cliente_id", "equipamento"] },
+    { label: "Itens", fields: [] },
+    { label: "Desconto e validade", fields: ["desconto", "validade"] },
+  ] as const;
 
   const subtotal = useMemo(() => items.reduce((s, i) => s + i.valor_total, 0), [items]);
   const total = Math.max(0, subtotal - (formData.desconto || 0));
@@ -119,7 +130,11 @@ export default function Orcamentos() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setTouched({ cliente_id: true, equipamento: true, validade: true, desconto: true });
-    if (Object.values(fieldErrors).some(Boolean)) { toast.error("Confira os campos destacados no orçamento."); return; }
+    setSubmitAttempted(true);
+    if (Object.values(fieldErrors).some(Boolean)) {
+      requestAnimationFrame(() => focusFirstError(fieldErrors, orcamentoFieldIds, orcamentoFieldOrder));
+      return;
+    }
     setFormLoading(true);
     try {
       const payload: any = {
@@ -253,6 +268,8 @@ export default function Orcamentos() {
     setFormData({ cliente_id: "", equipamento: "", descricao: "", desconto: 0, validade: todayDateInput(new Date(Date.now() + 30 * 86400000)), vendedor_id: "" });
     setItems([]);
     setEditingOrc(null);
+    setTouched({});
+    setSubmitAttempted(false);
   };
 
   const filteredOrcamentos = orcamentos.filter(o =>
@@ -287,18 +304,23 @@ export default function Orcamentos() {
                     <DialogDescription>Preencha os dados do orçamento</DialogDescription>
                   </DialogHeader>
                   <div className="flex-1 overflow-y-auto p-4 pb-24">
-                    <form id="orcamento-form" onSubmit={handleSubmit} className="space-y-4">
+                    <form id="orcamento-form" noValidate onSubmit={handleSubmit} className="space-y-4">
+                      <FormBlockProgress blocks={orcamentoBlocks} errors={fieldErrors} touched={touched} />
+                      {submitAttempted ? <FormErrorSummary errors={fieldErrors} idByField={orcamentoFieldIds} order={orcamentoFieldOrder} /> : null}
                       <div className="space-y-2">
-                        <Label>Cliente *</Label>
+                        <Label htmlFor="orcamento-cliente">Cliente *</Label>
                         <Select value={formData.cliente_id} onValueChange={(v) => { setFormData({ ...formData, cliente_id: v }); setTouched((prev) => ({ ...prev, cliente_id: true })); }}>
-                          <SelectTrigger><SelectValue placeholder="Selecione um cliente" /></SelectTrigger>
+                          <SelectTrigger id="orcamento-cliente" {...fieldErrorProps(showError("cliente_id"), "orcamento-cliente-erro")}><SelectValue placeholder="Selecione um cliente" /></SelectTrigger>
                           <SelectContent>{clientes.map(c => <SelectItem key={c.id} value={c.id}>{c.nome}</SelectItem>)}</SelectContent>
                         </Select>
-                        <FieldError error={showError("cliente_id")} />
+                        <FieldError id="orcamento-cliente-erro" error={showError("cliente_id")} />
                       </div>
                       <div className="space-y-2">
-                        <Label>Equipamento / Objeto *</Label>
+                        <Label htmlFor="orcamento-equipamento">Equipamento / Objeto *</Label>
                         <CatalogAutocomplete
+                          id="orcamento-equipamento"
+                          error={showError("equipamento")}
+                          onBlur={() => setTouched((prev) => ({ ...prev, equipamento: true }))}
                           value={formData.equipamento}
                           onChange={(v) => setFormData({ ...formData, equipamento: v })}
                           onSelect={(item) => setFormData(f => ({ ...f, equipamento: item.descricao }))}
@@ -308,8 +330,7 @@ export default function Orcamentos() {
                           allowCreate={false}
                           required
                         />
-                        <FieldError error={showError("equipamento")} />
-                      </div>
+                                              </div>
                       <ProgressiveSection title="Detalhes do orçamento" description="Opcional: vendedor responsável e observações." defaultOpen={Boolean(formData.vendedor_id || formData.descricao)}>
                       <div className="space-y-2">
                         <Label>Vendedor Responsável</Label>
@@ -341,17 +362,21 @@ export default function Orcamentos() {
                       {/* Totals + discount */}
                       <div className="grid grid-cols-2 gap-4">
                         <div className="space-y-2">
-                          <Label>Desconto (R$)</Label>
+                          <Label htmlFor="orcamento-desconto">Desconto (R$)</Label>
                           <NumberInput
+                            id="orcamento-desconto"
                             step="0.01" min="0"
+                            onBlur={() => setTouched((prev) => ({ ...prev, desconto: true }))}
+                            {...fieldErrorProps(showError("desconto"), "orcamento-desconto-erro")}
                             value={formData.desconto}
                             onChange={(v) => setFormData({ ...formData, desconto: v })}
                             placeholder="0,00"
                           />
+                          <FieldError id="orcamento-desconto-erro" error={showError("desconto")} />
                         </div>
                         <div className="space-y-2">
-                          <Label>Validade *</Label>
-                          <Input type="date" value={formData.validade} onChange={(e) => setFormData({ ...formData, validade: e.target.value })} onBlur={() => setTouched((prev) => ({ ...prev, validade: true }))} required {...fieldErrorProps(showError("validade"), "orcamento-validade-erro")} /><FieldError id="orcamento-validade-erro" error={showError("validade")} />
+                          <Label htmlFor="orcamento-validade">Validade *</Label>
+                          <Input id="orcamento-validade" type="date" value={formData.validade} onChange={(e) => setFormData({ ...formData, validade: e.target.value })} onBlur={() => setTouched((prev) => ({ ...prev, validade: true }))} required {...fieldErrorProps(showError("validade"), "orcamento-validade-erro")} /><FieldError id="orcamento-validade-erro" error={showError("validade")} />
                         </div>
                       </div>
 

@@ -14,6 +14,8 @@ import { getErrorMessage } from '@/lib/formatters';
 import { mensagemDoErroFuncao } from '@/lib/functionsError';
 import { useAuth } from '@/hooks/useAuth';
 import { AdminMobileCard, AdminMobileList } from './AdminMobileCards';
+import { FieldError, FormErrorSummary, fieldErrorProps } from '@/components/ui/ux-feedback';
+import { focusFirstError, validateMinLength } from '@/lib/ux-feedback';
 
 const PROJECT_REF = 'qanmmpjofbacoxlxcgfy';
 const WEBHOOK_URL = `https://${PROJECT_REF}.supabase.co/functions/v1/asaas-platform-webhook`;
@@ -86,6 +88,9 @@ export default function ConfigTab() {
   const [generatedWebhookToken, setGeneratedWebhookToken] = useState<string | null>(null);
   const [auditSearch, setAuditSearch] = useState('');
   const [auditAction, setAuditAction] = useState('all');
+  const [asaasKeyAttempted, setAsaasKeyAttempted] = useState(false);
+  const asaasKeyErrors = { chave: validateMinLength(asaasApiKey.trim(), 20, 'Informe uma chave de API válida do Asaas.') };
+  const asaasKeyIds = { chave: 'asaas-platform-key' } as const;
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -148,8 +153,9 @@ export default function ConfigTab() {
 
   const salvarCredencialAsaas = async () => {
     const apiKey = asaasApiKey.trim();
-    if (apiKey.length < 20) {
-      toast.error('Informe uma chave de API válida do Asaas.');
+    setAsaasKeyAttempted(true);
+    if (asaasKeyErrors.chave) {
+      requestAnimationFrame(() => focusFirstError(asaasKeyErrors, asaasKeyIds, ['chave']));
       return;
     }
     setSavingAsaasKey(true);
@@ -162,6 +168,7 @@ export default function ConfigTab() {
       setAsaasStatus((data || null) as AsaasStatusState | null);
       setAsaasStatusError(null);
       setAsaasApiKey('');
+      setAsaasKeyAttempted(false);
       setShowAsaasApiKey(false);
       toast.success('Chave do Asaas validada e salva com segurança.');
     } catch (err) {
@@ -317,12 +324,14 @@ export default function ConfigTab() {
                 </div>
               )}
               <form
+                noValidate
                 className="mt-3 space-y-2"
                 onSubmit={(event) => {
                   event.preventDefault();
                   salvarCredencialAsaas();
                 }}
               >
+                {asaasKeyAttempted ? <FormErrorSummary errors={asaasKeyErrors} idByField={asaasKeyIds} order={['chave']} /> : null}
                 <label htmlFor="asaas-platform-key" className="block text-xs font-medium">
                   Chave de API do Asaas
                 </label>
@@ -331,19 +340,20 @@ export default function ConfigTab() {
                     <Input
                       id="asaas-platform-key"
                       type={showAsaasApiKey ? 'text' : 'password'}
+                      {...fieldErrorProps(asaasKeyAttempted ? asaasKeyErrors.chave : undefined, 'asaas-platform-key-erro')}
                       autoComplete="off"
                       spellCheck={false}
                       placeholder={asaasStatus?.configured ? 'Informe uma nova chave para substituir' : 'Cole aqui a chave de API da conta Asaas'}
                       value={asaasApiKey}
                       onChange={(event) => setAsaasApiKey(event.target.value)}
-                      className="pr-10"
+                      className="min-h-11 pr-12"
                       disabled={savingAsaasKey}
                     />
                     <Button
                       type="button"
                       size="icon"
                       variant="ghost"
-                      className="absolute right-0.5 top-0.5 h-9 w-9"
+                      className="absolute right-0 top-0 min-h-11 min-w-11"
                       aria-label={showAsaasApiKey ? 'Ocultar chave' : 'Mostrar chave'}
                       onClick={() => setShowAsaasApiKey((visible) => !visible)}
                       disabled={savingAsaasKey}
@@ -354,8 +364,8 @@ export default function ConfigTab() {
                   <Button
                     type="submit"
                     size="sm"
-                    className="shrink-0"
-                    disabled={savingAsaasKey || asaasApiKey.trim().length < 20}
+                    className="min-h-11 shrink-0"
+                    disabled={savingAsaasKey}
                   >
                     {savingAsaasKey
                       ? <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -363,6 +373,7 @@ export default function ConfigTab() {
                     Salvar e testar
                   </Button>
                 </div>
+                <FieldError id="asaas-platform-key-erro" error={asaasKeyAttempted ? asaasKeyErrors.chave : undefined} />
                 <p className="text-xs leading-5 text-muted-foreground">
                   Chaves de sandbox do Asaas começam com <code>$aact_hmlg</code>; as demais são tratadas como produção.
                   A chave é testada no Asaas antes de ser salva.

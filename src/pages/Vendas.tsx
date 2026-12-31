@@ -44,7 +44,9 @@ import { useOrganization } from "@/hooks/useOrganization";
 import { useAuth } from "@/hooks/useAuth";
 import { useConfirm } from "@/hooks/useConfirm";
 import { useNavigate, useLocation } from "react-router-dom";
-import { formatCurrency, formatDate, parseDate, todayDateInput } from "@/lib/formatters";
+import { formatCep, formatCpfCnpj, formatCurrency, formatDate, formatPhone, parseDate, todayDateInput } from "@/lib/formatters";
+import { FieldError, FormBlockProgress, FormErrorSummary, fieldErrorProps } from "@/components/ui/ux-feedback";
+import { fieldKeyboardProps, focusFirstError, validateRequiredText } from "@/lib/ux-feedback";
 import { limitarPercentualDesconto, calcularValorDesconto, calcularTotalComDesconto, tetoDesconto } from "@/lib/desconto";
 import { PremiumCard, KpiCard, PremiumTable, AlertBox } from "@/components/premium";
 import { useVendasData, Venda, VendaItem, NotaFiscalEmitida } from "@/hooks/useVendasData";
@@ -133,6 +135,7 @@ export default function Vendas() {
       ? { ...NFE_DEFAULT, emitir_nota: true }
       : NFE_DEFAULT);
   const [formTab, setFormTab] = useState("dados");
+  const [submitAttempted, setSubmitAttempted] = useState(false);
   const nf = (k: keyof typeof NFE_DEFAULT, v: any) => setNfeDados((p) => ({ ...p, [k]: v }));
 
   const [itensForm, setItensForm] = useState<Array<{
@@ -152,6 +155,24 @@ export default function Vendas() {
     pis_cofins_valor: number | null;
     ipi_valor: number | null;
   }>>([]);
+  const vendaFieldErrors = {
+    cliente_nome: validateRequiredText(vendaFormData.cliente_nome, "o nome do cliente"),
+    itens: itensForm.length === 0 ? "Adicione pelo menos um item à venda." : undefined,
+  };
+  const vendaFieldIds = { cliente_nome: "venda-cliente-nome", itens: "venda-adicionar-item" } as const;
+  const vendaFieldOrder = ["cliente_nome", "itens"] as const;
+  const vendaBlocks = [
+    { label: "Dados", fields: [] },
+    { label: "Destinatário", fields: ["cliente_nome"] },
+    { label: "Transporte", fields: [] },
+    { label: "Produtos", fields: ["itens"] },
+    { label: "Pagamento", fields: [] },
+    { label: "Observações", fields: [] },
+  ] as const;
+  const vendaTabErrors: Record<string, number> = {
+    destinatario: vendaFieldErrors.cliente_nome ? 1 : 0,
+    produtos: vendaFieldErrors.itens ? 1 : 0,
+  };
 
   useEffect(() => {
     if (organization?.id) fetchData();
@@ -167,6 +188,7 @@ export default function Vendas() {
     setEditingVenda(null);
     setNfeDados(NFE_DEFAULT);
     setFormTab("dados");
+    setSubmitAttempted(false);
   };
 
   const handleOpenNewVenda = () => {
@@ -186,6 +208,17 @@ export default function Vendas() {
     setDialogOpen(false);
     resetVendaForm();
     navigate("/vendas", { replace: true });
+  };
+
+  const handleVoltarVenda = async () => {
+    const temDados = itensForm.length > 0 || vendaFormData.cliente_nome.trim() !== "" || vendaFormData.obs.trim() !== "";
+    if (temDados && !await confirm({
+      title: "Descartar esta venda?",
+      description: "Os dados digitados nesta tela serão perdidos. Continuar?",
+      variant: "destructive",
+      confirmText: "Descartar",
+    })) return;
+    closeVendaForm();
   };
 
   const handleEditVenda = (venda: Venda) => {
@@ -301,12 +334,10 @@ export default function Vendas() {
       toast.error("Sem permissão");
       return;
     }
-    if (itensForm.length === 0) {
-      toast.error("Adicione pelo menos um item");
-      return;
-    }
-    if (!vendaFormData.cliente_nome) {
-      toast.error("Informe o nome do cliente");
+    setSubmitAttempted(true);
+    if (Object.values(vendaFieldErrors).some(Boolean)) {
+      setFormTab(vendaFieldErrors.cliente_nome ? "destinatario" : "produtos");
+      requestAnimationFrame(() => focusFirstError(vendaFieldErrors, vendaFieldIds, vendaFieldOrder));
       return;
     }
 
@@ -456,10 +487,11 @@ export default function Vendas() {
                     <p className="text-sm text-muted-foreground">Vendas › {editingVenda ? "Editar" : "Nova"}</p>
                   </div>
                   <div className="flex gap-2">
-                    <Button type="button" variant="outline" onClick={closeVendaForm}>Voltar</Button>
+                    <Button type="button" variant="outline" className="min-h-11" onClick={handleVoltarVenda}>Voltar</Button>
                     <Button
                       type="submit"
                       form="venda-form"
+                      className="min-h-11"
                       disabled={formLoading}
                       onClick={() => { emitirAoSalvarRef.current = false; }}
                       title="Salva a venda e deixa a nota como Emissão pendente"
@@ -468,10 +500,12 @@ export default function Vendas() {
                 </div>
                 <Tabs value={formTab} onValueChange={setFormTab}>
                 <TabsList className="h-auto w-full justify-start overflow-x-auto rounded-full p-1">
-                  {FORM_TABS.map(([v, l]) => <TabsTrigger key={v} value={v} className="rounded-full">{l}</TabsTrigger>)}
+                  {FORM_TABS.map(([v, l]) => <TabsTrigger key={v} value={v} className="min-h-11 rounded-full">{l}{submitAttempted && vendaTabErrors[v] ? ` (${vendaTabErrors[v]} para corrigir)` : ""}</TabsTrigger>)}
                 </TabsList>
-                <form onSubmit={handleSubmitVenda} id="venda-form" className="pt-4">
+                <form noValidate onSubmit={handleSubmitVenda} id="venda-form" className="pt-4">
                   <div className="space-y-4">
+                    <FormBlockProgress blocks={vendaBlocks} errors={vendaFieldErrors} touched={submitAttempted ? { cliente_nome: true, itens: true } : {}} />
+                    {submitAttempted ? <FormErrorSummary errors={vendaFieldErrors} idByField={vendaFieldIds} order={vendaFieldOrder} /> : null}
                     <TabsContent value="dados" className="mt-0">
                     <section className="rounded-xl border bg-card p-4 md:p-6 space-y-4 shadow-sm"><h4 className="font-semibold flex items-center gap-2"><FileText className="h-4 w-4 text-primary" />Dados da nota</h4>
                       <div className="flex items-center gap-3 rounded-lg border p-3">
@@ -517,20 +551,21 @@ export default function Vendas() {
                     <section id="sec-cliente" className="rounded-xl border bg-card p-4 md:p-6 space-y-4 shadow-sm"><h4 className="font-semibold flex items-center gap-2"><User className="h-4 w-4 text-primary" />Destinatário</h4>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div className="md:col-span-2">
-                        <Label>Nome do Cliente *</Label>
+                        <Label htmlFor="venda-cliente-nome">Nome do Cliente *</Label>
                         <Select value={vendaFormData.cliente_id || ""} onValueChange={(v) => { const c = clientesList.find((x) => x.id === v); setVendaFormData({ ...vendaFormData, cliente_id: v, cliente_nome: c?.nome || "", cliente_cpf_cnpj: c?.cpf_cnpj || "", cliente_email: c?.email || "" }); if (c) setNfeDados((p) => ({ ...p, inscricao_estadual: c.inscricao_estadual || "", indicador_ie: c.indicador_ie || p.indicador_ie, telefone: c.telefone || c.whatsapp || "", cep: c.cep || "", logradouro: c.endereco || c.logradouro || "", numero: c.numero || "", bairro: c.bairro || "", cidade: c.cidade || "", uf: c.estado || c.uf || "", pessoa_fisica: (c.cpf_cnpj || "").replace(/\D/g, "").length === 11 })); }}>
                           <SelectTrigger><SelectValue placeholder="Selecione o cliente cadastrado" /></SelectTrigger>
                           <SelectContent>{clientesList.map((c) => <SelectItem key={c.id} value={c.id}>{c.nome}</SelectItem>)}</SelectContent>
                         </Select>
-                        <Input value={vendaFormData.cliente_nome} onChange={(e) => setVendaFormData({...vendaFormData, cliente_nome: e.target.value})} required />
+                        <Input id="venda-cliente-nome" {...fieldKeyboardProps("name")} {...fieldErrorProps(submitAttempted ? vendaFieldErrors.cliente_nome : undefined, "venda-cliente-nome-erro")} value={vendaFormData.cliente_nome} onChange={(e) => setVendaFormData({...vendaFormData, cliente_nome: e.target.value})} required />
+                        <FieldError id="venda-cliente-nome-erro" error={submitAttempted ? vendaFieldErrors.cliente_nome : undefined} />
                       </div>
                       <div>
-                        <Label>CPF/CNPJ</Label>
-                        <Input value={vendaFormData.cliente_cpf_cnpj} onChange={(e) => setVendaFormData({...vendaFormData, cliente_cpf_cnpj: e.target.value})} />
+                        <Label htmlFor="venda-cliente-documento">CPF/CNPJ</Label>
+                        <Input id="venda-cliente-documento" {...fieldKeyboardProps("document")} value={vendaFormData.cliente_cpf_cnpj} onChange={(e) => setVendaFormData({...vendaFormData, cliente_cpf_cnpj: formatCpfCnpj(e.target.value)})} />
                       </div>
                       <div>
-                        <Label>Email</Label>
-                        <Input type="email" value={vendaFormData.cliente_email} onChange={(e) => setVendaFormData({...vendaFormData, cliente_email: e.target.value})} />
+                        <Label htmlFor="venda-cliente-email">Email</Label>
+                        <Input id="venda-cliente-email" type="email" {...fieldKeyboardProps("email")} value={vendaFormData.cliente_email} onChange={(e) => setVendaFormData({...vendaFormData, cliente_email: e.target.value})} />
                       </div>
                     </div>
                       {nfeDados.emitir_nota && (
@@ -542,14 +577,14 @@ export default function Vendas() {
                           <SelectTrigger><SelectValue /></SelectTrigger>
                           <SelectContent><SelectItem value="1">Contribuinte ICMS</SelectItem><SelectItem value="2">Isento</SelectItem><SelectItem value="9">Não contribuinte</SelectItem></SelectContent>
                         </Select></div>
-                      <div><Label>Telefone</Label><Input value={nfeDados.telefone} onChange={(e) => nf("telefone", e.target.value)} /></div>
-                      <div><Label>CEP</Label><Input value={nfeDados.cep} onChange={(e) => nf("cep", e.target.value)} /></div>
+                      <div><Label htmlFor="venda-telefone">Telefone</Label><Input id="venda-telefone" type="tel" {...fieldKeyboardProps("phone")} value={nfeDados.telefone} onChange={(e) => nf("telefone", formatPhone(e.target.value))} /></div>
+                      <div><Label htmlFor="venda-cep">CEP</Label><Input id="venda-cep" {...fieldKeyboardProps("cep")} value={nfeDados.cep} onChange={(e) => nf("cep", formatCep(e.target.value))} /></div>
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-6 gap-4">
                       <div className="md:col-span-3"><Label>Rua</Label><Input value={nfeDados.logradouro} onChange={(e) => nf("logradouro", e.target.value)} /></div>
                       <div><Label>Número</Label><Input value={nfeDados.numero} onChange={(e) => nf("numero", e.target.value)} /></div>
                       <div className="md:col-span-2"><Label>Bairro</Label><Input value={nfeDados.bairro} onChange={(e) => nf("bairro", e.target.value)} /></div>
-                      <div className="md:col-span-4"><Label>Cidade</Label><Input value={nfeDados.cidade} onChange={(e) => nf("cidade", e.target.value)} /></div>
+                      <div className="md:col-span-4"><Label htmlFor="venda-cidade">Cidade</Label><Input id="venda-cidade" {...fieldKeyboardProps("city")} value={nfeDados.cidade} onChange={(e) => nf("cidade", e.target.value)} /></div>
                       <div className="md:col-span-2"><Label>Estado (UF)</Label><Input maxLength={2} value={nfeDados.uf} onChange={(e) => nf("uf", e.target.value.toUpperCase())} /></div>
                     </div>
                     <div className="flex flex-wrap gap-6">
@@ -563,6 +598,7 @@ export default function Vendas() {
                     <TabsContent value="produtos" className="mt-0">
                     <section id="sec-itens" className="rounded-xl border bg-card p-4 md:p-6 space-y-4 shadow-sm"><h4 className="font-semibold flex items-center gap-2"><Package className="h-4 w-4 text-primary" />Produtos</h4>
                     {itensForm.length === 0 && <p className="text-muted-foreground text-center py-4">Nenhum item adicionado</p>}
+                    <FieldError error={submitAttempted ? vendaFieldErrors.itens : undefined} />
                     <div className="space-y-2">
                       {itensForm.map((item, idx) => (
                         <div key={item.id} className="rounded-md border border-border/60 bg-card/50 px-2 py-1.5 space-y-1">
@@ -590,7 +626,7 @@ export default function Vendas() {
                         </div>
                       ))}
                     </div>
-                    <Button type="button" variant="outline" onClick={handleAddItem} className="w-fit"><Plus className="h-4 w-4 mr-2" />Adicionar Item</Button>
+                    <Button id="venda-adicionar-item" type="button" variant="outline" onClick={handleAddItem} className="min-h-11 w-fit"><Plus className="h-4 w-4 mr-2" />Adicionar Item</Button>
                     {itensForm.length > 0 && (
                       <div className="grid grid-cols-3 gap-2 rounded-lg bg-muted/50 p-3 text-sm">
                         <div><p className="text-muted-foreground text-xs">Subtotal</p><p className="font-semibold">{formatCurrency(itensForm.reduce((s, i) => s + i.quantidade * i.preco_unitario, 0))}</p></div>
@@ -683,9 +719,9 @@ export default function Vendas() {
                   </div>
                 </form>
                 <div className="flex justify-between pb-6">
-                  <Button type="button" variant="outline" disabled={formTab === FORM_TABS[0][0]} onClick={() => setFormTab(FORM_TABS[Math.max(0, FORM_TABS.findIndex((t) => t[0] === formTab) - 1)][0])}>Anterior</Button>
+                  <Button type="button" variant="outline" className="min-h-11" disabled={formTab === FORM_TABS[0][0]} onClick={() => setFormTab(FORM_TABS[Math.max(0, FORM_TABS.findIndex((t) => t[0] === formTab) - 1)][0])}>Anterior</Button>
                   {formTab !== FORM_TABS[FORM_TABS.length - 1][0]
-                    ? <Button type="button" onClick={() => setFormTab(FORM_TABS[FORM_TABS.findIndex((t) => t[0] === formTab) + 1][0])}>Próxima</Button>
+                    ? <Button type="button" className="min-h-11" onClick={() => setFormTab(FORM_TABS[FORM_TABS.findIndex((t) => t[0] === formTab) + 1][0])}>Próxima</Button>
                     : <Button
                         type="submit"
                         form="venda-form"

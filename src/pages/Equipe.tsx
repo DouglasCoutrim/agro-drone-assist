@@ -26,6 +26,8 @@ import { useConfirm } from "@/hooks/useConfirm";
 import { CommissionEditor } from "@/components/commission/CommissionEditor";
 import type { UserPermissions } from "@/hooks/usePermissions";
 import { ListSkeleton } from "@/components/ui/content-skeleton";
+import { FieldError, FormErrorSummary, fieldErrorProps } from "@/components/ui/ux-feedback";
+import { fieldKeyboardProps, focusFirstError, validateEmail, validateMinLength, validateRequiredText } from "@/lib/ux-feedback";
 
 type Profile = Tables<"profiles">;
 
@@ -112,6 +114,18 @@ export default function Equipe() {
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [editUser, setEditUser] = useState<UserWithRoleAndPerms | null>(null);
   const [editForm, setEditForm] = useState({ nome: "", email: "", responsabilidades: "" });
+  const [addSubmitAttempted, setAddSubmitAttempted] = useState(false);
+  const [editSubmitAttempted, setEditSubmitAttempted] = useState(false);
+  const addFieldErrors = {
+    nome: validateRequiredText(newMember.nome, "o nome completo"),
+    email: validateEmail(newMember.email),
+    senha: validateMinLength(newMember.senha, 8, "Use uma senha com pelo menos 8 caracteres."),
+    papeis: newMember.roles.length === 0 ? "Selecione pelo menos um papel." : undefined,
+  };
+  const addFieldIds = { nome: "equipe-novo-nome", email: "equipe-novo-email", senha: "equipe-novo-senha", papeis: "equipe-novo-papeis" } as const;
+  const addFieldOrder = ["nome", "email", "senha", "papeis"] as const;
+  const editFieldErrors = { nome: validateRequiredText(editForm.nome, "o nome completo") };
+  const editFieldIds = { nome: "equipe-editar-nome" } as const;
 
   const suggestAccess = async (responsabilidades: string, target: 'add' | 'edit') => {
     if (responsabilidades.trim().length < 15) { toast.error('Descreva as responsabilidades com pelo menos 15 caracteres'); return; }
@@ -235,19 +249,16 @@ export default function Equipe() {
   const { canInviteUser, usersUsed, usersLimit, plan } = useUsageLimits();
   const [showUpgrade, setShowUpgrade] = useState(false);
 
-  const handleAddMember = async () => {
+  const handleAddMember = async (event?: React.FormEvent) => {
+    event?.preventDefault();
     const nome = newMember.nome.trim();
     const email = newMember.email.trim().toLowerCase();
     const senha = newMember.senha;
-    if (!nome || !email || !senha) {
-      toast.error('Nome, e-mail e senha são obrigatórios');
+    setAddSubmitAttempted(true);
+    if (Object.values(addFieldErrors).some(Boolean)) {
+      requestAnimationFrame(() => focusFirstError(addFieldErrors, addFieldIds, addFieldOrder));
       return;
     }
-    if (senha.length < 8) {
-      toast.error('A senha deve ter pelo menos 8 caracteres');
-      return;
-    }
-    if (newMember.roles.length === 0) { toast.error('Selecione pelo menos um papel'); return; }
     if (!canInviteUser) { setShowUpgrade(true); return; }
     setAddLoading(true);
     try {
@@ -270,6 +281,7 @@ export default function Equipe() {
       setNewMember({ nome: "", email: "", senha: "", roles: ["consulta"], responsabilidades: "" });
       setNewPermissions(null);
       setAddSuggestion(null);
+      setAddSubmitAttempted(false);
       fetchUsers();
     } catch (error: unknown) {
       toast.error(await getCreateMemberError(error));
@@ -282,15 +294,23 @@ export default function Equipe() {
     setEditUser(u);
     setEditForm({ nome: u.nome, email: u.email, responsabilidades: u.responsabilidades || "" });
     setEditSuggestion(null);
+    setEditSubmitAttempted(false);
     setEditDialogOpen(true);
   };
 
-  const handleEditUser = async () => {
-    if (!editUser || !editForm.nome.trim()) { toast.error('Nome é obrigatório'); return; }
+  const handleEditUser = async (event?: React.FormEvent) => {
+    event?.preventDefault();
+    if (!editUser) return;
+    setEditSubmitAttempted(true);
+    if (editFieldErrors.nome) {
+      requestAnimationFrame(() => focusFirstError(editFieldErrors, editFieldIds, ["nome"]));
+      return;
+    }
     try {
       const { error } = await supabase.from('profiles').update({ nome: editForm.nome, responsabilidades: editForm.responsabilidades.trim() }).eq('id', editUser.id);
       if (error) throw error;
       toast.success('Dados atualizados!');
+      setEditSubmitAttempted(false);
       setEditDialogOpen(false);
       fetchUsers();
     } catch (error: any) { toast.error('Erro: ' + error.message); }
@@ -335,23 +355,27 @@ export default function Equipe() {
                   <DialogTitle>Novo Membro da Equipe</DialogTitle>
                   <DialogDescription>Adicione um novo membro ao sistema</DialogDescription>
                 </DialogHeader>
-                <div className="flex-1 overflow-y-auto p-4 pb-24">
+                <form id="equipe-novo-form" noValidate onSubmit={handleAddMember} className="flex-1 overflow-y-auto p-4 pb-24">
                   <div className="space-y-4">
+                    {addSubmitAttempted ? <FormErrorSummary errors={addFieldErrors} idByField={addFieldIds} order={addFieldOrder} /> : null}
                     <div className="space-y-2">
-                      <Label>Nome Completo *</Label>
-                      <Input value={newMember.nome} onChange={(e) => setNewMember({ ...newMember, nome: e.target.value })} placeholder="Nome do membro" />
+                      <Label htmlFor="equipe-novo-nome">Nome Completo *</Label>
+                      <Input id="equipe-novo-nome" {...fieldKeyboardProps("name")} {...fieldErrorProps(addSubmitAttempted ? addFieldErrors.nome : undefined, "equipe-novo-nome-erro")} value={newMember.nome} onChange={(e) => setNewMember({ ...newMember, nome: e.target.value })} placeholder="Nome do membro" />
+                      <FieldError id="equipe-novo-nome-erro" error={addSubmitAttempted ? addFieldErrors.nome : undefined} />
                     </div>
                     <div className="space-y-2">
-                      <Label>Email *</Label>
-                      <Input type="email" value={newMember.email} onChange={(e) => setNewMember({ ...newMember, email: e.target.value })} placeholder="email@exemplo.com" />
+                      <Label htmlFor="equipe-novo-email">Email *</Label>
+                      <Input id="equipe-novo-email" type="email" {...fieldKeyboardProps("email")} {...fieldErrorProps(addSubmitAttempted ? addFieldErrors.email : undefined, "equipe-novo-email-erro")} value={newMember.email} onChange={(e) => setNewMember({ ...newMember, email: e.target.value })} placeholder="email@exemplo.com" />
+                      <FieldError id="equipe-novo-email-erro" error={addSubmitAttempted ? addFieldErrors.email : undefined} />
                     </div>
                     <div className="space-y-2">
-                      <Label>Senha *</Label>
-                      <Input type="password" minLength={8} maxLength={128} autoComplete="new-password" value={newMember.senha} onChange={(e) => setNewMember({ ...newMember, senha: e.target.value })} placeholder="Senha inicial forte" />
+                      <Label htmlFor="equipe-novo-senha">Senha *</Label>
+                      <Input id="equipe-novo-senha" type="password" minLength={8} maxLength={128} {...fieldKeyboardProps("password-new")} {...fieldErrorProps(addSubmitAttempted ? addFieldErrors.senha : undefined, "equipe-novo-senha-erro")} value={newMember.senha} onChange={(e) => setNewMember({ ...newMember, senha: e.target.value })} placeholder="Senha inicial forte" />
+                      <FieldError id="equipe-novo-senha-erro" error={addSubmitAttempted ? addFieldErrors.senha : undefined} />
                       <p className="text-xs text-muted-foreground">Use pelo menos 8 caracteres e evite senhas comuns ou fáceis de adivinhar.</p>
                     </div>
                     <div className="space-y-2">
-                      <Label>Papéis *</Label>
+                      <Label id="equipe-novo-papeis" tabIndex={-1}>Papéis *</Label>
                       <div className="grid gap-2 sm:grid-cols-3">
                         {ROLE_OPTIONS.map((option) => (
                           <label key={option.value} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-border p-3 text-sm">
@@ -364,7 +388,7 @@ export default function Equipe() {
                     <div className="space-y-2">
                       <Label htmlFor="new-responsibilities">Responsabilidades</Label>
                        <Textarea id="new-responsibilities" maxLength={2000} value={newMember.responsabilidades} onChange={e => { setNewMember({ ...newMember, responsabilidades: e.target.value }); setAddSuggestion(null); setNewPermissions(null); }} placeholder="Ex.: atendimento ao cliente, diagnósticos e reparos" />
-                      <Button variant="outline" disabled={suggesting} onClick={() => suggestAccess(newMember.responsabilidades, 'add')}>
+                      <Button type="button" className="min-h-11" variant="outline" disabled={suggesting} onClick={() => suggestAccess(newMember.responsabilidades, 'add')}>
                         {suggesting ? <Loader2 className="animate-spin" /> : <Sparkles />} Sugerir acessos
                       </Button>
                       {addSuggestion && suggestionPreview(addSuggestion, () => {
@@ -374,12 +398,13 @@ export default function Equipe() {
                         toast.success('Sugestão selecionada. Revise antes de adicionar.');
                       })}
                       {newPermissions && <p className="text-xs text-muted-foreground">Permissões selecionadas: {newPermissions.map(key => PERMISSION_LABELS[key]).join(', ') || 'Nenhuma'}</p>}
+                      <FieldError error={addSubmitAttempted ? addFieldErrors.papeis : undefined} />
                     </div>
                   </div>
-                </div>
+                </form>
                 <DialogFooter>
                   <div className="flex justify-end gap-2 w-full p-4">
-                    <Button data-tour="equipe-adicionar" className="w-full gradient-primary" onClick={handleAddMember} disabled={addLoading}>
+                    <Button type="submit" form="equipe-novo-form" data-tour="equipe-adicionar" className="min-h-11 w-full gradient-primary" disabled={addLoading}>
                       {addLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <UserPlus className="mr-2 h-4 w-4" />}
                       Adicionar à Equipe
                     </Button>
@@ -523,21 +548,23 @@ export default function Equipe() {
               <DialogTitle>Editar Membro</DialogTitle>
               <DialogDescription>Altere os dados do membro da equipe</DialogDescription>
             </DialogHeader>
-            <div className="flex-1 overflow-y-auto p-4 pb-24">
+            <form id="equipe-editar-form" noValidate onSubmit={handleEditUser} className="flex-1 overflow-y-auto p-4 pb-24">
               <div className="space-y-4">
+                {editSubmitAttempted ? <FormErrorSummary errors={editFieldErrors} idByField={editFieldIds} order={["nome"]} /> : null}
                 <div className="space-y-2">
-                  <Label>Nome Completo</Label>
-                  <Input value={editForm.nome} onChange={(e) => setEditForm({ ...editForm, nome: e.target.value })} />
+                  <Label htmlFor="equipe-editar-nome">Nome Completo</Label>
+                  <Input id="equipe-editar-nome" {...fieldKeyboardProps("name")} {...fieldErrorProps(editSubmitAttempted ? editFieldErrors.nome : undefined, "equipe-editar-nome-erro")} value={editForm.nome} onChange={(e) => setEditForm({ ...editForm, nome: e.target.value })} />
+                  <FieldError id="equipe-editar-nome-erro" error={editSubmitAttempted ? editFieldErrors.nome : undefined} />
                 </div>
                 <div className="space-y-2">
-                  <Label>Email</Label>
-                  <Input value={editForm.email} disabled className="opacity-60" />
+                  <Label htmlFor="equipe-editar-email">Email</Label>
+                  <Input id="equipe-editar-email" {...fieldKeyboardProps("email")} value={editForm.email} disabled className="opacity-60" />
                   <p className="text-xs text-muted-foreground">O email não pode ser alterado</p>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="edit-responsibilities">Responsabilidades</Label>
                   <Textarea id="edit-responsibilities" maxLength={2000} value={editForm.responsabilidades} onChange={e => { setEditForm({ ...editForm, responsabilidades: e.target.value }); setEditSuggestion(null); }} placeholder="Descreva as atividades do colaborador" />
-                  {isAdmin && <Button variant="outline" disabled={suggesting} onClick={() => suggestAccess(editForm.responsabilidades, 'edit')}>
+                  {isAdmin && <Button type="button" className="min-h-11" variant="outline" disabled={suggesting} onClick={() => suggestAccess(editForm.responsabilidades, 'edit')}>
                     {suggesting ? <Loader2 className="animate-spin" /> : <Sparkles />} Sugerir acessos
                   </Button>}
                   {editSuggestion && editUser && suggestionPreview(editSuggestion, async () => {
@@ -558,10 +585,10 @@ export default function Equipe() {
                   })}
                 </div>
               </div>
-            </div>
+            </form>
             <DialogFooter>
               <div className="flex justify-end gap-2 w-full p-4">
-                <Button className="w-full gradient-primary" onClick={handleEditUser}>
+                <Button type="submit" form="equipe-editar-form" className="min-h-11 w-full gradient-primary">
                   <Pencil className="mr-2 h-4 w-4" />Salvar Alterações
                 </Button>
               </div>
