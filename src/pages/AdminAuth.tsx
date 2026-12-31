@@ -9,6 +9,8 @@ import { Loader2, Lock, ShieldCheck, Mail, ArrowLeft } from "lucide-react";
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
 import { LivreOSLogo } from "@/components/brand/LivreOSLogo";
+import { FieldError, FormErrorSummary, fieldErrorProps } from "@/components/ui/ux-feedback";
+import { fieldKeyboardProps, focusFirstError } from "@/lib/ux-feedback";
 
 const emailSchema = z.string().email("E-mail inválido");
 const passwordSchema = z.string().min(6, "Senha é obrigatória");
@@ -19,6 +21,15 @@ export default function AdminAuth() {
   const [forgotMode, setForgotMode] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [loginAttempted, setLoginAttempted] = useState(false);
+  const [forgotAttempted, setForgotAttempted] = useState(false);
+  const adminFieldErrors = {
+    email: emailSchema.safeParse(email).success ? undefined : "Informe um e-mail válido.",
+    senha: passwordSchema.safeParse(password).success ? undefined : "Informe a senha com pelo menos 6 caracteres.",
+  };
+  const adminLoginIds = { email: "admin-email", senha: "admin-password" } as const;
+  const adminLoginOrder = ["email", "senha"] as const;
+  const adminForgotIds = { email: "admin-forgot-email" } as const;
 
   useEffect(() => {
     let cancelled = false;
@@ -40,15 +51,11 @@ export default function AdminAuth() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    try {
-      emailSchema.parse(email);
-            passwordSchema.parse(password);
-          } catch (error) {
-            if (error instanceof z.ZodError) {
-              toast.error(error.issues[0].message);
-              return;
-            }
-          }
+    setLoginAttempted(true);
+    if (Object.values(adminFieldErrors).some(Boolean)) {
+      requestAnimationFrame(() => focusFirstError(adminFieldErrors, adminLoginIds, adminLoginOrder));
+      return;
+    }
       
           setLoading(true);
     try {
@@ -80,14 +87,11 @@ export default function AdminAuth() {
 
   const handleForgot = async (e: React.FormEvent) => {
     e.preventDefault();
-    try {
-      emailSchema.parse(email);
-          } catch (error) {
-            if (error instanceof z.ZodError) {
-              toast.error(error.issues[0].message);
-              return;
-            }
-          }
+    setForgotAttempted(true);
+    if (adminFieldErrors.email) {
+      requestAnimationFrame(() => focusFirstError({ email: adminFieldErrors.email }, adminForgotIds, ["email"]));
+      return;
+    }
           setLoading(true);
           const { error } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo: `${window.location.origin}/reset-password`,
@@ -121,7 +125,8 @@ export default function AdminAuth() {
         </CardHeader>
         <CardContent>
           {forgotMode ? (
-            <form onSubmit={handleForgot} className="space-y-6">
+            <form noValidate onSubmit={handleForgot} className="space-y-6">
+              {forgotAttempted ? <FormErrorSummary errors={{ email: adminFieldErrors.email }} idByField={adminForgotIds} order={["email"]} /> : null}
               <div className="space-y-2">
                 <Label htmlFor="admin-forgot-email" className="text-gray-300">
                   E-mail
@@ -131,12 +136,13 @@ export default function AdminAuth() {
                   <Input
                     id="admin-forgot-email"
                     type="email"
+                    {...fieldKeyboardProps("email")}
+                    {...fieldErrorProps(forgotAttempted ? adminFieldErrors.email : undefined, "admin-forgot-email-erro")}
                     placeholder="admin@livreos.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="pl-10 bg-black/50 border-gray-800 focus:border-[#009b3c] text-white"
+                    className="min-h-11 pl-10 bg-black/50 border-gray-800 focus:border-[#009b3c] text-white"
                     required
-                    autoComplete="email"
                   />
                 </div>
               </div>
@@ -159,13 +165,14 @@ export default function AdminAuth() {
               <button
                 type="button"
                 onClick={() => setForgotMode(false)}
-                className="w-full text-xs text-gray-400 flex items-center justify-center gap-1 hover:text-blue-400"
+                className="flex min-h-11 w-full items-center justify-center gap-1 text-xs text-gray-400 hover:text-blue-400"
               >
                 <ArrowLeft className="h-3 w-3" /> Voltar para o login
               </button>
             </form>
           ) : (
-            <form onSubmit={handleLogin} className="space-y-6">
+            <form noValidate onSubmit={handleLogin} className="space-y-6">
+              {loginAttempted ? <FormErrorSummary errors={adminFieldErrors} idByField={adminLoginIds} order={adminLoginOrder} /> : null}
               <div className="space-y-2">
                 <Label htmlFor="admin-email" className="text-gray-300">
                   E-mail
@@ -174,14 +181,16 @@ export default function AdminAuth() {
                   <Input
                     id="admin-email"
                     type="email"
+                    {...fieldKeyboardProps("email")}
+                    {...fieldErrorProps(loginAttempted ? adminFieldErrors.email : undefined, "admin-email-erro")}
                     placeholder="admin@livreos.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="pl-10 bg-black/50 border-gray-800 focus:border-[#009b3c] text-white"
+                    className="min-h-11 pl-10 bg-black/50 border-gray-800 focus:border-[#009b3c] text-white"
                     required
-                    autoComplete="username"
                   />
                 </div>
+                <FieldError id="admin-email-erro" error={loginAttempted ? adminFieldErrors.email : undefined} />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="admin-password" className="text-gray-300">
@@ -192,21 +201,23 @@ export default function AdminAuth() {
                   <Input
                     id="admin-password"
                     type="password"
+                    {...fieldKeyboardProps("password-current")}
+                    {...fieldErrorProps(loginAttempted ? adminFieldErrors.senha : undefined, "admin-password-erro")}
                     placeholder="••••••••"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="pl-10 bg-black/50 border-gray-800 focus:border-[#009b3c] text-white"
+                    className="min-h-11 pl-10 bg-black/50 border-gray-800 focus:border-[#009b3c] text-white"
                     required
-                    autoComplete="current-password"
                   />
                 </div>
+                <FieldError id="admin-password-erro" error={loginAttempted ? adminFieldErrors.senha : undefined} />
               </div>
 
               <div className="flex justify-end -mt-2">
                 <button
                   type="button"
                   onClick={() => setForgotMode(true)}
-                  className="text-xs text-blue-400 hover:underline"
+                  className="min-h-11 text-xs text-blue-400 hover:underline"
                 >
                   Esqueci minha senha
                 </button>

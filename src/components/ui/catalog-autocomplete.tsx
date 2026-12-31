@@ -4,6 +4,7 @@ import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { FieldError, fieldErrorProps } from "@/components/ui/ux-feedback";
 
 export interface CatalogResult {
   id: string;
@@ -15,6 +16,9 @@ export interface CatalogResult {
 }
 
 interface CatalogAutocompleteProps {
+  id?: string;
+  error?: string;
+  onBlur?: () => void;
   value: string;
   onChange: (value: string) => void;
   onSelect?: (item: CatalogResult) => void;
@@ -39,6 +43,9 @@ interface CatalogAutocompleteProps {
 }
 
 export function CatalogAutocomplete({
+  id,
+  error,
+  onBlur,
   value,
   onChange,
   onSelect,
@@ -217,14 +224,16 @@ export function CatalogAutocomplete({
   return (
     <div ref={wrapperRef} className={cn("relative", className)}>
       {label && (
-        <label className="text-xs font-medium text-foreground mb-1.5 block">
+        <label htmlFor={id} className="text-xs font-medium text-foreground mb-1.5 block">
           {label}{required && " *"}
         </label>
       )}
       <div className="relative">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
         <Input
+          id={id}
           ref={inputRef}
+          {...fieldErrorProps(error, id ? `${id}-erro` : "catalogo-erro")}
           value={search}
           onChange={(e) => {
             const v = e.target.value;
@@ -233,15 +242,17 @@ export function CatalogAutocomplete({
             if (!isOpen) setIsOpen(true);
           }}
           onFocus={() => { if (search.trim()) setIsOpen(true); }}
+          onBlur={onBlur}
           placeholder={placeholder}
           disabled={disabled}
           required={required}
-          className="pl-9 h-9 text-sm"
+          className={cn("min-h-11 pl-9 text-base md:h-9 md:min-h-0 md:text-sm", error && "border-destructive focus-visible:ring-destructive/40")}
         />
         {loading && (
           <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 animate-spin text-muted-foreground" />
         )}
       </div>
+      <FieldError id={id ? `${id}-erro` : undefined} error={error} />
 
       {isOpen && displaySearch.trim() && (
         <div className="absolute top-full left-0 right-0 z-50 mt-1 bg-popover border border-border rounded-md shadow-lg max-h-60 overflow-y-auto animate-in fade-in-0 zoom-in-95 duration-100">
@@ -255,7 +266,7 @@ export function CatalogAutocomplete({
               key={`${item.tipo}-${item.id}`}
               type="button"
               onClick={() => handleSelectItem(item)}
-              className="w-full text-left px-3 py-2.5 hover:bg-muted/50 transition-colors border-b border-border/30 last:border-b-0 flex items-center gap-2"
+              className="flex min-h-11 w-full items-center gap-2 text-left px-3 py-2.5 hover:bg-muted/50 transition-colors border-b border-border/30 last:border-b-0"
             >
               {item.tipo === "produto" ? (
                 <Package className="h-3.5 w-3.5 text-blue-500 shrink-0" />
@@ -280,7 +291,7 @@ export function CatalogAutocomplete({
               type="button"
               onClick={() => handleAddNew(displaySearch)}
               disabled={adding}
-              className="w-full text-left px-3 py-2.5 flex items-center gap-2 text-sm font-medium text-primary hover:bg-primary/5 transition-colors border-t border-border/50 bg-primary/[0.02]"
+              className="flex min-h-11 w-full items-center gap-2 text-left px-3 py-2.5 text-sm font-medium text-primary hover:bg-primary/5 transition-colors border-t border-border/50 bg-primary/[0.02]"
             >
               {adding ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />

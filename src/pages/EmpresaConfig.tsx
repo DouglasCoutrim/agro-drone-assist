@@ -20,6 +20,9 @@ import { validarConfigOperacional } from "@/lib/relatorios";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageSkeleton } from "@/components/ui/content-skeleton";
 import { useTabParam } from "@/hooks/useTabParam";
+import { FieldError, FormErrorSummary, fieldErrorProps } from "@/components/ui/ux-feedback";
+import { fieldKeyboardProps, focusFirstError } from "@/lib/ux-feedback";
+import { formatCpfCnpj, formatPhone } from "@/lib/formatters";
 
 const emptyForm = {
   nome_empresa: "",
@@ -52,6 +55,16 @@ export default function EmpresaConfig() {
   const [logoUploading, setLogoUploading] = useState(false);
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
   const [aba, setAba] = useTabParam(["dados","termos","comissao","fiscal","pagamentos","copiloto"], "dados");
+  const [submitAttempted, setSubmitAttempted] = useState(false);
+  const validacaoAtual = validarConfigOperacional(form);
+  const empresaFieldErrors = {
+    taxa_bancada: validacaoAtual.ok === false && validacaoAtual.erro.startsWith("Taxa de bancada") ? validacaoAtual.erro : undefined,
+    prazo_diagnostico: validacaoAtual.ok === false && validacaoAtual.erro.startsWith("Prazo de diagnóstico") ? validacaoAtual.erro : undefined,
+    garantia: validacaoAtual.ok === false && validacaoAtual.erro.startsWith("Garantia") ? validacaoAtual.erro : undefined,
+  };
+  const empresaFieldIds = { taxa_bancada: "empresa-taxa-bancada", prazo_diagnostico: "empresa-prazo-diagnostico", garantia: "empresa-garantia" } as const;
+  const empresaFieldOrder = ["taxa_bancada", "prazo_diagnostico", "garantia"] as const;
+  const empresaErrorCount = Object.values(empresaFieldErrors).filter(Boolean).length;
 
   const uploadLogo = async (file: File): Promise<string | null> => {
     if (!organization?.id) return null;
@@ -140,7 +153,10 @@ export default function EmpresaConfig() {
 
       const validacao = validarConfigOperacional(form);
       if (validacao.ok === false) {
-        toast.error(validacao.erro);
+        setSubmitAttempted(true);
+        setIsEditing(true);
+        setAba("dados");
+        requestAnimationFrame(() => focusFirstError(empresaFieldErrors, empresaFieldIds, empresaFieldOrder));
         return;
       }
       const payload = {
@@ -154,6 +170,7 @@ export default function EmpresaConfig() {
         .from("empresa_config" as any)
         .upsert(payload as any, { onConflict: "organization_id" });
       if (error) throw error;
+      setSubmitAttempted(false);
       toast.success("Configurações da empresa salvas!");
       await refetch();
       setIsEditing(false);
@@ -178,6 +195,7 @@ export default function EmpresaConfig() {
       garantia: config.garantia || "",
     });
     setLogoPreview(config.logo_url || null);
+    setSubmitAttempted(false);
     setIsEditing(false);
   };
 
@@ -200,7 +218,7 @@ export default function EmpresaConfig() {
 
         <Tabs value={aba} onValueChange={setAba} className="space-y-6">
           <TabsList className="flex h-auto flex-wrap justify-start" aria-label="Seções da empresa">
-            <TabsTrigger value="dados">Dados da empresa</TabsTrigger>
+            <TabsTrigger value="dados">Dados da empresa{submitAttempted && empresaErrorCount > 0 ? ` (${empresaErrorCount} para corrigir)` : ""}</TabsTrigger>
             <TabsTrigger value="termos">Termos de serviço</TabsTrigger>
             <TabsTrigger value="comissao">Comissão</TabsTrigger>
             <TabsTrigger value="fiscal">Nota fiscal</TabsTrigger>
@@ -248,40 +266,41 @@ export default function EmpresaConfig() {
                 </Button>
               </>
             ) : (
-              <>
+              <form noValidate onSubmit={(event) => { event.preventDefault(); void handleSave(); }} className="space-y-4">
+                {submitAttempted ? <FormErrorSummary errors={empresaFieldErrors} idByField={empresaFieldIds} order={empresaFieldOrder} /> : null}
                 <div className="grid gap-4 md:grid-cols-2">
                   <div className="space-y-2">
-                    <Label>Nome da Empresa *</Label>
-                    <Input
+                    <Label htmlFor="empresa-nome">Nome da Empresa *</Label>
+                    <Input id="empresa-nome" {...fieldKeyboardProps("organization")}
                       value={form.nome_empresa}
                       onChange={(e) => setForm({ ...form, nome_empresa: e.target.value })}
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label>Responsável</Label>
-                    <Input
+                    <Label htmlFor="empresa-responsavel">Responsável</Label>
+                    <Input id="empresa-responsavel" {...fieldKeyboardProps("name")}
                       value={form.responsavel}
                       onChange={(e) => setForm({ ...form, responsavel: e.target.value })}
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label>CPF/CNPJ</Label>
-                    <Input
+                    <Label htmlFor="empresa-documento">CPF/CNPJ</Label>
+                    <Input id="empresa-documento" {...fieldKeyboardProps("document")}
                       value={form.cnpj}
-                      onChange={(e) => setForm({ ...form, cnpj: e.target.value })}
+                      onChange={(e) => setForm({ ...form, cnpj: formatCpfCnpj(e.target.value) })}
                       placeholder="00.000.000/0000-00"
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label>Telefone</Label>
-                    <Input
+                    <Label htmlFor="empresa-telefone">Telefone</Label>
+                    <Input id="empresa-telefone" type="tel" {...fieldKeyboardProps("phone")}
                       value={form.telefone}
-                      onChange={(e) => setForm({ ...form, telefone: e.target.value })}
+                      onChange={(e) => setForm({ ...form, telefone: formatPhone(e.target.value) })}
                     />
                   </div>
                   <div className="col-span-full space-y-2">
-                    <Label>Endereço</Label>
-                    <Input
+                    <Label htmlFor="empresa-endereco">Endereço</Label>
+                    <Input id="empresa-endereco" {...fieldKeyboardProps("street")}
                       value={form.endereco}
                       onChange={(e) => setForm({ ...form, endereco: e.target.value })}
                       placeholder="Rua, Nº, Cidade - UF"
@@ -343,50 +362,53 @@ export default function EmpresaConfig() {
                   </div>
                   <div className="space-y-2">
                     <div className="flex items-center gap-2">
-                      <Label>Taxa de Bancada</Label>
+                      <Label htmlFor="empresa-taxa-bancada">Taxa de Bancada</Label>
                       <HelpTooltip content="Valor cobrado para cobrir custos de diagnóstico caso o orçamento seja reprovado pelo cliente." />
                     </div>
-                    <Input
+                    <Input id="empresa-taxa-bancada" {...fieldErrorProps(submitAttempted ? empresaFieldErrors.taxa_bancada : undefined, "empresa-taxa-bancada-erro")}
                       value={form.taxa_bancada}
                       onChange={(e) => setForm({ ...form, taxa_bancada: e.target.value })}
                       placeholder="R$ 0,00"
                       inputMode="decimal"
                     />
+                    <FieldError id="empresa-taxa-bancada-erro" error={submitAttempted ? empresaFieldErrors.taxa_bancada : undefined} />
                   </div>
                   <div className="space-y-2">
                     <div className="flex items-center gap-2">
-                      <Label>Prazo de Diagnóstico</Label>
+                      <Label htmlFor="empresa-prazo-diagnostico">Prazo de Diagnóstico</Label>
                       <HelpTooltip content="Tempo médio (em dias úteis) que sua oficina leva para emitir o diagnóstico após o recebimento do equipamento." />
                     </div>
-                    <Input
+                    <Input id="empresa-prazo-diagnostico" maxLength={120} {...fieldErrorProps(submitAttempted ? empresaFieldErrors.prazo_diagnostico : undefined, "empresa-prazo-diagnostico-erro")}
                       value={form.prazo_diagnostico}
                       onChange={(e) => setForm({ ...form, prazo_diagnostico: e.target.value })}
                       placeholder="Ex: 3 dias úteis"
                     />
+                    <FieldError id="empresa-prazo-diagnostico-erro" error={submitAttempted ? empresaFieldErrors.prazo_diagnostico : undefined} />
                   </div>
                   <div className="col-span-full space-y-2">
                     <div className="flex items-center gap-2">
-                      <Label>Garantia</Label>
+                      <Label htmlFor="empresa-garantia">Garantia</Label>
                       <HelpTooltip content="Período padrão de garantia oferecido sobre os serviços executados (não cobre mau uso, quedas ou umidade)." />
                     </div>
-                    <Input
+                    <Input id="empresa-garantia" maxLength={240} {...fieldErrorProps(submitAttempted ? empresaFieldErrors.garantia : undefined, "empresa-garantia-erro")}
                       value={form.garantia}
                       onChange={(e) => setForm({ ...form, garantia: e.target.value })}
                       placeholder="Ex: 90 dias sobre o serviço executado"
                     />
+                    <FieldError id="empresa-garantia-erro" error={submitAttempted ? empresaFieldErrors.garantia : undefined} />
                   </div>
                 </div>
                 <div className="flex gap-2">
-                  <Button className="gradient-primary shadow-medium" onClick={handleSave} disabled={saving}>
+                  <Button type="submit" className="min-h-11 gradient-primary shadow-medium" disabled={saving}>
                     {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
                     Salvar Configurações
                   </Button>
-                  <Button variant="outline" onClick={handleCancel} disabled={saving}>
+                  <Button type="button" variant="outline" className="min-h-11" onClick={handleCancel} disabled={saving}>
                     <X className="mr-2 h-4 w-4" />
                     Cancelar
                   </Button>
                 </div>
-              </>
+              </form>
             )}
           </CardContent>
         </Card>
@@ -416,19 +438,20 @@ export default function EmpresaConfig() {
                 </Button>
               </>
             ) : (
-              <>
-                <Textarea
+              <form noValidate onSubmit={(event) => { event.preventDefault(); void handleSave(); }} className="space-y-4">
+                {submitAttempted ? <FormErrorSummary errors={empresaFieldErrors} idByField={empresaFieldIds} order={empresaFieldOrder} /> : null}
+                <Textarea id="empresa-termos" aria-label="Termos de serviço"
                   value={form.termos_servico}
                   onChange={(e) => setForm({ ...form, termos_servico: e.target.value })}
                   rows={12}
                   placeholder="TERMOS E CONDIÇÕES DE PRESTAÇÃO DE SERVIÇO..."
                   className="font-mono text-xs leading-relaxed"
                 />
-                <Button className="gradient-primary shadow-medium" onClick={handleSave} disabled={saving}>
+                <Button type="submit" className="min-h-11 gradient-primary shadow-medium" disabled={saving}>
                   {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
                   Salvar Termos
                 </Button>
-              </>
+              </form>
             )}
           </CardContent>
         </Card>

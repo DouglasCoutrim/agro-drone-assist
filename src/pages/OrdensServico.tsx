@@ -66,6 +66,8 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { RecordList } from "@/components/record-list";
 import { useUrlState } from "@/hooks/useUrlState";
 import type { RecordColumn } from "@/lib/record-list.types";
+import { FieldError, FormBlockProgress, FormErrorSummary, fieldErrorProps } from "@/components/ui/ux-feedback";
+import { focusFirstError, type FieldErrors } from "@/lib/ux-feedback";
 
 type OrdemServico = Tables<"ordens_servico"> & { clientes: { nome: string; telefone?: string } | null };
 type Cliente = Tables<"clientes">;
@@ -165,6 +167,8 @@ export default function OrdensServico() {
   const [commissionDialogOpen, setCommissionDialogOpen] = useState(false);
   const [editingOS, setEditingOS] = useState<OrdemServico | null>(null);
   const [formLoading, setFormLoading] = useState(false);
+  const [osTouched, setOsTouched] = useState<Record<string, boolean>>({});
+  const [osSubmitAttempted, setOsSubmitAttempted] = useState(false);
   const [quickClientOpen, setQuickClientOpen] = useState(false);
   const [cobrarLoading, setCobrarLoading] = useState(false);
   const [termsDialogOpen, setTermsDialogOpen] = useState(false);
@@ -256,6 +260,20 @@ export default function OrdensServico() {
       return String(value || "").trim() !== "";
     }) || osItems.length > 0 || uiCategory !== "bateria" || Object.values(configCheckbox).some(Boolean);
   }, [editingOS, formData, mobilityData, osItems.length, uiCategory, configCheckbox]);
+
+  const osFieldErrors: FieldErrors<"cliente_id" | "descricao_problema"> = {
+    cliente_id: formData.cliente_id ? undefined : "Selecione o cliente da OS.",
+    descricao_problema: formData.descricao_problema.trim() ? undefined : "Descreva o defeito relatado pelo cliente.",
+  };
+  const showOsError = (field: keyof typeof osFieldErrors) =>
+    osTouched[field] || osSubmitAttempted ? osFieldErrors[field] : undefined;
+  const osFieldIds = { cliente_id: "os-cliente", descricao_problema: "os-defeito" } as const;
+  const osBlocks = [
+    { label: "Cliente", fields: ["cliente_id"] },
+    { label: "Equipamento", fields: [] },
+    { label: "Diagnóstico e itens", fields: ["descricao_problema"] },
+    { label: "Observações e resumo", fields: [] },
+  ] as const;
 
   // --- Estado de listagem via URL ---
   const {
@@ -465,8 +483,11 @@ export default function OrdensServico() {
     e?.preventDefault();
     if (!user) { toast.error("Usuário não autenticado"); return; }
     if (!canEdit) { toast.error(readOnlyOsMessage); return; }
-    if (!formData.cliente_id) { toast.error("Selecione um cliente"); return; }
-    if (!formData.descricao_problema) { toast.error("Descreva o defeito"); return; }
+    setOsSubmitAttempted(true);
+    if (osFieldErrors.cliente_id || osFieldErrors.descricao_problema) {
+      requestAnimationFrame(() => focusFirstError(osFieldErrors, osFieldIds, ["cliente_id", "descricao_problema"]));
+      return;
+    }
     if (editingOS && !itemsLoaded) { toast.error("Aguarde o carregamento dos itens antes de salvar a OS."); return; }
 
     setFormLoading(true);
@@ -1172,6 +1193,8 @@ export default function OrdensServico() {
     setItemsLoaded(false);
     setWizardStep(0);
     setOsItems([]);
+    setOsTouched({});
+    setOsSubmitAttempted(false);
   };
 
   const requestCloseOSForm = async () => {
@@ -1540,9 +1563,14 @@ export default function OrdensServico() {
             </DialogHeader>
 
             <form
+              noValidate
               onSubmit={(e) => { e.preventDefault(); handleSubmit(); }}
               className="flex-1 overflow-y-auto p-4 space-y-4 pb-24"
             >
+              <FormBlockProgress blocks={osBlocks} errors={osFieldErrors} touched={osTouched} />
+              {osSubmitAttempted ? (
+                <FormErrorSummary errors={osFieldErrors} idByField={osFieldIds} order={["cliente_id", "descricao_problema"]} />
+              ) : null}
               {!canEdit && (
                 <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
                   {podeFinalizarOs ? readOnlyFecharMessage : readOnlyOsMessage}
@@ -1552,6 +1580,9 @@ export default function OrdensServico() {
                 <CardHeader className="pb-3"><CardTitle className="text-sm">1. Cliente</CardTitle></CardHeader>
                 <CardContent className="space-y-3">
                   <SmartSelect
+                    id="os-cliente"
+                    error={showOsError("cliente_id")}
+                    onBlur={() => setOsTouched((prev) => ({ ...prev, cliente_id: true }))}
                     label="Selecionar Cliente"
                     placeholder="Buscar por nome, telefone ou CPF..."
                     options={clienteOptions}
@@ -1672,8 +1703,8 @@ export default function OrdensServico() {
                             <SelectContent>{["36V", "48V", "60V", "72V"].map(v => <SelectItem key={v} value={v}>{v}</SelectItem>)}</SelectContent>
                           </Select>
                         </div>
-                        <div className="space-y-1.5"><Label className="text-xs">Bateria (Ah)</Label><Input value={mobilityData.capacidade_bateria} onChange={(e) => setMobilityData({ ...mobilityData, capacidade_bateria: e.target.value })} className="h-9" /></div>
-                        <div className="space-y-1.5"><Label className="text-xs">Odômetro (km)</Label><Input value={mobilityData.odometro} onChange={(e) => setMobilityData({ ...mobilityData, odometro: e.target.value })} className="h-9" /></div>
+                        <div className="space-y-1.5"><Label className="text-xs">Bateria (Ah)</Label><Input inputMode="decimal" value={mobilityData.capacidade_bateria} onChange={(e) => setMobilityData({ ...mobilityData, capacidade_bateria: e.target.value })} className="h-9" /></div>
+                        <div className="space-y-1.5"><Label className="text-xs">Odômetro (km)</Label><Input inputMode="decimal" value={mobilityData.odometro} onChange={(e) => setMobilityData({ ...mobilityData, odometro: e.target.value })} className="h-9" /></div>
                       </div>
                       <div className="flex gap-4">
                         <div className="flex items-center space-x-2"><Checkbox id="chave" checked={mobilityData.chave_ignicao} onCheckedChange={(c) => setMobilityData({ ...mobilityData, chave_ignicao: !!c })} /><Label htmlFor="chave" className="text-xs cursor-pointer">Chave entregue</Label></div>
@@ -1742,7 +1773,7 @@ export default function OrdensServico() {
               <Card>
                 <CardHeader className="pb-3"><CardTitle className="text-sm">3. Diagnóstico, Peças e Serviços</CardTitle></CardHeader>
                 <CardContent className="space-y-3">
-                  <div className="space-y-1.5"><Label className="text-xs">Defeito Relatado *</Label><Textarea value={formData.descricao_problema} onChange={(e) => setFormData({ ...formData, descricao_problema: e.target.value })} rows={3} required placeholder="Descreva o defeito..." /></div>
+                  <div className="space-y-1.5"><Label htmlFor="os-defeito" className="text-xs">Defeito Relatado *</Label><Textarea id="os-defeito" value={formData.descricao_problema} onChange={(e) => setFormData({ ...formData, descricao_problema: e.target.value })} onBlur={() => setOsTouched((prev) => ({ ...prev, descricao_problema: true }))} rows={3} required placeholder="Descreva o defeito..." {...fieldErrorProps(showOsError("descricao_problema"), "os-defeito-erro")} /><FieldError id="os-defeito-erro" error={showOsError("descricao_problema")} /></div>
                   <div className="space-y-1.5"><Label className="text-xs">Diagnóstico / Solução Técnica</Label><Textarea value={formData.diagnostico} onChange={(e) => setFormData({ ...formData, diagnostico: e.target.value })} rows={2} placeholder="Resultado da análise..." /></div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1.5">
@@ -1750,7 +1781,7 @@ export default function OrdensServico() {
                       <div className="flex gap-2">
                         {[{ v: "baixa", l: "Baixa" }, { v: "media", l: "Média" }, { v: "alta", l: "Alta" }].map(p => (
                           <button key={p.v} type="button" onClick={() => setFormData({ ...formData, prioridade: p.v })}
-                            className={`flex-1 py-1.5 rounded-md text-xs font-medium border-2 transition-colors ${formData.prioridade === p.v ? (p.v === "alta" ? "border-destructive bg-destructive/10 text-destructive" : p.v === "media" ? "border-amber-500 bg-amber-500/10 text-amber-700" : "border-primary bg-primary/10 text-primary") : "border-border bg-muted/20 text-muted-foreground"}`}>
+                            className={`min-h-11 flex-1 py-1.5 rounded-md text-xs font-medium border-2 transition-colors ${formData.prioridade === p.v ? (p.v === "alta" ? "border-destructive bg-destructive/10 text-destructive" : p.v === "media" ? "border-amber-500 bg-amber-500/10 text-amber-700" : "border-primary bg-primary/10 text-primary") : "border-border bg-muted/20 text-muted-foreground"}`}>
                             {p.l}
                           </button>
                         ))}
