@@ -129,11 +129,21 @@ export function textoNfseAssistida(
     .join('\n');
 }
 
+export function normalizarChaveNfse(chave: string): string {
+  return chave.replace(/[\s.-]/g, '').replace(/^NFS/i, '').toUpperCase();
+}
+
 export function validarRegistroNfse(numero: string, chave: string): string | null {
   const n = numero.trim();
-  const c = chave.replace(/\s+/g, '');
+  const c = normalizarChaveNfse(chave);
   if (!n && !c) return 'Informe o número ou a chave da NFS-e emitida no Portal Nacional.';
-  if (n.length > 30) return 'Confira o número da NFS-e: ele parece longo demais.';
-  if (c && (c.length < 20 || c.length > 80)) return 'Confira a chave da NFS-e: copie a chave completa da nota emitida.';
+  if (n && (!/^\d+$/.test(n) || n.length > 13)) return 'Confira o número da NFS-e: use só os dígitos do número da nota.';
+  if (c && c.length !== 50) return 'Confira a chave da NFS-e: a chave nacional completa tem 50 posições.';
+  if (n && c) {
+    const numeroNaChave = c.slice(23, 36).replace(/^0+/, '') || '0';
+    if (numeroNaChave !== (n.replace(/^0+/, '') || '0')) {
+      return 'O número informado não bate com o número dentro da chave. Confira os dois na nota emitida.';
+    }
+  }
   return null;
 }

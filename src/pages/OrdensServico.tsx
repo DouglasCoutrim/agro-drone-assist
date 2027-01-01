@@ -23,6 +23,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useEmpresaConfig } from "@/hooks/useEmpresaConfig";
 import { useUsageLimits } from "@/hooks/useUsageLimits";
+import { useFeatureAccess } from "@/hooks/useFeatureAccess";
 import { UpgradePlanModal } from "@/components/UpgradePlanModal";
 import { QuickClientModal } from "@/components/os/QuickClientModal";
 import { LegalTermsFooter, getLegalTermsHTML } from "@/components/os/LegalTermsFooter";
@@ -155,6 +156,7 @@ export default function OrdensServico() {
   const [dialogOpen, setDialogOpen] = useState(false);
 
   const { canCreateOS, osUsed, osLimit, plan } = useUsageLimits();
+  const { has: hasFeature } = useFeatureAccess();
   const [showUpgrade, setShowUpgrade] = useState(false);
   const [viewDialogOpen, setViewDialogOpen] = useState(false);
   const [viewingOS, setViewingOS] = useState<OrdemServico | null>(null);
@@ -2153,7 +2155,7 @@ export default function OrdensServico() {
                         </div>
                       )}
                       {OS_CONCLUIDA_STATUSES.has(String(viewingOS.status)) &&
-                        (organization?.plan === "mei" || !organization?.fiscal_module_active) && (
+                        hasFeature("nfse_assistida") && (
                         <div className="rounded-lg border border-primary/25 bg-primary/5 p-3">
                           <p className="text-sm font-semibold">NFS-e pelo Portal Nacional</p>
                           <p className="mt-1 text-xs leading-5 text-muted-foreground">

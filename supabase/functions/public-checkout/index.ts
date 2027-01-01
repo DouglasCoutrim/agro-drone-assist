@@ -111,7 +111,7 @@ async function buscarPlano(admin: any, slug: string) {
   // Plano desativado no painel administrativo deixa de ser vendável (inclusive links já emitidos).
   const { data } = await admin
     .from('subscription_plans')
-    .select('slug, name, monthly_price, max_users, max_os_per_month')
+    .select('id, slug, name, monthly_price, max_users, max_os_per_month')
     .eq('slug', slug)
     .eq('active', true)
     .maybeSingle();
@@ -287,11 +287,11 @@ async function acoesPublicas(admin: any, body: any) {
 
 // Onboarding: persiste a troca de plano/ciclo/add-on na sessão ainda sem
 // cobrança, para o checkout cobrar exatamente o que foi escolhido na tela.
-// Não mexe em organizations: plano/ciclo da empresa só mudam após o
-// pagamento confirmado (webhook), conforme a regra do projeto.
+// Empresa ainda em trial acompanha a escolha (testa o plano que escolheu);
+// empresa já pagante só muda de plano após pagamento confirmado (webhook).
 async function atualizarSessao(
   admin: ReturnType<typeof createClient>,
-  sessao: { id: string; status?: string | null; asaas_charge_id?: string | null },
+  sessao: { id: string; organization_id?: string | null; status?: string | null; asaas_charge_id?: string | null },
   body: Record<string, unknown>,
 ) {
   const resultado = validarAtualizacaoSessaoCheckout(sessao, body ?? {});
@@ -307,6 +307,29 @@ async function atualizarSessao(
     .eq('status', 'created')
     .is('asaas_charge_id', null);
   if (error) throw error;
+
+  if (sessao.organization_id) {
+    const { data: org } = await admin
+      .from('organizations')
+      .select('status, subscription_status')
+      .eq('id', sessao.organization_id)
+      .maybeSingle();
+    if (org?.status === 'trial' || org?.subscription_status === 'trial') {
+      const { error: orgError } = await admin
+        .from('organizations')
+        .update({
+          plan: resultado.atualizacao.plan_slug,
+          plan_id: plano.id ?? null,
+          monthly_fee: plano.monthly_price,
+          max_users: plano.max_users,
+          max_os_per_month: plano.max_os_per_month,
+          billing_cycle: resultado.atualizacao.billing_cycle,
+          plan_features_snapshot: null,
+        })
+        .eq('id', sessao.organization_id);
+      if (orgError) throw orgError;
+    }
+  }
 
   return json({
     ok: true,

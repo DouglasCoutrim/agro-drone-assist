@@ -34,7 +34,7 @@ export type PlanFeatureKey =
   | 'relatorios_financeiros' | 'anexos' | 'checklists' | 'tags'
   | 'relatorios_avancados' | 'suporte_prioritario'
   | 'whatsapp_templates' | 'mercado_livre' | 'rotas' | 'whitelabel' | 'api_rest'
-  | 'fiscal_nfe' | 'fiscal_nfse' | 'fiscal_recepcao';
+  | 'fiscal_nfe' | 'fiscal_nfse' | 'fiscal_recepcao' | 'nfse_assistida';
 
 export const ALL_PLAN_FEATURES: PlanFeatureKey[] = [
   'os', 'clientes', 'estoque', 'vendas', 'orcamentos',
@@ -43,11 +43,11 @@ export const ALL_PLAN_FEATURES: PlanFeatureKey[] = [
   'relatorios_financeiros', 'anexos', 'checklists', 'tags',
   'relatorios_avancados', 'suporte_prioritario',
   'whatsapp_templates', 'mercado_livre', 'rotas', 'whitelabel', 'api_rest',
-  'fiscal_nfe', 'fiscal_nfse', 'fiscal_recepcao',
+  'fiscal_nfe', 'fiscal_nfse', 'fiscal_recepcao', 'nfse_assistida',
 ];
 
 const MEI: PlanFeatureKey[] = [
-  'os', 'clientes', 'orcamentos', 'financeiro_basico', 'relatorios_basicos',
+  'os', 'clientes', 'orcamentos', 'financeiro_basico', 'relatorios_basicos', 'nfse_assistida',
 ];
 
 const ESSENCIAL: PlanFeatureKey[] = [
@@ -148,6 +148,8 @@ export function resolvePlanFeatures(
   // Legado: snapshot/banco anteriores à chave `vendas` de quem já tinha
   // estoque (Essencial+) não podem perder PDV/pedidos no grandfathering.
   if (features.has('estoque') && !features.has('vendas')) features.add('vendas');
+  // MEI migrado com snapshot antigo não perde o apoio à NFS-e do plano.
+  if (normalizeSlug(org.plan) === 'mei') features.add('nfse_assistida');
   if (org.fiscal_module_active === true) {
     for (const fiscal of FISCAL_FEATURES) features.add(fiscal);
   } else {
@@ -182,6 +184,7 @@ const FEATURE_LABELS: Partial<Record<PlanFeatureKey, string>> = {
   tags: 'tags e organização',
   fiscal_nfe: 'a emissão de NF-e',
   fiscal_nfse: 'a emissão de NFS-e',
+  nfse_assistida: 'o apoio à NFS-e pelo Portal Nacional',
   fiscal_recepcao: 'o recebimento de notas fiscais',
 };
 

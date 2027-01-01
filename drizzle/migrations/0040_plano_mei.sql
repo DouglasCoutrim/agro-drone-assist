@@ -29,7 +29,7 @@ insert into public.subscription_plans
    max_os_per_month, features, active, visivel_publicamente, cobravel)
 values
   ('mei', 'MEI', 49.90, 479.04, 'monthly', 1, 50,
-   '["os","clientes","orcamentos","financeiro_basico","relatorios_basicos"]'::jsonb,
+   '["os","clientes","orcamentos","financeiro_basico","relatorios_basicos","nfse_assistida"]'::jsonb,
    true, true, true)
 on conflict (slug) do update set
   name = excluded.name,
@@ -199,6 +199,16 @@ begin
   end if;
 end;
 $$;
+
+-- Anti-duplicidade do registro manual de NFS-e (Portal Nacional).
+-- Se o precheck mostrar duplicados históricos, resolver antes de aplicar.
+create unique index if not exists nota_fiscal_emitida_org_chave_uidx
+  on public.nota_fiscal_emitida (organization_id, chave_acesso)
+  where chave_acesso is not null;
+create unique index if not exists nota_fiscal_emitida_os_nfse_ativa_uidx
+  on public.nota_fiscal_emitida (os_id)
+  where os_id is not null and tipo = 'nfse'
+    and status in ('processando', 'autorizado', 'registrada_manual');
 
 notify pgrst, 'reload schema';
 commit;

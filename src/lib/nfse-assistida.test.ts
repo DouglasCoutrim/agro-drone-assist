@@ -57,8 +57,11 @@ describe('NFS-e assistida pelo Portal Nacional', () => {
   it('registro exige número ou chave completa', () => {
     expect(validarRegistroNfse('', '')).toMatch(/número ou a chave/);
     expect(validarRegistroNfse('123', '')).toBeNull();
-    expect(validarRegistroNfse('', '123')).toMatch(/chave completa/);
+    expect(validarRegistroNfse('', '123')).toMatch(/50 posições/);
     expect(validarRegistroNfse('', '1'.repeat(50))).toBeNull();
+    const chaveComNumero = `${'1'.repeat(23)}${'123'.padStart(13, '0')}${'2'.repeat(14)}`;
+    expect(validarRegistroNfse('123', chaveComNumero)).toBeNull();
+    expect(validarRegistroNfse('124', chaveComNumero)).toMatch(/não bate/);
   });
 
   it('checkout aceita MEI e recusa módulo fiscal integrado com MEI', () => {

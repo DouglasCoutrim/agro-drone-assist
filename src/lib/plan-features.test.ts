@@ -13,7 +13,7 @@ const HOJE = new Date(2026, 11, 28, 12, 0, 0);
 describe("gate de recursos por plano", () => {
   it("MEI fica em OS, clientes, orçamentos e recebimento simples", () => {
     const org = { plan: "mei" };
-    for (const feature of ["os", "clientes", "orcamentos", "financeiro_basico", "relatorios_basicos"] as const) {
+    for (const feature of ["os", "clientes", "orcamentos", "financeiro_basico", "relatorios_basicos", "nfse_assistida"] as const) {
       expect(hasPlanFeature(org, feature, undefined, HOJE)).toBe(true);
     }
     for (const feature of [

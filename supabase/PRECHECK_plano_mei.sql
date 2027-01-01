@@ -50,3 +50,17 @@ where o.status not in ('canceled')
           where os.organization_id = o.id
             and os.created_at >= date_trunc('month', now() at time zone 'America/Sao_Paulo')
                                    at time zone 'America/Sao_Paulo') >= 50);
+
+-- Duplicados que impediriam os índices anti-duplicidade da NFS-e.
+select organization_id, chave_acesso, count(*) as registros
+from public.nota_fiscal_emitida
+where chave_acesso is not null
+group by organization_id, chave_acesso
+having count(*) > 1;
+
+select os_id, count(*) as registros
+from public.nota_fiscal_emitida
+where os_id is not null and tipo = 'nfse'
+  and status in ('processando', 'autorizado', 'registrada_manual')
+group by os_id
+having count(*) > 1;

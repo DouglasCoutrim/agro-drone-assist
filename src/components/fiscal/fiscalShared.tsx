@@ -23,6 +23,7 @@ const STATUS: Record<string, { label: string; cls: string }> = {
   rascunho: { label: "Rascunho", cls: "bg-muted text-muted-foreground" },
   processando: { label: "Processando", cls: "bg-warning/15 text-warning border-warning/30" },
   autorizado: { label: "Autorizada", cls: "bg-success/15 text-success border-success/30" },
+  registrada_manual: { label: "Emitida no Portal Nacional", cls: "bg-primary/10 text-primary border-primary/30" },
   rejeitado: { label: "Rejeitada", cls: "bg-destructive/15 text-destructive border-destructive/30" },
   denegado: { label: "Denegada", cls: "bg-destructive/15 text-destructive border-destructive/30" },
   cancelado: { label: "Cancelada", cls: "bg-muted text-muted-foreground line-through" },

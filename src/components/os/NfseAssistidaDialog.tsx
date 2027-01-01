@@ -101,16 +101,12 @@ export function NfseAssistidaDialog({ open, onOpenChange, os, onSaved }: Props) 
     setErroRegistro(erro);
     if (erro) return;
     setSalvando(true);
-    const { error } = await (supabase.from('ordens_servico') as any)
-      .update({
-        nfse_numero: numero.trim() || null,
-        nfse_chave: chave.replace(/\s+/g, '') || null,
-        nfe_emitida: true,
-      })
-      .eq('id', os.id);
+    const { data, error } = await supabase.functions.invoke('registrar-nfse-manual', {
+      body: { os_id: os.id, numero: numero.trim(), chave_acesso: chave.trim() },
+    });
     setSalvando(false);
-    if (error) {
-      toast.error('Não foi possível registrar a nota nesta OS. Tente novamente.');
+    if (error || data?.error) {
+      toast.error(data?.error || 'Não foi possível registrar a nota nesta OS. Tente novamente.');
       return;
     }
     toast.success('NFS-e registrada nesta OS');
