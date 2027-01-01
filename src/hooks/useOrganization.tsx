@@ -73,7 +73,10 @@ export function useOrganization() {
         if (paErr) throw paErr;
         isPA = pa === true;
 
-        if (!isPA) {
+        {
+          // Admin da plataforma que também pertence a uma empresa continua
+          // com a empresa do perfil carregada; quem barra tela de tenant
+          // para platform admin é o ProtectedRoute, não a ausência de org.
           const { data: profile, error: profileErr } = await supabase
             .from("profiles")
             .select("organization_id")
