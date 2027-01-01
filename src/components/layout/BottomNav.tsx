@@ -34,22 +34,22 @@ export function BottomNav() {
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
         <SheetContent
           side="left"
-          className="lg:hidden flex w-[min(88vw,360px)] flex-col overflow-y-auto pb-[calc(env(safe-area-inset-bottom)+1rem)]"
+          className="lg:hidden flex w-[min(88vw,360px)] flex-col overflow-y-auto border-sidebar-border bg-sidebar pb-[calc(env(safe-area-inset-bottom)+1rem)] text-sidebar-foreground [&>button]:text-sidebar-foreground/75 [&>button]:hover:bg-sidebar-accent [&>button]:hover:text-sidebar-accent-foreground"
         >
-          <SheetHeader className="text-left">
+          <SheetHeader className="border-sidebar-border text-left">
             <SheetTitle className="sr-only">Menu</SheetTitle>
-            <LivreOSLogo size="sm" />
+            <LivreOSLogo size="sm" tone="onDark" />
           </SheetHeader>
           <button
             type="button"
             onClick={() => { setMenuOpen(false); openGlobalSearch(); }}
-            className="mt-4 flex min-h-11 w-full items-center gap-3 rounded-full border border-emerald-950/[0.08] bg-white px-4 text-sm text-muted-foreground shadow-[0_12px_30px_-24px_rgba(3,20,15,0.6)]"
+            className="mt-4 flex min-h-11 w-full items-center gap-3 rounded-full border border-white/[0.1] bg-white/[0.06] px-4 text-sm text-sidebar-foreground/80 transition-colors hover:border-emerald-400/40 hover:text-sidebar-accent-foreground"
           >
             <Search className="h-4 w-4 shrink-0" />
             <span className="flex-1 text-left">Buscar tela, cliente ou OS…</span>
           </button>
           <nav aria-label="Menu por tarefa" className="mt-3">
-            <NavModules sections={taskSections} onNavigate={() => setMenuOpen(false)} />
+            <NavModules sections={taskSections} onNavigate={() => setMenuOpen(false)} dark />
           </nav>
         </SheetContent>
       </Sheet>

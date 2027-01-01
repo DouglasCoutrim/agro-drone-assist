@@ -89,7 +89,7 @@ export default function AdminMaster() {
                   <span className="sr-only">Abrir menu administrativo</span>
                 </Button>
               </SheetTrigger>
-              <SheetContent side="left" className="p-0 w-[280px]">
+              <SheetContent side="left" className="w-[280px] border-sidebar-border bg-sidebar p-0 text-sidebar-foreground [&>button]:text-sidebar-foreground/75 [&>button]:hover:bg-sidebar-accent [&>button]:hover:text-sidebar-accent-foreground">
                 <PlatformSidebar onNavigate={() => setIsSidebarOpen(false)} />
               </SheetContent>
             </Sheet>

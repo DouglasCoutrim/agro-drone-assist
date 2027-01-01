@@ -48,7 +48,7 @@ function DesktopItem({
     "relative flex min-h-11 min-w-0 flex-1 touch-manipulation items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[14px] transition-colors duration-75 active:scale-[0.99]",
     active
       ? "bg-sidebar-accent font-semibold text-sidebar-accent-foreground"
-      : "text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+      : "text-sidebar-foreground/85 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
   );
   const content = (
     <>
@@ -78,7 +78,7 @@ function DesktopItem({
         title={favorite ? "Remover dos favoritos" : "Favoritar"}
         className={cn(
           "flex h-11 w-9 shrink-0 items-center justify-center rounded-lg transition-colors",
-          favorite ? "text-amber-300" : "text-sidebar-foreground/35 hover:text-amber-200",
+          favorite ? "text-amber-300" : "text-sidebar-foreground/60 hover:text-amber-200",
         )}
       >
         <Star className="h-4 w-4" fill={favorite ? "currentColor" : "none"} />
@@ -156,7 +156,7 @@ export function Sidebar({ className }: SidebarProps) {
                   "flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-[11px] font-medium transition-colors",
                   on
                     ? "bg-sidebar-accent font-semibold text-sidebar-accent-foreground"
-                    : "text-sidebar-foreground/65 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                    : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
                 )}
               >
                 {Icon && <Icon className="h-5 w-5" />}
@@ -173,7 +173,7 @@ export function Sidebar({ className }: SidebarProps) {
           <button
             type="button"
             onClick={openGlobalSearch}
-            className="flex min-h-11 w-full items-center gap-2.5 rounded-full border border-white/[0.08] bg-white/[0.06] px-3.5 text-sm text-sidebar-foreground/70 transition-colors hover:border-emerald-400/40 hover:text-sidebar-foreground"
+            className="flex min-h-11 w-full items-center gap-2.5 rounded-full border border-white/[0.08] bg-white/[0.06] px-3.5 text-sm text-sidebar-foreground/85 transition-colors hover:border-emerald-400/40 hover:text-sidebar-foreground"
           >
             <Search className="h-4 w-4 shrink-0" />
             <span className="flex-1 truncate text-left">Buscar…</span>
@@ -182,7 +182,7 @@ export function Sidebar({ className }: SidebarProps) {
         </div>
 
         <nav aria-label="Menu" className="flex-1 overflow-y-auto px-2.5 py-2 scrollbar-thin">
-          <p className="px-2 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">
+          <p className="px-2 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/75">
             Favoritos
           </p>
           {favoriteItems.length > 0 ? (
@@ -198,14 +198,14 @@ export function Sidebar({ className }: SidebarProps) {
               ))}
             </div>
           ) : (
-            <p className="px-2 pb-1 text-[13px] leading-snug text-sidebar-foreground/55">
+            <p className="px-2 pb-1 text-[13px] leading-snug text-sidebar-foreground/75">
               Toque na estrela de uma tela para fixar aqui (até {MAX_FAVORITES}).
             </p>
           )}
 
           {recentItems.length > 0 && (
             <>
-              <p className="px-2 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">
+              <p className="px-2 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/75">
                 Recentes
               </p>
               <div className="space-y-0.5">
@@ -224,7 +224,7 @@ export function Sidebar({ className }: SidebarProps) {
 
           {currentSection && (
             <>
-              <p className="px-2 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">
+              <p className="px-2 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/75">
                 {currentSection.title}
               </p>
               <div className="space-y-0.5">

@@ -69,7 +69,7 @@ export function PlatformSidebar({ className, onNavigate }: { className?: string;
       <nav className="flex-1 px-3 py-4 space-y-6 overflow-y-auto">
         {navSections.map((section) => (
           <div key={section.title}>
-            <p className="text-[10px] font-bold tracking-[0.15em] uppercase text-sidebar-foreground/50 px-3 mb-2">
+            <p className="text-[10px] font-bold tracking-[0.15em] uppercase text-sidebar-foreground/75 px-3 mb-2">
               {section.title}
             </p>
             <div className="space-y-1">
@@ -85,10 +85,10 @@ export function PlatformSidebar({ className, onNavigate }: { className?: string;
                       "group flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-all duration-200",
                       isActive
                         ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-lg shadow-sidebar-primary/20"
-                        : "text-sidebar-foreground/70 hover:text-sidebar-foreground hover:bg-sidebar-accent",
+                        : "text-sidebar-foreground/85 hover:text-sidebar-foreground hover:bg-sidebar-accent",
                     )}
                   >
-                    <Icon className={cn("h-4 w-4 shrink-0", isActive ? "text-sidebar-primary-foreground" : "text-sidebar-foreground/40 group-hover:text-sidebar-primary")} />
+                    <Icon className={cn("h-4 w-4 shrink-0", isActive ? "text-sidebar-primary-foreground" : "text-sidebar-foreground/65 group-hover:text-sidebar-primary")} />
                     {item.title}
                   </Link>
                 );
@@ -108,11 +108,11 @@ export function PlatformSidebar({ className, onNavigate }: { className?: string;
             <p className="text-xs font-medium text-sidebar-foreground truncate">
               {user?.email}
             </p>
-            <p className="text-[10px] text-sidebar-foreground/50">Super Administrator</p>
+            <p className="text-[10px] text-sidebar-foreground/75">Super Administrator</p>
           </div>
           <button
             onClick={handleSignOut}
-            className="p-1.5 rounded-md text-sidebar-foreground/50 hover:text-red-400 hover:bg-red-400/10 transition-all"
+            className="p-1.5 rounded-md text-sidebar-foreground/75 hover:text-red-300 hover:bg-red-400/10 transition-all"
             aria-label="Sair do painel administrativo"
           >
             <LogOut className="h-3.5 w-3.5" />
