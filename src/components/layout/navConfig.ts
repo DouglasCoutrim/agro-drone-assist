@@ -23,12 +23,13 @@ const STAFF = ["admin", "tecnico"];
 const ADMIN = ["admin"];
 
 /**
- * Menu único usado no computador e no celular.
- *
- * Organizado por assunto, em oito áreas: Início, Oficina, Vendas, Notas Fiscais,
- * Estoque, Financeiro, Configurações e Ajuda. Cada assunto mora num lugar só:
- * nota fiscal (emitir, importar XML e devolver) fica em Notas Fiscais, dinheiro
- * fica em Financeiro e material, fornecedor e ferramenta ficam em Estoque.
+ * Fonte única do menu híbrido escolhido por Douglas em 2027-01-01:
+ * celular por tarefa (Modelo B) e computador por assunto com favoritos e
+ * recentes (Modelo C). As oito áreas abaixo são os assuntos do computador e
+ * também a fonte da árvore de permissões; os grupos de tarefa do celular
+ * apenas reagrupam os mesmos itens, sem rota, papel ou plano novos.
+ * Cada assunto mora num lugar só: nota fiscal fica em Notas Fiscais, dinheiro
+ * em Financeiro e material, fornecedor e ferramenta em Estoque.
  *
  * Este arquivo define apenas o que aparece no menu. As rotas continuam todas em
  * `src/App.tsx` e seguem acessíveis pela barra de endereços mesmo quando o item não
@@ -172,6 +173,49 @@ export function sectionsForRoles(roles: string[], blocked: string[] = [], featur
       ),
     }))
     .filter((s) => s.items.length > 0);
+}
+
+/**
+ * Grupos de tarefa do celular (Modelo B): Atender, Vender, Controlar e
+ * Configurar. Cobrem os 39 itens do menu exatamente uma vez; o teste em
+ * permissionTree.test.ts trava cobertura e duplicidade.
+ */
+export const taskGroups: { title: string; hrefs: string[] }[] = [
+  {
+    title: "Atender",
+    hrefs: ["/dashboard", "/technician/dashboard", "/workshop/live", "/ordens-servico", "/orcamentos", "/clientes", "/servicos"],
+  },
+  {
+    title: "Vender",
+    hrefs: ["/pdv", "/vendas", "/fiscal/notas", "/fiscal/nfe/venda", "/fiscal/nfse", "/estoque/importar-xml", "/fiscal/nfe/devolucao-venda", "/fiscal/nfe/devolucao-compra"],
+  },
+  {
+    title: "Controlar",
+    hrefs: ["/estoque", "/meu-estoque", "/compras", "/fornecedores", "/transportadoras", "/patrimonio", "/demonstracoes", "/financeiro", "/contas-receber", "/contas-pagar", "/cobrancas", "/comissoes", "/relatorios"],
+  },
+  {
+    title: "Configurar",
+    hrefs: ["/empresa", "/configuracoes", "/equipe", "/admin/configuracao-os", "/auditoria", "/assinatura", "/copiloto", "/wiki", "/suporte", "/indicar", "/notificacoes"],
+  },
+];
+
+/**
+ * Menu do celular por tarefa, com o mesmo filtro de papel, tela bloqueada,
+ * Copiloto e plano do menu por assunto. Grupo sem item visível some.
+ */
+export function taskSectionsForRoles(roles: string[], blocked: string[] = [], features: NavFeatures = {}): NavSection[] {
+  const visible = new Map(
+    sectionsForRoles(roles, blocked, features).flatMap((s) => s.items).map((i) => [i.href, i]),
+  );
+  return taskGroups
+    .map((group) => ({
+      title: group.title,
+      items: group.hrefs.flatMap((href) => {
+        const item = visible.get(href);
+        return item ? [item] : [];
+      }),
+    }))
+    .filter((group) => group.items.length > 0);
 }
 
 /** Atalhos fixos do balcão, sempre visíveis no topo do menu. */

@@ -71,6 +71,8 @@ describe("permissões em árvore", () => {
 
 import {
   activeHrefForPathname,
+  taskGroups,
+  taskSectionsForRoles,
   openSectionTitles,
   isMobileTabActive,
   mobileTabsForRoles,
@@ -133,5 +135,46 @@ describe("menu: acordeão, item ativo e atalhos", () => {
     expect(sectionsForRoles(["admin"]).flatMap((s) => s.items.map((i) => i.href))).toContain("/assinatura");
     expect(sectionsForRoles(["tecnico"]).flatMap((s) => s.items.map((i) => i.href))).not.toContain("/assinatura");
     expect(canAccessHref("/assinatura", ["tecnico"], [])).toBe(false);
+  });
+});
+
+describe("menu híbrido: celular por tarefa (Modelo B)", () => {
+  it("quatro tarefas cobrem os 39 itens exatamente uma vez", () => {
+    expect(taskGroups.map((g) => g.title)).toEqual(["Atender", "Vender", "Controlar", "Configurar"]);
+    const hrefs = taskGroups.flatMap((g) => g.hrefs);
+    expect(hrefs).toHaveLength(39);
+    expect(new Set(hrefs).size).toBe(39);
+    const menu = sectionsForRoles(["admin"], [], { copilot: true }).flatMap((s) => s.items.map((i) => i.href));
+    expect([...hrefs].sort()).toEqual([...menu].sort());
+  });
+
+  it("tarefa respeita papel, tela bloqueada, Copiloto e plano", () => {
+    const consulta = taskSectionsForRoles(["consulta"]).flatMap((s) => s.items.map((i) => i.href));
+    expect(consulta).toContain("/ordens-servico");
+    expect(consulta).not.toContain("/pdv");
+    expect(consulta).not.toContain("/financeiro");
+    expect(consulta).not.toContain("/equipe");
+
+    const tecnicoBloqueado = taskSectionsForRoles(["tecnico"], ["/clientes", "/financeiro"])
+      .flatMap((s) => s.items.map((i) => i.href));
+    expect(tecnicoBloqueado).not.toContain("/clientes");
+    expect(tecnicoBloqueado).not.toContain("/financeiro");
+
+    const semCopiloto = taskSectionsForRoles(["admin"]).flatMap((s) => s.items.map((i) => i.href));
+    expect(semCopiloto).not.toContain("/copiloto");
+    const comCopiloto = taskSectionsForRoles(["admin"], [], { copilot: true })
+      .flatMap((s) => s.items.map((i) => i.href));
+    expect(comCopiloto).toContain("/copiloto");
+
+    const semFiscal = taskSectionsForRoles(["admin"], [], { planFeatures: [] })
+      .flatMap((s) => s.items.map((i) => i.href));
+    expect(semFiscal).not.toContain("/fiscal/nfe/venda");
+    expect(semFiscal).toContain("/fiscal/notas");
+  });
+
+  it("grupo sem item visível some da gaveta", () => {
+    const grupos = taskSectionsForRoles(["consulta"]).map((g) => g.title);
+    expect(grupos).toContain("Atender");
+    expect(grupos).not.toContain("Vender");
   });
 });
