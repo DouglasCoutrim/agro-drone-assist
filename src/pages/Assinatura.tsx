@@ -40,7 +40,7 @@ const PLAN_ICONS: Record<PublicPlanSlug, LucideIcon> = {
 };
 
 export default function Assinatura() {
-  const { organization } = useOrganization();
+  const { organization, loading: orgLoading } = useOrganization();
   const usage = useUsageLimits();
   const { plans } = usePublicPlans();
   const [cycle, setCycle] = useState<BillingCycle>('mensal');
@@ -200,6 +200,11 @@ export default function Assinatura() {
           }
         />
 
+        {orgLoading && !organization ? (
+          <div className="rounded-2xl border bg-card p-4" role="status" aria-label="Carregando assinatura">
+            <Skeleton className="h-5 w-48" /><Skeleton className="mt-3 h-14 w-full" />
+          </div>
+        ) : (
         <div className="rounded-2xl border bg-card p-4" aria-label="Seu plano e uso">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-semibold">Seu plano: {planDisplayName(organization?.plan)}</p>
@@ -230,6 +235,7 @@ export default function Assinatura() {
             </div>
           )}
         </div>
+        )}
 
         {situacao && (
           <div

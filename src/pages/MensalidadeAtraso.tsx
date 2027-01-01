@@ -10,8 +10,9 @@ import { formatDate } from "@/lib/formatters";
 
 export default function MensalidadeAtraso() {
   const { signOut } = useAuth();
-  const { organization } = useOrganization();
+  const { organization, loading: orgLoading } = useOrganization();
   const [invoices, setInvoices] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
 
   const carregarFaturas = useCallback(async () => {
     if (!organization) return;
@@ -22,6 +23,7 @@ export default function MensalidadeAtraso() {
       .in("status", ["pendente", "vencido"])
       .order("vencimento");
     setInvoices(data || []);
+    setLoading(false);
   }, [organization]);
 
   useEffect(() => {
@@ -51,7 +53,9 @@ export default function MensalidadeAtraso() {
           </div>
         </CardHeader>
         <CardContent className="space-y-3">
-          {invoices.length === 0 ? (
+          {loading || orgLoading ? (
+            <p className="text-sm text-muted-foreground" role="status">Carregando sua assinatura…</p>
+          ) : invoices.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               {cancelada
                 ? motivo.includes('teste')
