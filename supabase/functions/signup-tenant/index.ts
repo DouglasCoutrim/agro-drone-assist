@@ -10,7 +10,7 @@ const corsHeadersRestricted = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
-const VALID_PLAN_SLUGS = ['bronze', 'prata', 'ouro'];
+const VALID_PLAN_SLUGS = ['mei', 'bronze', 'prata', 'ouro'];
 const VALID_BILLING_CYCLES = ['mensal', 'semestral', 'anual'];
 
 const json = (body: Record<string, unknown>, status = 200) =>
@@ -133,8 +133,11 @@ Deno.serve(async (req) => {
     }
 
     const requestedSlug = normalizarEnum(plan_slug, VALID_PLAN_SLUGS, 'bronze', {
-      essencial: 'bronze', profissional: 'prata', escala: 'ouro',
+      mei: 'mei', essencial: 'bronze', profissional: 'prata', escala: 'ouro',
     });
+    if (requestedSlug === 'mei' && addNotasFiscais) {
+      return json({ ok: false, error: 'O Plano MEI não inclui o módulo de emissão integrada de notas fiscais. Ele inclui apoio à NFS-e pelo Portal Nacional.' }, 400);
+    }
 
     // Rate limiting por IP e email
     const ip = req.headers.get('x-forwarded-for') || req.headers.get('x-real-ip') || 'unknown';
@@ -187,6 +190,7 @@ Deno.serve(async (req) => {
     // Fallback espelha a tabela vigente (2026-12-28) por slug, caso o catálogo
     // não responda: exibido na landing/cadastro = gravado no snapshot da empresa.
     const FALLBACK_PLANS: Record<string, { id: null; monthly_price: number; max_users: number; max_os_per_month: number }> = {
+      mei: { id: null, monthly_price: 49.90, max_users: 1, max_os_per_month: 50 },
       bronze: { id: null, monthly_price: 49.90, max_users: 2, max_os_per_month: 30 },
       prata: { id: null, monthly_price: 99.90, max_users: 5, max_os_per_month: 100 },
       ouro: { id: null, monthly_price: 199.90, max_users: 50, max_os_per_month: 2000 },

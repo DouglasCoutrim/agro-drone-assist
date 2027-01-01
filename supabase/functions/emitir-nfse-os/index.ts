@@ -63,6 +63,7 @@ Deno.serve(async (req) => {
       if (!nf_id || !config) return json({ error: 'Nota ou configuração não encontrada' }, 400);
       const { data: nf } = await admin.from('nota_fiscal_emitida').select('*').eq('id', nf_id).eq('organization_id', orgId).maybeSingle();
       if (!nf) return json({ error: 'Nota não encontrada' }, 404);
+      if (nf.status === 'registrada_manual' || nf.provider === 'portal_nacional_manual') return json({ error: 'Nota emitida pelo Portal Nacional: consulte pelo site oficial do governo.' }, 409);
       const cfg = await withFocusToken(admin, { ...config, ambiente: nf.ambiente });
       const rota = rotaNfse(padraoNotaNfse(nf, config));
       const r = await focusRequest(cfg, 'GET', `/v2/${rota}/${encodeURIComponent(nf.referencia)}`);
@@ -94,8 +95,8 @@ Deno.serve(async (req) => {
     if (problemas.length) return json({ error: 'Dados incompletos para emissão', problemas }, 422);
 
     const { data: existente } = await admin.from('nota_fiscal_emitida').select('id,status')
-      .eq('os_id', os_id).eq('tipo', 'nfse').in('status', ['processando', 'autorizado']).maybeSingle();
-    if (existente) return json({ error: existente.status === 'autorizado' ? 'Esta OS já possui NFS-e autorizada' : 'Já existe uma NFS-e em processamento para esta OS', nf_id: existente.id }, 409);
+      .eq('os_id', os_id).eq('tipo', 'nfse').in('status', ['processando', 'autorizado', 'registrada_manual']).maybeSingle();
+    if (existente) return json({ error: existente.status === 'autorizado' ? 'Esta OS já possui NFS-e autorizada' : existente.status === 'registrada_manual' ? 'Esta OS já tem NFS-e registrada pelo Portal Nacional' : 'Já existe uma NFS-e em processamento para esta OS', nf_id: existente.id }, 409);
 
     // A NFS-e Nacional exige série e número da DPS; a numeração é reservada no servidor.
     const { data: reservaData, error: reservaErr } = await admin.rpc('reservar_numero_dps', { _org: orgId });

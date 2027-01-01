@@ -182,6 +182,7 @@ const LINK_FIELDS: RecordFieldDef[] = [
 
 const comparisonFieldsFor = (pricing: LandingPricingConfig): RecordFieldDef[] => [
   { key: 'feature', label: 'Recurso' },
+  { key: 'mei', label: pricing.plans.mei.name || 'MEI' },
   { key: 'bronze', label: pricing.plans.bronze.name || 'Essencial' },
   { key: 'prata', label: pricing.plans.prata.name || 'Profissional' },
   { key: 'ouro', label: pricing.plans.ouro.name || 'Escala' },
@@ -884,7 +885,7 @@ export default function SiteTab() {
                     items={draft.pricing.comparisonRows}
                     onChange={(comparisonRows) => updatePricing({ comparisonRows })}
                     fields={comparisonFieldsFor(draft.pricing)}
-                    newItem={() => ({ feature: '', bronze: '', prata: '', ouro: '' })}
+                    newItem={() => ({ feature: '', mei: '', bronze: '', prata: '', ouro: '' })}
                     addLabel="Adicionar linha"
                     itemTitle={(row, index) => row.feature || `Linha ${index + 1}`}
                     hint="Use — (travessão) para indicar recurso não incluído no plano."

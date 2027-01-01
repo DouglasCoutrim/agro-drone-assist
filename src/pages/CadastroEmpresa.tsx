@@ -78,7 +78,7 @@ export default function CadastroEmpresa() {
     password: '',
     plan_slug: (isPublicPlanSlug(planFromUrl) ? planFromUrl : 'bronze') as PublicPlanSlug,
     cycle: (isBillingCycle(cicloFromUrl) ? cicloFromUrl : 'mensal') as BillingCycle,
-    notas_fiscais: notasFromUrl === '1' || notasFromUrl === 'true',
+    notas_fiscais: planFromUrl !== 'mei' && (notasFromUrl === '1' || notasFromUrl === 'true'),
   }));
 
   const fieldErrors: Record<string, string | undefined> = {
@@ -407,8 +407,8 @@ export default function CadastroEmpresa() {
                 <Label>Escolha o plano</Label>
                 <RadioGroup
                   value={form.plan_slug}
-                  onValueChange={(v) => setForm({ ...form, plan_slug: v as PublicPlanSlug })}
-                  className="grid sm:grid-cols-3 gap-2 mt-2"
+                  onValueChange={(v) => setForm({ ...form, plan_slug: v as PublicPlanSlug, notas_fiscais: v === 'mei' ? false : form.notas_fiscais })}
+                  className="grid grid-cols-2 xl:grid-cols-4 gap-2 mt-2"
                 >
                   {plans.map((p) => (
                     <label
@@ -454,6 +454,14 @@ export default function CadastroEmpresa() {
                 </div>
               </div>
 
+              {form.plan_slug === 'mei' ? (
+                <div className="rounded-lg border border-primary/25 bg-primary/5 p-3 text-sm leading-5">
+                  <span className="block font-semibold">Apoio à NFS-e pelo Portal Nacional</span>
+                  <span className="block text-xs text-muted-foreground">
+                    Na OS concluída, o LivreOS organiza os dados para copiar, abre o Portal Nacional em nova aba e guarda o número ou a chave que você registrar. Não é emissão integrada dentro do LivreOS.
+                  </span>
+                </div>
+              ) : (
               <label className="flex min-h-11 cursor-pointer items-start gap-2.5 rounded-lg border p-3">
                 <input
                   type="checkbox"
@@ -470,6 +478,7 @@ export default function CadastroEmpresa() {
                   </span>
                 </span>
               </label>
+              )}
 
               {selectedPlan && planPrice && totalPrice && (
                 <div

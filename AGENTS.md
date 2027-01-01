@@ -682,7 +682,7 @@ painel do Admin Master) ficam fora deste padrão.
 
 ## Catálogo público de planos (matriz 2027)
 
-- **Fonte única de conteúdo:** `src/lib/plan-catalog.ts` — nomes públicos (`bronze` → Essencial,
+- **Fonte única de conteúdo:** `src/lib/plan-catalog.ts` — nomes públicos (`mei` → MEI, `bronze` → Essencial,
   `prata` → Profissional, `ouro` → Escala), frases, listas “Você pode”, itens não incluídos,
   tabela de comparação (`PLAN_COMPARISON_ROWS`), glossário (`FEATURE_GLOSSARY`), oferta do módulo
   fiscal (`NOTAS_FISCAIS_INFO`) e FAQ (`PUBLIC_FAQ`). Landing, cadastro, onboarding, checkout e
@@ -690,7 +690,7 @@ painel do Admin Master) ficam fora deste padrão.
 - **Fonte única de números:** `subscription_plans` via `src/hooks/usePublicPlans.ts`
   (`mergePublicPlans` combina preço/limites do banco com o catálogo). `FALLBACK_PLAN_NUMBERS` só
   vale se a consulta falhar. Preço/limite de plano não é constante de tela.
-- **Slugs são contrato:** `bronze`, `prata`, `ouro` são usados por `organizations.plan`,
+- **Slugs são contrato:** `mei`, `bronze`, `prata`, `ouro` são usados por `organizations.plan`,
   `signup-tenant`, `create-subscription-checkout`, `create-customer-charge`, `create-user`,
   `public-checkout` e webhook. Renomear plano é mudar `name`/conteúdo; trocar slug quebra dados.
 - **Glossário da Landing:** `FEATURE_GLOSSARY` traz `group` (`cadastros`, `vendas`,
@@ -725,6 +725,14 @@ painel do Admin Master) ficam fora deste padrão.
   criar cobrança recorrente e ativação seguras.
 - **Limite de pessoas do Escala:** 50 pessoas (`subscription_plans.max_users` = 50; fallback em
   `useUsageLimits`, `create-user` e `FALLBACK_PLAN_NUMBERS` também 50).
+- **Plano MEI (aprovado por Douglas em 2027-01-01):** slug `mei`, R$ 49,90/mês, 1 acesso,
+  50 OS/mês, clientes, serviços, orçamentos, OS no celular e controle simples de recebimento.
+  Sem estoque, vendas, financeiro completo, cobranças, anexos/checklists ou módulo fiscal
+  integrado — checkout recusa `mei` + `add_notas_fiscais`. Trial de 7 dias sem cartão mantém o
+  slug escolhido. Limites valem na tela e no servidor (trigger
+  `enforce_organization_plan_limits`, snapshot da empresa manda = grandfathering; downgrade
+  não remove ninguém, só bloqueia criação nova até caber). Sequência de entrada: precheck
+  somente leitura → migration 0040 → Edge Functions → merge do front → smoke test.
 
 ## Checkout e assinatura da plataforma
 
@@ -981,6 +989,10 @@ painel do Admin Master) ficam fora deste padrão.
 - **Configuração fiscal:** `NfeConfigCard` lê `nfe_config_publica` (sem tokens). O campo
   `nfse_codigo_tributario_municipio` virou o cTribMun (3 dígitos) e `nfse_codigo_tributacao_nacional`
   é o cTribNac. Nunca gravar `nfse_proximo_numero_dps` pelo front (só servidor).
+- **NFS-e assistida (Plano MEI):** na OS concluída, `NfseAssistidaDialog` organiza os dados
+  para copiar, abre o Emissor Nacional oficial (`nfse.gov.br/EmissorNacional`) em nova aba e
+  registra `nfse_numero`/`nfse_chave` na OS. Sem iframe, sem login gov.br dentro do LivreOS e
+  sem anunciar emissão integrada; emissão integrada continua sendo o módulo fiscal.
 - **Diagnóstico:** botão “Testar conexão e diagnosticar” exige `habilita_nfsen_producao` /
   `habilita_nfsen_homologacao` conforme o ambiente e registra hooks `nfe`, `nfse` e `nfsen`.
 - Relatório da migração: `docs/commits/nfse-nacional-focus.md`.

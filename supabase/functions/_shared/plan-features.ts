@@ -6,6 +6,10 @@
  * usado pelo front (via `useFeatureAccess`) e pelas Edge Functions, para os
  * dois lados decidirem igual:
  *
+ * - MEI (mei): OS, clientes, orçamentos, financeiro básico (recebimento
+ *   simples) e relatórios básicos. Sem estoque, vendas, contas completas,
+ *   cobranças, anexos, checklists ou emissão integrada de NFS-e; o apoio à
+ *   NFS-e pelo Portal Nacional não é entitlement fiscal.
  * - Essencial (bronze): OS, clientes, estoque, orçamentos, financeiro básico
  *   e relatórios básicos. Sem contas a receber/pagar completas, cobranças,
  *   anexos, checklists ou tags.
@@ -24,26 +28,30 @@
  */
 
 export type PlanFeatureKey =
-  | 'os' | 'clientes' | 'estoque' | 'orcamentos'
+  | 'os' | 'clientes' | 'estoque' | 'vendas' | 'orcamentos'
   | 'financeiro_basico' | 'relatorios_basicos'
   | 'financeiro' | 'contas_receber' | 'contas_pagar' | 'cobrancas_asaas'
   | 'relatorios_financeiros' | 'anexos' | 'checklists' | 'tags'
   | 'relatorios_avancados' | 'suporte_prioritario'
   | 'whatsapp_templates' | 'mercado_livre' | 'rotas' | 'whitelabel' | 'api_rest'
-  | 'fiscal_nfe' | 'fiscal_nfse' | 'fiscal_recepcao';
+  | 'fiscal_nfe' | 'fiscal_nfse' | 'fiscal_recepcao' | 'nfse_assistida';
 
 export const ALL_PLAN_FEATURES: PlanFeatureKey[] = [
-  'os', 'clientes', 'estoque', 'orcamentos',
+  'os', 'clientes', 'estoque', 'vendas', 'orcamentos',
   'financeiro_basico', 'relatorios_basicos',
   'financeiro', 'contas_receber', 'contas_pagar', 'cobrancas_asaas',
   'relatorios_financeiros', 'anexos', 'checklists', 'tags',
   'relatorios_avancados', 'suporte_prioritario',
   'whatsapp_templates', 'mercado_livre', 'rotas', 'whitelabel', 'api_rest',
-  'fiscal_nfe', 'fiscal_nfse', 'fiscal_recepcao',
+  'fiscal_nfe', 'fiscal_nfse', 'fiscal_recepcao', 'nfse_assistida',
+];
+
+const MEI: PlanFeatureKey[] = [
+  'os', 'clientes', 'orcamentos', 'financeiro_basico', 'relatorios_basicos', 'nfse_assistida',
 ];
 
 const ESSENCIAL: PlanFeatureKey[] = [
-  'os', 'clientes', 'estoque', 'orcamentos', 'financeiro_basico', 'relatorios_basicos',
+  'os', 'clientes', 'estoque', 'vendas', 'orcamentos', 'financeiro_basico', 'relatorios_basicos',
 ];
 
 const PROFISSIONAL: PlanFeatureKey[] = [
@@ -63,6 +71,7 @@ const ESCALA: PlanFeatureKey[] = [
 
 /** Recursos por slug de plano (fallback quando o banco não responde). */
 export const PLAN_FEATURES_BY_SLUG: Record<string, PlanFeatureKey[]> = {
+  mei: MEI,
   bronze: ESSENCIAL,
   prata: PROFISSIONAL,
   ouro: ESCALA,
@@ -136,6 +145,11 @@ export function resolvePlanFeatures(
     ?? ESSENCIAL;
 
   const features = new Set<PlanFeatureKey>(base);
+  // Legado: snapshot/banco anteriores à chave `vendas` de quem já tinha
+  // estoque (Essencial+) não podem perder PDV/pedidos no grandfathering.
+  if (features.has('estoque') && !features.has('vendas')) features.add('vendas');
+  // MEI migrado com snapshot antigo não perde o apoio à NFS-e do plano.
+  if (normalizeSlug(org.plan) === 'mei') features.add('nfse_assistida');
   if (org.fiscal_module_active === true) {
     for (const fiscal of FISCAL_FEATURES) features.add(fiscal);
   } else {
@@ -157,6 +171,8 @@ export function hasPlanFeature(
 }
 
 const FEATURE_LABELS: Partial<Record<PlanFeatureKey, string>> = {
+  estoque: 'estoque e peças',
+  vendas: 'vendas e PDV',
   financeiro: 'o financeiro completo',
   contas_receber: 'contas a receber',
   contas_pagar: 'contas a pagar',
@@ -168,6 +184,7 @@ const FEATURE_LABELS: Partial<Record<PlanFeatureKey, string>> = {
   tags: 'tags e organização',
   fiscal_nfe: 'a emissão de NF-e',
   fiscal_nfse: 'a emissão de NFS-e',
+  nfse_assistida: 'o apoio à NFS-e pelo Portal Nacional',
   fiscal_recepcao: 'o recebimento de notas fiscais',
 };
 

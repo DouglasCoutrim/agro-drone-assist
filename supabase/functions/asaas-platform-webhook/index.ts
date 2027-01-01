@@ -30,7 +30,7 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
-const PLANOS_PUBLICOS = ['bronze', 'prata', 'ouro'];
+const PLANOS_PUBLICOS = ['mei', 'bronze', 'prata', 'ouro'];
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CLAIM_EVENTO_MS = 5 * 60 * 1000;
 

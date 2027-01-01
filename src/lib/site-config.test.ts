@@ -73,6 +73,7 @@ describe('site-config: seções editáveis da Landing', () => {
     expect(config.glossary.items.length).toBeGreaterThanOrEqual(16);
     expect(config.faq.items.length).toBeGreaterThan(0);
     expect(config.system.pillars.length).toBe(3);
+    expect(config.pricing.plans.mei.name).toBe('MEI');
     expect(config.pricing.plans.bronze.name).toBe('Essencial');
     expect(config.pricing.comparisonRows.length).toBeGreaterThan(10);
     expect(config.nav.links.length).toBe(4);
@@ -107,14 +108,22 @@ describe('site-config: seções editáveis da Landing', () => {
     const pricing = parseLandingPricing({
       title: 'Planos novos',
       plans: { prata: { name: 'Pro', youCan: ['A', 'B'] } },
-      comparisonRows: [{ feature: 'Recurso X', bronze: 'Sim', prata: '—', ouro: 'Sim' }],
+      comparisonRows: [{ feature: 'Recurso X', mei: 'Sim', bronze: 'Sim', prata: '—', ouro: 'Sim' }],
     });
     expect(pricing.title).toBe('Planos novos');
     expect(pricing.plans.prata.name).toBe('Pro');
     expect(pricing.plans.prata.youCan).toEqual(['A', 'B']);
     expect(pricing.plans.prata.notIncludedLabel).toBe(parseLandingPricing(null).plans.prata.notIncludedLabel);
-    expect(pricing.comparisonRows).toEqual([{ feature: 'Recurso X', bronze: 'Sim', prata: '—', ouro: 'Sim' }]);
+    expect(pricing.comparisonRows).toEqual([{ feature: 'Recurso X', mei: 'Sim', bronze: 'Sim', prata: '—', ouro: 'Sim' }]);
     expect(pricing.comparisonNotes.length).toBeGreaterThan(0);
+  });
+
+  it('conteúdo salvo antes do MEI ganha a célula MEI sem apagar edições', () => {
+    const pricing = parseLandingPricing({
+      comparisonRows: [{ feature: 'Quantidade de Ordens de Serviço', bronze: '30 editado', prata: '100', ouro: 'Uso normal' }],
+    });
+    expect(pricing.comparisonRows[0]).toMatchObject({ mei: '50 por mês', bronze: '30 editado' });
+    expect(pricing.plans.mei.name).toBe('MEI');
   });
 
   it('serializa o hero em snake_case e mantém as demais seções como estão', () => {

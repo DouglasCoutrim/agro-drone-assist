@@ -172,7 +172,7 @@ const App = () => {
                   <Route path="/excluir-dados" element={<Legal slug="excluir-dados" />} />
                   <Route path="/dashboard" element={<ProtectedRoute><Index /></ProtectedRoute>} />
                   <Route path="/ordens-servico" element={<ProtectedRoute><OrdensServico /></ProtectedRoute>} />
-                  <Route path="/estoque" element={<ProtectedRoute><Estoque /></ProtectedRoute>} />
+                  <Route path="/estoque" element={<ProtectedRoute requiredFeature="estoque"><Estoque /></ProtectedRoute>} />
                   <Route path="/estoque/importar-xml" element={<ProtectedRoute requiredFeature="fiscal_recepcao"><ImportarXmlNfe /></ProtectedRoute>} />
                   <Route path="/fiscal/nfse" element={<ProtectedRoute requiredRole="tecnico" requiredFeature="fiscal_nfse"><NovaNfse /></ProtectedRoute>} />
                   <Route path="/fiscal/notas" element={<ProtectedRoute><NotasFiscais /></ProtectedRoute>} />
@@ -181,8 +181,8 @@ const App = () => {
                   <Route path="/fiscal/nfe/devolucao-compra" element={<ProtectedRoute requiredFeature="fiscal_nfe"><DevolucaoCompra /></ProtectedRoute>} />
                   <Route path="/fiscal/nfe/complementar" element={<ProtectedRoute requiredFeature="fiscal_nfe"><NfeComplementar /></ProtectedRoute>} />
                   <Route path="/produtos" element={<Navigate to="/estoque" replace />} />
-                  <Route path="/pdv" element={<ProtectedRoute requiredRole="tecnico"><PDV /></ProtectedRoute>} />
-                  <Route path="/vendas" element={<ProtectedRoute><Vendas /></ProtectedRoute>} />
+                  <Route path="/pdv" element={<ProtectedRoute requiredRole="tecnico" requiredFeature="vendas"><PDV /></ProtectedRoute>} />
+                  <Route path="/vendas" element={<ProtectedRoute requiredFeature="vendas"><Vendas /></ProtectedRoute>} />
                   <Route path="/servicos" element={<ProtectedRoute><Servicos /></ProtectedRoute>} />
                   <Route path="/relatorios" element={<ProtectedRoute><Relatorios /></ProtectedRoute>} />
                   <Route path="/auditoria" element={<ProtectedRoute requiredRole="admin"><Auditoria /></ProtectedRoute>} />
@@ -191,18 +191,18 @@ const App = () => {
                   <Route path="/contas-receber" element={<ProtectedRoute requiredFeature="contas_receber"><ContasReceber /></ProtectedRoute>} />
                   <Route path="/cobrancas" element={<ProtectedRoute requiredFeature="cobrancas_asaas"><Cobrancas /></ProtectedRoute>} />
                   <Route path="/clientes" element={<ProtectedRoute><Clientes /></ProtectedRoute>} />
-                  <Route path="/fornecedores" element={<ProtectedRoute><Fornecedores /></ProtectedRoute>} />
-                  <Route path="/transportadoras" element={<ProtectedRoute><Transportadoras /></ProtectedRoute>} />
+                  <Route path="/fornecedores" element={<ProtectedRoute requiredFeature="estoque"><Fornecedores /></ProtectedRoute>} />
+                  <Route path="/transportadoras" element={<ProtectedRoute requiredFeature="estoque"><Transportadoras /></ProtectedRoute>} />
                   
                   <Route path="/orcamentos" element={<ProtectedRoute><Orcamentos /></ProtectedRoute>} />
                   <Route path="/configuracoes" element={<ProtectedRoute requiredRole="admin"><Configuracoes /></ProtectedRoute>} />
                   <Route path="/admin/configuracao-os" element={<ProtectedRoute requiredRole="admin" requiredFeature="checklists"><ConfiguracaoOS /></ProtectedRoute>} />
                   <Route path="/equipe" element={<ProtectedRoute requiredRole="admin"><Equipe /></ProtectedRoute>} />
                                     <Route path="/permissoes" element={<ProtectedRoute requiredRole="admin"><Permissoes /></ProtectedRoute>} />
-                  <Route path="/compras" element={<ProtectedRoute requiredRole="tecnico"><PedidosCompra /></ProtectedRoute>} />
-                  <Route path="/patrimonio" element={<ProtectedRoute requiredRole="admin"><Patrimonio /></ProtectedRoute>} />
-                  <Route path="/meu-estoque" element={<ProtectedRoute requiredRole="tecnico"><Patrimonio meu /></ProtectedRoute>} />
-                  <Route path="/demonstracoes" element={<ProtectedRoute requiredRole="tecnico"><Demonstracoes /></ProtectedRoute>} />
+                  <Route path="/compras" element={<ProtectedRoute requiredRole="tecnico" requiredFeature="estoque"><PedidosCompra /></ProtectedRoute>} />
+                  <Route path="/patrimonio" element={<ProtectedRoute requiredRole="admin" requiredFeature="estoque"><Patrimonio /></ProtectedRoute>} />
+                  <Route path="/meu-estoque" element={<ProtectedRoute requiredRole="tecnico" requiredFeature="estoque"><Patrimonio meu /></ProtectedRoute>} />
+                  <Route path="/demonstracoes" element={<ProtectedRoute requiredRole="tecnico" requiredFeature="estoque"><Demonstracoes /></ProtectedRoute>} />
                   <Route path="/empresa" element={<ProtectedRoute requiredRole="admin"><EmpresaConfig /></ProtectedRoute>} />
                   <Route path="/assinatura" element={<ProtectedRoute allowBlocked requiredRole="admin"><Assinatura /></ProtectedRoute>} />
                   <Route path="/suporte" element={<ProtectedRoute><Suporte /></ProtectedRoute>} />
@@ -212,7 +212,7 @@ const App = () => {
                   <Route path="/wiki/:slug" element={<ProtectedRoute><Wiki /></ProtectedRoute>} />
                   <Route path="/technician/dashboard" element={<ProtectedRoute requiredRole="tecnico"><TechnicianDashboard /></ProtectedRoute>} />
                   <Route path="/technician/financeiro" element={<ProtectedRoute requiredRole="tecnico"><TechnicianFinancialDashboard /></ProtectedRoute>} />
-                  <Route path="/comissoes" element={<ProtectedRoute requiredRole="admin"><Comissoes /></ProtectedRoute>} />
+                  <Route path="/comissoes" element={<ProtectedRoute requiredRole="admin" requiredFeature="financeiro"><Comissoes /></ProtectedRoute>} />
                   <Route path="/copiloto" element={<ProtectedRoute><LivreOSCopiloto /></ProtectedRoute>} />
                   <Route path="/admin/retencoes" element={<Navigate to="/dashboard" replace />} />
                   <Route path="/workshop/live" element={<ProtectedRoute><WorkshopLive /></ProtectedRoute>} />

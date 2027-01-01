@@ -430,7 +430,7 @@ export default function Landing() {
   const instagramHref = instagramUrl(contact.instagram);
   const pricingRef = useRef<HTMLElement>(null);
   const [cycle, setCycle] = useState<BillingCycle>('mensal');
-  const [addons, setAddons] = useState<Record<PublicPlanSlug, boolean>>({ bronze: false, prata: false, ouro: false });
+  const [addons, setAddons] = useState<Record<PublicPlanSlug, boolean>>({ mei: false, bronze: false, prata: false, ouro: false });
   const tokens = {
     preco_notas: formatPlanPrice(NOTAS_FISCAIS_MODULE.monthly_price),
     ano: String(new Date().getFullYear()),
@@ -830,7 +830,7 @@ export default function Landing() {
             </p>
           </div>
 
-          <div className="mt-10 grid gap-6 lg:grid-cols-3 lg:items-stretch">
+          <div className="mt-10 grid gap-6 md:grid-cols-2 xl:grid-cols-4 xl:items-stretch">
             {plans.map((plan, index) => {
               const catalogPlan = plan.catalog;
               const override = pricing.plans[plan.slug];
@@ -841,7 +841,7 @@ export default function Landing() {
               const planNotIncludedLabel = override?.notIncludedLabel ?? catalogPlan.notIncludedLabel;
               const planNotIncludedAll = override?.notIncluded ?? catalogPlan.notIncluded;
               const featured = plan.slug === 'prata';
-              const includeNotas = addons[plan.slug];
+              const includeNotas = plan.slug !== 'mei' && addons[plan.slug];
               const price = computePlanPrice(plan.monthly_price, cycle, includeNotas);
               const notIncluded = includeNotas
                 ? planNotIncludedAll.filter((item) => !/notas fiscais/i.test(item))
@@ -956,6 +956,12 @@ export default function Landing() {
                       </div>
                     )}
 
+                    {plan.slug === 'mei' ? (
+                      <div className="mt-4 rounded-xl border border-emerald-600/20 bg-emerald-50 p-3 text-xs leading-5 text-slate-700">
+                        <span className="block font-semibold text-[#06231a]">Apoio à NFS-e incluído</span>
+                        O LivreOS organiza os dados da OS concluída para você emitir pelo Portal Nacional e registrar o número ou a chave. A emissão integrada é do módulo fiscal dos outros planos.
+                      </div>
+                    ) : (
                     <label
                       className={cn(
                         'mt-4 flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 transition-colors',
@@ -982,6 +988,7 @@ export default function Landing() {
                         </span>
                       </span>
                     </label>
+                    )}
 
                     <Button
                       asChild
@@ -1064,6 +1071,7 @@ export default function Landing() {
                 rows={pricing.comparisonRows}
                 notes={pricing.comparisonNotes}
                 planNames={{
+                  mei: pricing.plans.mei.name,
                   bronze: pricing.plans.bronze.name,
                   prata: pricing.plans.prata.name,
                   ouro: pricing.plans.ouro.name,

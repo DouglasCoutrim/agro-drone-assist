@@ -6,7 +6,7 @@
 // por baixo dela criaria divergência entre sessão, fatura e Asaas — nesse
 // caso o caminho é gerar um novo link na tela Assinatura.
 
-export const PLANOS_CHECKOUT = ['bronze', 'prata', 'ouro'] as const;
+export const PLANOS_CHECKOUT = ['mei', 'bronze', 'prata', 'ouro'] as const;
 export const CICLOS_CHECKOUT = ['mensal', 'semestral', 'anual'] as const;
 
 export type AtualizacaoSessaoCheckout = {
@@ -48,12 +48,21 @@ export function validarAtualizacaoSessaoCheckout(
     return { ok: false, erro: 'Ciclo inválido', status: 400 };
   }
 
+  const addNotasFiscais = body.add_notas_fiscais === true || body.add_notas_fiscais === 'true' || body.add_notas_fiscais === 1;
+  if (planSlug === 'mei' && addNotasFiscais) {
+    return {
+      ok: false,
+      erro: 'O Plano MEI não inclui o módulo de emissão integrada de notas fiscais. Ele inclui apoio à NFS-e pelo Portal Nacional.',
+      status: 400,
+    };
+  }
+
   return {
     ok: true,
     atualizacao: {
       plan_slug: planSlug,
       billing_cycle: cycle,
-      add_notas_fiscais: body.add_notas_fiscais === true || body.add_notas_fiscais === 'true' || body.add_notas_fiscais === 1,
+      add_notas_fiscais: addNotasFiscais,
     },
   };
 }

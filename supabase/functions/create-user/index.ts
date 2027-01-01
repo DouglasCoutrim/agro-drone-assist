@@ -100,6 +100,7 @@ serve(async (req) => {
       return slug === "trial" ? "bronze" : slug;
     };
     const planLimitsBySlug: Record<string, number> = {
+      mei: 1,
       bronze: 2,
       prata: 5,
       ouro: 50,
@@ -118,6 +119,12 @@ serve(async (req) => {
         .eq("slug", normalizeSlug(organization?.plan)).maybeSingle();
       plan = result.data;
       planError = result.error;
+    }
+    // Grandfathering: o snapshot contratado da empresa manda sobre o catálogo
+    // atual; cliente antigo não perde acesso porque o plano mudou depois.
+    if (organization?.plan_id && typeof organization?.max_users === "number") {
+      plan = { max_users: organization.max_users };
+      planError = null;
     }
     // Compatibilidade com organizações antigas: só usa o snapshot quando não
     // foi possível localizar um plano por id ou slug.
@@ -181,6 +188,10 @@ serve(async (req) => {
     } catch (setupError) {
       console.error("Failed to finish member setup", setupError);
       await adminClient.auth.admin.deleteUser(newUserId);
+      const msg = String((setupError as { message?: unknown })?.message ?? "");
+      if (/limite de usuários/i.test(msg)) {
+        return jsonResponse({ error: "Sua empresa atingiu o limite de usuários do plano." }, 403);
+      }
       return jsonResponse({ error: "Não foi possível concluir o cadastro. Nenhuma conta incompleta foi mantida." }, 500);
     }
 

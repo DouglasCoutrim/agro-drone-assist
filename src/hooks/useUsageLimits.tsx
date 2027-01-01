@@ -25,6 +25,7 @@ const normalizePlanSlug = (value: unknown) => {
 };
 
 const PLAN_LIMITS_BY_SLUG: Record<string, PlanLimits> = {
+  mei: { max_users: 1, max_os_per_month: 50 },
   bronze: { max_users: 2, max_os_per_month: 30 },
   prata: { max_users: 5, max_os_per_month: 100 },
   ouro: { max_users: 50, max_os_per_month: 2000 },
@@ -57,8 +58,8 @@ export function useUsageLimits(): UsageLimits {
       supabase.rpc('count_active_users' as any, { _org: organization.id }),
     ]);
 
-    // Organizações antigas podem ter plan_id nulo ou apontando para um plano
-    // removido. Tentamos o slug antes de usar o snapshot gravado na organização.
+    // Grandfathering: com plan_id, o snapshot contratado manda sobre o catálogo.
+    // Sem plan_id, tentamos o slug antes do snapshot legado.
     let planData = (planByIdRes.data as PlanLimits | null) ?? null;
     if (!planData && slug) {
       const { data } = await supabase
@@ -74,7 +75,7 @@ export function useUsageLimits(): UsageLimits {
       : null;
     const plan: PlanLimits = organization.is_vip
       ? { max_users: -1, max_os_per_month: -1 }
-      : planData ?? PLAN_LIMITS_BY_SLUG[slug] ?? snapshot ?? { max_users: 2, max_os_per_month: 30 };
+      : (organization.plan_id ? snapshot : null) ?? planData ?? PLAN_LIMITS_BY_SLUG[slug] ?? snapshot ?? { max_users: 2, max_os_per_month: 30 };
     setState({
       loading: false,
       osUsed: (osRes.data as any) ?? 0,
