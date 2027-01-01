@@ -443,6 +443,19 @@ automaticamente ao salvar.
   Configurações e Ajuda. Cada assunto mora num lugar só: emitir, importar XML e devolver
   nota fica em **Notas Fiscais**; dinheiro fica em **Financeiro**; material, fornecedor,
   transportadora, ferramenta e demonstração ficam em **Estoque**.
+- **Menu híbrido (escolha de Douglas, 2027-01-01)**: celular é Modelo B, gaveta por
+  tarefa **Atender, Vender, Controlar e Configurar** (`taskGroups`/`taskSectionsForRoles`
+  no `navConfig`, um grupo aberto por vez, busca no topo, toque mínimo de 44px);
+  computador é Modelo C, trilho de assuntos + painel com busca, **favoritos e recentes**.
+  Os grupos de tarefa cobrem os 39 itens exatamente uma vez (teste trava cobertura e
+  duplicidade) e usam o mesmo filtro de papel, tela bloqueada, Copiloto e plano do menu
+  por assunto — reagrupar nunca cria rota, permissão ou gate novo.
+- **Favoritos e recentes** (`src/lib/nav-preferences.ts` +
+  `useNavPreferences`): preferência local ao navegador, chave por usuário + empresa
+  (`livreos:nav-pref:v1:<user>:<org>`), sem migration. Sem empresa identificada nada é
+  lido nem gravado, e a leitura descarta href que papel, bloqueio ou plano escondeu —
+  favorito nunca fura permissão nem vaza entre empresas. Teto de 8 favoritos e 6
+  recentes; recente que já é favorito não repete no painel.
 - **Tirar um item do menu não remove a rota.** As rotas continuam todas em `src/App.tsx`.
   Consequências de tirar um item: ele deixa de ser destacado no menu, sai da árvore de
   permissões da Equipe (bloqueios antigos daquele href ficam inertes no banco) e
