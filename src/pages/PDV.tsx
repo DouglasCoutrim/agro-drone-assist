@@ -82,7 +82,7 @@ interface Linha { key: string; produto_id: string; codigo: string; nome: string;
 
 export default function PDV() {
   const navigate = useNavigate();
-  const { organization } = useOrganization();
+  const { organization, loading: orgLoading } = useOrganization();
   const { createVenda, fetchData } = useVendasData();
   const [clientes, setClientes] = useState<any[]>([]);
   const [termoBusca, setTermoBusca] = useState("");
@@ -382,6 +382,9 @@ export default function PDV() {
                 </button>
               ))}
             </div>
+          )}
+          {orgLoading && frequentes.length === 0 && termoBusca.trim().length < 2 && (
+            <p className="pt-1 text-sm text-muted-foreground" role="status">Carregando itens…</p>
           )}
           {frequentes.length > 0 && termoBusca.trim().length < 2 && (
             <div className="space-y-2 pt-1">

@@ -82,9 +82,9 @@ function ItemSearchRow({
   const [createName, setCreateName] = useState("");
 
   useEffect(() => {
-    if (!search.trim()) { setResults([]); return; }
+    if (!search.trim()) { setResults([]); setLoading(false); return; }
+    setLoading(true);
     const timeout = setTimeout(async () => {
-      setLoading(true);
       try {
         const safe = search.trim().replace(/[,()%]/g, " ");
         const term = `%${safe}%`;

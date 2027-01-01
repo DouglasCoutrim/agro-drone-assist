@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  apresentacaoEmpresaConfig,
   mapearEmpresaConfig,
   resultadoLeituraEmpresaConfig,
   validarNomeEmpresa,
@@ -41,5 +42,26 @@ describe("dados da empresa", () => {
     expect(validarNomeEmpresa("")).toBeTruthy();
     expect(validarNomeEmpresa("   ")).toBeTruthy();
     expect(validarNomeEmpresa("Agrotechnica")).toBeUndefined();
+  });
+
+  it("empresa resolvendo mostra carregando, nunca o erro antes do conteúdo", () => {
+    expect(apresentacaoEmpresaConfig({
+      orgLoading: true, configLoading: false, temConfigCarregada: false, erro: "empresa não identificada",
+    })).toEqual({ loading: true, error: null });
+    expect(apresentacaoEmpresaConfig({
+      orgLoading: false, configLoading: true, temConfigCarregada: false, erro: "falha antiga",
+    })).toEqual({ loading: true, error: null });
+  });
+
+  it("erro só depois que a resolução termina sem carregar", () => {
+    expect(apresentacaoEmpresaConfig({
+      orgLoading: false, configLoading: false, temConfigCarregada: false, erro: "falha de leitura",
+    })).toEqual({ loading: false, error: "falha de leitura" });
+  });
+
+  it("recarga com dado já carregado preserva a tela, sem esqueleto nem erro", () => {
+    expect(apresentacaoEmpresaConfig({
+      orgLoading: true, configLoading: true, temConfigCarregada: true, erro: "falha na recarga",
+    })).toEqual({ loading: false, error: null });
   });
 });

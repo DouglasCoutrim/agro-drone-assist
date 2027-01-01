@@ -18,10 +18,12 @@ export default function BroadcastTab() {
   const [body, setBody] = useState("");
   const [link, setLink] = useState("");
   const [sending, setSending] = useState(false);
+  const [loadingOrgs, setLoadingOrgs] = useState(true);
 
   useEffect(() => {
     supabase.from("organizations").select("id, name").order("name").then(({ data }) => {
       setOrgs((data || []) as Org[]);
+      setLoadingOrgs(false);
     });
   }, []);
 
@@ -64,7 +66,7 @@ export default function BroadcastTab() {
         <div>
           <Label className="text-xs">Destinatário</Label>
           <Select value={target} onValueChange={setTarget}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectTrigger><SelectValue placeholder={loadingOrgs ? "Carregando empresas…" : undefined} /></SelectTrigger>
             <SelectContent>
               <SelectItem value="global">
                 <span className="flex items-center gap-2"><Globe className="h-3.5 w-3.5" />Todos os tenants (broadcast)</span>

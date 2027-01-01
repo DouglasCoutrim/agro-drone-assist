@@ -124,6 +124,7 @@ export function GlobalSearch() {
 
   // Debounce
   useEffect(() => {
+    if (query.trim().length >= 2) setLoading(true);
     const timer = setTimeout(() => doSearch(query), 120);
     return () => clearTimeout(timer);
   }, [query, doSearch]);

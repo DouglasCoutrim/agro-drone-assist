@@ -29,6 +29,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [role, setRole] = useState<AppRole | null>(null);
   const [roles, setRoles] = useState<AppRole[]>([]);
   const [loading, setLoading] = useState(true);
+  const [roleUserId, setRoleUserId] = useState<string | null>(null);
 
   const fetchUserRole = async (userId: string) => {
     const { data, error } = await supabase
@@ -42,6 +43,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Sem papéis confiáveis: não assume nenhum papel.
       setRoles([]);
       setRole(null);
+      setRoleUserId(userId);
       return;
     }
 
@@ -49,6 +51,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const effectiveRole = (['admin', 'tecnico', 'consulta'] as AppRole[]).find((candidate) => assignedRoles.includes(candidate)) ?? null;
     setRoles(assignedRoles);
     setRole(effectiveRole);
+    setRoleUserId(userId);
   };
 
   const lastUserIdRef = useRef<string | null>(null);
@@ -65,11 +68,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           lastUserIdRef.current = newUserId;
           setUser(session?.user ?? null);
           if (session?.user) {
-            setTimeout(() => { fetchUserRole(session.user.id); }, 0);
-          } else {
-            setRole(null);
-            setRoles([]);
+            // loading só desliga depois do papel: roles=[] transitório
+            // piscava "Sem permissão" e menu vazio antes de carregar.
+            setTimeout(() => { void fetchUserRole(session.user.id).finally(() => setLoading(false)); }, 0);
+            return;
           }
+          setRole(null);
+          setRoles([]);
         }
         setLoading(false);
       }
@@ -81,7 +86,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (newUserId !== lastUserIdRef.current) {
         lastUserIdRef.current = newUserId;
         setUser(session?.user ?? null);
-        if (session?.user) fetchUserRole(session.user.id);
+        if (session?.user) {
+          void fetchUserRole(session.user.id).finally(() => setLoading(false));
+          return;
+        }
       }
       setLoading(false);
     });
@@ -121,9 +129,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const isTecnico = hasRole('tecnico');
   const canEdit = isAdmin || isTecnico;
 
+  // Sessão sem papel resolvido ainda é carregando: getSession e
+  // onAuthStateChange disputam e um deles desligava o loading com
+  // roles=[] transitório, piscando "Sem permissão" e menu vazio.
+  const carregando = loading || Boolean(user && roleUserId !== user.id);
   const value = useMemo(
-    () => ({ user, session, role, roles, loading, signIn, signUp, signOut, isAdmin, isTecnico, canEdit, hasRole }),
-    [user, session, role, roles, loading, signIn, signUp, signOut, isAdmin, isTecnico, canEdit, hasRole],
+    () => ({ user, session, role, roles, loading: carregando, signIn, signUp, signOut, isAdmin, isTecnico, canEdit, hasRole }),
+    [user, session, role, roles, carregando, signIn, signUp, signOut, isAdmin, isTecnico, canEdit, hasRole],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

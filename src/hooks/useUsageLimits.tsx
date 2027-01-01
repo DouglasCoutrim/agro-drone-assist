@@ -32,7 +32,7 @@ const PLAN_LIMITS_BY_SLUG: Record<string, PlanLimits> = {
 };
 
 export function useUsageLimits(): UsageLimits {
-  const { organization, isPlatformAdmin } = useOrganization();
+  const { organization, isPlatformAdmin, loading: orgLoading } = useOrganization();
   const [state, setState] = useState({
     loading: true,
     osUsed: 0,
@@ -42,6 +42,7 @@ export function useUsageLimits(): UsageLimits {
   });
 
   const fetchUsage = useCallback(async () => {
+    if (orgLoading) return; // empresa resolvendo é carregando, não limite zerado
     if (!organization) {
       setState(s => ({ ...s, loading: false }));
       return;
@@ -81,7 +82,7 @@ export function useUsageLimits(): UsageLimits {
       usersUsed: (usersRes.data as any) ?? 0,
       usersLimit: plan.max_users,
     });
-  }, [organization]);
+  }, [organization, orgLoading]);
 
   useEffect(() => { fetchUsage(); }, [fetchUsage]);
 
@@ -89,7 +90,7 @@ export function useUsageLimits(): UsageLimits {
   const canInviteUser = isPlatformAdmin || state.usersLimit === -1 || state.usersUsed < state.usersLimit;
 
   return {
-    loading: state.loading,
+    loading: state.loading || orgLoading,
     plan: organization?.plan ?? 'bronze',
     osUsed: state.osUsed,
     osLimit: state.osLimit,

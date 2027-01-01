@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  carregandoOrganizacao,
   escolherEmpresaDoDono,
   mensagemEmpresaNaoIdentificada,
   resolverEmpresaId,
@@ -84,5 +85,41 @@ describe("resolução da empresa do usuário", () => {
     const admin = resultadoAdminPlataforma(true, null);
     expect(admin.isPlatformAdmin).toBe(true);
     expect(admin.falhaLeitura).toBe(false);
+  });
+
+  it("sessão resolvendo é carregando, nunca sem empresa", () => {
+    expect(carregandoOrganizacao({
+      authLoading: true, userId: null, resolvedUserId: null, fetching: false, temResultadoUtil: false,
+    })).toBe(true);
+  });
+
+  it("sem sessão depois de resolver não fica carregando para sempre", () => {
+    expect(carregandoOrganizacao({
+      authLoading: false, userId: null, resolvedUserId: null, fetching: false, temResultadoUtil: false,
+    })).toBe(false);
+  });
+
+  it("usuário sem resultado ainda é carregando, não erro", () => {
+    expect(carregandoOrganizacao({
+      authLoading: false, userId: "u1", resolvedUserId: null, fetching: true, temResultadoUtil: false,
+    })).toBe(true);
+    expect(carregandoOrganizacao({
+      authLoading: false, userId: "u1", resolvedUserId: "outro", fetching: false, temResultadoUtil: true,
+    })).toBe(true);
+  });
+
+  it("nova tentativa depois de erro volta a carregando, sem piscar o erro", () => {
+    expect(carregandoOrganizacao({
+      authLoading: false, userId: "u1", resolvedUserId: "u1", fetching: true, temResultadoUtil: false,
+    })).toBe(true);
+  });
+
+  it("recarga com empresa já identificada não volta a carregando", () => {
+    expect(carregandoOrganizacao({
+      authLoading: false, userId: "u1", resolvedUserId: "u1", fetching: true, temResultadoUtil: true,
+    })).toBe(false);
+    expect(carregandoOrganizacao({
+      authLoading: false, userId: "u1", resolvedUserId: "u1", fetching: false, temResultadoUtil: false,
+    })).toBe(false);
   });
 });

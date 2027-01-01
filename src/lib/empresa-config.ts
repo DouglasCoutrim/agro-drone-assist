@@ -92,3 +92,28 @@ export function resultadoLeituraEmpresaConfig(
 export function validarNomeEmpresa(nome: string): string | undefined {
   return nome.trim() ? undefined : "Informe o nome da empresa antes de salvar.";
 }
+
+export interface EstadoApresentacaoEmpresaConfig {
+  orgLoading: boolean;
+  configLoading: boolean;
+  /** Configuração já lida com sucesso para a empresa atual. */
+  temConfigCarregada: boolean;
+  erro: string | null;
+}
+
+/**
+ * O que a tela mostra enquanto empresa e configuração resolvem.
+ *
+ * Erro só aparece depois que a resolução termina sem empresa ou a leitura
+ * falha de verdade — nunca durante o carregamento (era o piscar de
+ * "Os dados da empresa não carregaram" antes do conteúdo). Com dado já
+ * carregado da mesma empresa, recarga não volta para esqueleto nem troca o
+ * conteúdo por erro: preserva o que está na tela.
+ */
+export function apresentacaoEmpresaConfig(
+  estado: EstadoApresentacaoEmpresaConfig,
+): { loading: boolean; error: string | null } {
+  if (estado.temConfigCarregada) return { loading: false, error: null };
+  const loading = estado.orgLoading || estado.configLoading;
+  return { loading, error: loading ? null : estado.erro };
+}

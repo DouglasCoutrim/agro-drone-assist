@@ -30,12 +30,13 @@ export interface UserPermissions {
 const permCache = new Map<string, UserPermissions>();
 
 export function usePermissions() {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const [permissions, setPermissions] = useState<UserPermissions | null>(user ? permCache.get(user.id) ?? null : null);
   const [loading, setLoading] = useState(!(user && permCache.has(user.id)));
 
   useEffect(() => {
     if (!user) {
+      if (authLoading) { setLoading(true); return; }
       permCache.clear();
       setPermissions(null);
       setLoading(false);
@@ -83,9 +84,9 @@ export function usePermissions() {
 
     setLoading(true);
     fetchPermissions();
-  }, [user]);
+  }, [user, authLoading]);
 
-  return { permissions, loading, blocked: permissions?.rotas_bloqueadas ?? [] };
+  return { permissions, loading: loading || authLoading, blocked: permissions?.rotas_bloqueadas ?? [] };
 }
 
 /** Clears cached permissions so the next read reflects admin changes. */

@@ -55,6 +55,7 @@ export function AgruparOSDialog({ open, onOpenChange }: { open: boolean; onOpenC
         const [selected, setSelected] = useState<Set<string>>(new Set());
         const [itemsByOS, setItemsByOS] = useState<Record<string, any[]>>({});
         const [loadingOS, setLoadingOS] = useState(false);
+        const [loadingClientes, setLoadingClientes] = useState(true);
         const [desconto, setDesconto] = useState(0);
         const [validade, setValidade] = useState(todayDateInput(new Date(Date.now() + 15 * 86400000)));
         const [observacao, setObservacao] = useState("");
@@ -64,8 +65,9 @@ export function AgruparOSDialog({ open, onOpenChange }: { open: boolean; onOpenC
 
   useEffect(() => {
     if (!open || !organization?.id) return;
+    setLoadingClientes(true);
     supabase.from("clientes").select("id, nome, telefone").eq("organization_id", organization.id).order("nome")
-      .then(({ data }) => setClientes((data as any) || []));
+      .then(({ data }) => { setClientes((data as any) || []); setLoadingClientes(false); });
   }, [open, organization?.id]);
 
   useEffect(() => {
@@ -238,7 +240,7 @@ export function AgruparOSDialog({ open, onOpenChange }: { open: boolean; onOpenC
         <div className="space-y-4">
           <div className="space-y-1.5">
             <Label>Cliente</Label>
-            <SmartSelect options={clientes.map(c => ({ id: c.id, label: c.nome, sublabel: c.telefone }))} value={clienteId} onSelect={(o) => setClienteId(o.id)} onClear={() => setClienteId("")} placeholder="Buscar cliente..." />
+            <SmartSelect options={clientes.map(c => ({ id: c.id, label: c.nome, sublabel: c.telefone }))} value={clienteId} onSelect={(o) => setClienteId(o.id)} onClear={() => setClienteId("")} placeholder={loadingClientes ? "Carregando clientes…" : "Buscar cliente..."} />
           </div>
 
           <div className="space-y-2">

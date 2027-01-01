@@ -10,7 +10,7 @@ import { toast } from "sonner";
 
 /** Página de indicação honesta (item 17): link compartilhável, sem recompensa inventada. */
 export default function Indicar() {
-  const { organization } = useOrganization();
+  const { organization, loading: orgLoading } = useOrganization();
   const [copiado, setCopiado] = useState(false);
   const link = referralLink("https://www.livreos.net", organization?.slug);
   const mensagem = referralMessage(link);
@@ -48,8 +48,8 @@ export default function Indicar() {
             com ordens de serviço, estoque e financeiro no mesmo lugar.
           </p>
           <div className="flex flex-col gap-2 sm:flex-row">
-            <Input value={link} readOnly aria-label="Link de indicação" onFocus={(e) => e.target.select()} className="min-h-11 flex-1" />
-            <Button type="button" onClick={copiar} className="min-h-11 gradient-primary">
+            <Input value={orgLoading ? "Carregando seu link…" : link} readOnly disabled={orgLoading} aria-label="Link de indicação" onFocus={(e) => e.target.select()} className="min-h-11 flex-1" />
+            <Button type="button" onClick={copiar} disabled={orgLoading} className="min-h-11 gradient-primary">
               {copiado ? <Check className="mr-2 h-4 w-4" /> : <Copy className="mr-2 h-4 w-4" />}
               {copiado ? "Copiado" : "Copiar link"}
             </Button>
@@ -60,7 +60,7 @@ export default function Indicar() {
                 <MessageCircle className="mr-2 h-4 w-4" /> Enviar pelo WhatsApp
               </a>
             </Button>
-            <Button type="button" variant="outline" className="min-h-11 flex-1" onClick={compartilhar}>
+            <Button type="button" variant="outline" disabled={orgLoading} className="min-h-11 flex-1" onClick={compartilhar}>
               <Share2 className="mr-2 h-4 w-4" /> Compartilhar
             </Button>
           </div>

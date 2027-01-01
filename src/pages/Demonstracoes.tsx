@@ -33,7 +33,7 @@ const fmtData = (d: string) => new Date(d).toLocaleDateString("pt-BR");
 type ItemRetirada = { id: string; codigo: string; descricao: string; estoque: number; preco_venda: number; qtd: number };
 
 export default function Demonstracoes() {
-  const { organization } = useOrganization();
+  const { organization, loading: orgLoading } = useOrganization();
   const { user, roles } = useAuth();
   const isAdmin = roles.includes("admin");
   const { members } = useTeamMembers();
@@ -176,7 +176,7 @@ export default function Demonstracoes() {
           </SelectContent>
         </Select>
 
-        {isLoading ? <ListSkeleton label="Carregando demonstrações" /> : filtrados.length === 0 ? <p className="py-10 text-center text-muted-foreground">Nenhum registro.</p> : (
+        {isLoading || orgLoading ? <ListSkeleton label="Carregando demonstrações" /> : filtrados.length === 0 ? <p className="py-10 text-center text-muted-foreground">Nenhum registro.</p> : (
           <div className="space-y-2">
             {filtrados.map((s: any) => {
               const dias = Math.ceil((new Date(s.prazo_ate).getTime() - Date.now()) / 86400000);

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import {
+  carregandoOrganizacao,
   escolherEmpresaDoDono,
   mensagemEmpresaNaoIdentificada,
   resolverEmpresaId,
@@ -163,7 +164,7 @@ async function resolverOrganizacao(userId: string): Promise<ResultadoOrganizacao
 }
 
 export function useOrganization() {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const cached = user ? orgCache.get(user.id) : undefined;
   const [organization, setOrganization] = useState<Organization | null>(cached?.organization ?? null);
   const [organizationId, setOrganizationId] = useState<string | null>(cached?.organizationId ?? null);
@@ -186,6 +187,13 @@ export function useOrganization() {
 
   useEffect(() => {
     if (!user) {
+      // Sessão ainda resolvendo não é "sem empresa": não limpa cache nem
+      // desliga o carregando, senão toda tela pisca erro/vazio antes de a
+      // sessão chegar e a empresa resolver.
+      if (authLoading) {
+        setFetching(true);
+        return;
+      }
       orgCache.clear();
       setOrganization(null);
       setOrganizationId(null);
@@ -228,12 +236,28 @@ export function useOrganization() {
     });
 
     return () => { cancelled = true; };
-  }, [user, version]);
+  }, [user, authLoading, version]);
 
   const refetch = useCallback(async () => {
     recarregarOrganizacao();
   }, []);
 
-  const loading = fetching || (!!user && resolvedUserId !== user.id);
-  return { organization, organizationId, isPlatformAdmin, loading, error, refetch };
+  const loading = carregandoOrganizacao({
+    authLoading,
+    userId: user?.id ?? null,
+    resolvedUserId,
+    fetching,
+    temResultadoUtil: Boolean(organizationId) || isPlatformAdmin,
+  });
+  // Resultado de outro usuário nunca aparece na troca de conta; erro só
+  // depois que a resolução termina (durante a nova tentativa é carregando).
+  const resultadoAtual = Boolean(user) && resolvedUserId === user?.id;
+  return {
+    organization: resultadoAtual ? organization : null,
+    organizationId: resultadoAtual ? organizationId : null,
+    isPlatformAdmin: resultadoAtual ? isPlatformAdmin : false,
+    loading,
+    error: loading || !resultadoAtual ? null : error,
+    refetch,
+  };
 }
