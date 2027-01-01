@@ -66,7 +66,7 @@ const parseValor = (texto: string) => {
 };
 
 export function FechamentoDia() {
-  const { organization } = useOrganization();
+  const { organization, loading: orgLoading } = useOrganization();
   const [data, setData] = useState(hojeISO);
   const [resumo, setResumo] = useState<ResumoDia | null>(null);
   const [vendas, setVendas] = useState<VendaResumo[]>([]);
@@ -79,6 +79,7 @@ export function FechamentoDia() {
   const [salvando, setSalvando] = useState(false);
 
   const carregar = useCallback(async () => {
+    if (orgLoading) return; // empresa resolvendo é carregando, não dia vazio
     setLoading(true);
     setLoadError(null);
     try {
@@ -99,7 +100,7 @@ export function FechamentoDia() {
     } finally {
       setLoading(false);
     }
-  }, [data]);
+  }, [data, orgLoading]);
 
   useEffect(() => {
     carregar();

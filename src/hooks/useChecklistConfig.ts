@@ -20,11 +20,12 @@ export function slugifyLabel(label: string): string {
 }
 
 export function useChecklistConfig() {
-  const { organization } = useOrganization();
+  const { organization, loading: orgLoading } = useOrganization();
   const [tipos, setTipos] = useState<ChecklistTipo[]>([]);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
+    if (orgLoading) return; // empresa resolvendo é carregando, não checklist vazio
     if (!organization) { setLoading(false); return; }
     setLoading(true);
     try {
@@ -44,7 +45,7 @@ export function useChecklistConfig() {
     } finally {
       setLoading(false);
     }
-  }, [organization]);
+  }, [organization, orgLoading]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -156,7 +157,7 @@ export function useChecklistConfig() {
 
   return {
     tipos,
-    loading,
+    loading: loading || orgLoading,
     reload: load,
     createTipo,
     updateTipo,

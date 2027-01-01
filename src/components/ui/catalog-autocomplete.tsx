@@ -111,9 +111,10 @@ export function CatalogAutocomplete({
   // Debounced search — nunca mistura produtos e serviços na mesma lista.
   useEffect(() => {
     const term = search.trim();
-    if (!term || !orgId) { setResults([]); return; }
+    if (!term) { setResults([]); setLoading(false); return; }
+    setLoading(true);
+    if (!orgId) return;
     const timeout = setTimeout(async () => {
-      setLoading(true);
       try {
         const like = `%${term}%`;
         const items: CatalogResult[] = [];

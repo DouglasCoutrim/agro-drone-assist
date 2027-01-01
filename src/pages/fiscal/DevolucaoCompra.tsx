@@ -13,12 +13,13 @@ import { FiscalHeader, ItensSelecaoTable, ResultadoEmissao, fiscalErrorMessage, 
 const db = supabase as any;
 
 export default function DevolucaoCompra() {
-  const { organization } = useOrganization();
+  const { organization, loading: orgLoading } = useOrganization();
   const [notas, setNotas] = useState<any[]>([]);
   const [nota, setNota] = useState<any>(null);
   const [qtd, setQtd] = useState<Record<string, number>>({});
   const [motivo, setMotivo] = useState("");
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState("");
   const [nf, setNf] = useState<any>(null);
 
@@ -31,6 +32,7 @@ export default function DevolucaoCompra() {
         const { data: fs } = ids.length ? await supabase.from("fornecedores").select("id, nome").eq("organization_id", organization.id).in("id", ids as string[]) : { data: [] };
         const nomes = new Map((fs || []).map((f: any) => [f.id, f.nome]));
         setNotas((data || []).map((n: any) => ({ ...n, fornecedores: { nome: nomes.get(n.fornecedor_id) } })));
+        setLoading(false);
       });
   }, [organization?.id]);
 
@@ -67,7 +69,7 @@ export default function DevolucaoCompra() {
                       <span className="text-right"><span className="font-medium">{formatCurrency(Number(n.valor_total || 0))}</span><br /><span className="text-xs text-muted-foreground">Saldo devolvível: {saldoNota(n)}</span></span>
                     </button>
                   ))}
-                  {!notas.length && <p className="p-4 text-center text-sm text-muted-foreground">Nenhuma nota de compra importada.</p>}
+                  {(loading || orgLoading) ? <p className="p-4 text-center text-sm text-muted-foreground">Carregando notas…</p> : !notas.length && <p className="p-4 text-center text-sm text-muted-foreground">Nenhuma nota de compra importada.</p>}
                 </div>
               ) : (<>
                 <ItensSelecaoTable itens={itens} qtd={qtd} onChange={setQtd} disabled={busy || !!nf} />

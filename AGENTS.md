@@ -831,6 +831,22 @@ painel do Admin Master) ficam fora deste padrão.
   (`recarregarOrganizacao`), não só a configuração. Sem empresa em nenhuma camada, a
   mensagem diz se foi falha de leitura, ambiguidade ou falta de vínculo — nunca sugere
   que o cadastro foi apagado nem manda sair e entrar quando isso não resolve.
+- **Carregando não é erro nem vazio (2027-01-01):** sessão resolvendo
+  (`useAuth.loading`, incluindo o papel em `user_roles`) e empresa resolvendo
+  (`useOrganization.loading`, regra pura `carregandoOrganizacao`) são estado de
+  carregando em todo o sistema — nunca "sem empresa", "sem permissão", lista
+  vazia ou plano padrão. Hook que depende da empresa espera `orgLoading` antes
+  de desligar o próprio `loading` ou limpar dado (`useEmpresaConfig`,
+  `useOrgSegments`, `useChecklistConfig`, `useUsageLimits`, `useVendasData`,
+  `useTeamMembers`, `useFeatureAccess`, `usePermissions`). Erro só aparece
+  depois que a resolução termina sem empresa ou a leitura falha de verdade;
+  nova tentativa volta a carregando sem piscar o erro anterior. Com dado já
+  carregado da mesma empresa, recarga em segundo plano não volta para
+  esqueleto nem troca conteúdo por erro (`apresentacaoEmpresaConfig`).
+  `PremiumTable`/`RecordList` já têm precedência carregando > erro > vazio:
+  quem chama passa `loading` incluindo `orgLoading`/query desabilitada
+  (`enabled: !!organization?.id` tem `isLoading=false` enquanto espera).
+  Busca com debounce liga o carregando ao digitar, não depois do debounce.
 - **Leitura de pagamento:** `checkout_sessions`, `payment_webhook_events` e `admin_audit_log`
   têm policy de `SELECT` para `is_platform_admin(auth.uid())` (e `GRANT SELECT` para
   `authenticated` nas duas tabelas de pagamento). Escrita continua restrita a RPC/Edge

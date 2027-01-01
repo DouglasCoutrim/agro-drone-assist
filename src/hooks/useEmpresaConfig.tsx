@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useEffect, useCallback, useRef, Re
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/hooks/useOrganization";
 import {
+  apresentacaoEmpresaConfig,
   EMPRESA_CONFIG_VAZIA,
   resultadoLeituraEmpresaConfig,
   type EmpresaConfigDados,
@@ -25,9 +26,13 @@ export function EmpresaConfigProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const orgCarregadaRef = useRef<string | null>(null);
+  const [orgCarregada, setOrgCarregada] = useState<string | null>(null);
   const requisicaoRef = useRef(0);
 
   const fetchConfig = useCallback(async () => {
+    // Empresa ainda resolvendo é carregando, nunca erro: sem esta guarda,
+    // a tela piscava "Os dados da empresa não carregaram" antes do conteúdo.
+    if (orgLoading) return;
     const requisicao = ++requisicaoRef.current;
     if (!organizationId) {
       // Sem empresa identificada não é "empresa vazia": é erro visível, para
@@ -55,6 +60,7 @@ export function EmpresaConfigProvider({ children }: { children: ReactNode }) {
         return;
       }
       orgCarregadaRef.current = organizationId;
+      setOrgCarregada(organizationId);
       setConfig(resultado.config);
       setError(null);
     } catch {
@@ -64,7 +70,7 @@ export function EmpresaConfigProvider({ children }: { children: ReactNode }) {
     } finally {
       if (requisicao === requisicaoRef.current) setLoading(false);
     }
-  }, [organizationId, orgError]);
+  }, [organizationId, orgError, orgLoading]);
 
   useEffect(() => {
     if (orgLoading) return;
@@ -81,8 +87,14 @@ export function EmpresaConfigProvider({ children }: { children: ReactNode }) {
     await fetchConfig();
   }, [organizationId, fetchConfig, refetchOrganization]);
 
+  const apresentacao = apresentacaoEmpresaConfig({
+    orgLoading,
+    configLoading: loading,
+    temConfigCarregada: Boolean(organizationId) && orgCarregada === organizationId,
+    erro: error,
+  });
   return (
-    <EmpresaConfigContext.Provider value={{ config, loading: loading || orgLoading, error: orgLoading ? null : error, refetch }}>
+    <EmpresaConfigContext.Provider value={{ config, loading: apresentacao.loading, error: apresentacao.error, refetch }}>
       {children}
     </EmpresaConfigContext.Provider>
   );

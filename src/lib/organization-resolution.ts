@@ -96,3 +96,33 @@ export function resultadoAdminPlataforma(
   if (error) return { isPlatformAdmin: false, falhaLeitura: true };
   return { isPlatformAdmin: data === true, falhaLeitura: false };
 }
+
+export interface EstadoCarregamentoOrganizacao {
+  /** Sessão ainda resolvendo: user null aqui NÃO é "sem empresa". */
+  authLoading: boolean;
+  userId: string | null;
+  /** Usuário para o qual já existe um resultado de resolução. */
+  resolvedUserId: string | null;
+  /** Uma resolução está em andamento (primeira leitura ou nova tentativa). */
+  fetching: boolean;
+  /** Já há empresa identificada (ou admin da plataforma) para mostrar. */
+  temResultadoUtil: boolean;
+}
+
+/**
+ * Carregando de verdade, sem piscar erro/vazio (print de 2027-01-01: a tela
+ * mostrava "Empresa não identificada" e depois carregava).
+ *
+ * - Sessão resolvendo é carregando, nunca "sem empresa".
+ * - Sem resultado para o usuário atual é carregando.
+ * - Nova tentativa depois de erro/sem empresa volta a carregando, para o
+ *   erro não ficar piscando enquanto resolve de novo.
+ * - Com empresa já identificada, a recarga em segundo plano NÃO volta a
+ *   carregando: o conteúdo fica na tela e só atualiza.
+ */
+export function carregandoOrganizacao(estado: EstadoCarregamentoOrganizacao): boolean {
+  if (estado.authLoading) return true;
+  if (!estado.userId) return false;
+  if (estado.resolvedUserId !== estado.userId) return true;
+  return estado.fetching && !estado.temResultadoUtil;
+}

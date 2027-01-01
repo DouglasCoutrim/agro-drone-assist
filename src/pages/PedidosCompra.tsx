@@ -29,7 +29,7 @@ const SEM = "__sem__";
 const statusLabel: Record<string, string> = { pendente: "Pendente", em_cotacao: "Em cotação", comprado: "Comprado", cancelado: "Cancelado" };
 
 export default function PedidosCompra() {
-  const { organization } = useOrganization();
+  const { organization, loading: orgLoading } = useOrganization();
   const { user, roles } = useAuth() as any;
   const isAdmin = (roles || []).includes("admin");
   const orgId = organization?.id;
@@ -47,16 +47,16 @@ export default function PedidosCompra() {
   const [cotFornEdit, setCotFornEdit] = useState(SEM);
   const [cotObs, setCotObs] = useState("");
   const [cotAdd, setCotAdd] = useState(SEM);
-  const { data: pedidos = [] } = useQuery({
+  const { data: pedidos = [], isLoading: loadingPedidos } = useQuery({
     queryKey: ["pedidos_compra", orgId], enabled: !!orgId,
     queryFn: async () => (await supabase.from("pedidos_compra").select("*").eq("organization_id", orgId!).order("created_at", { ascending: false })).data || [],
   });
 
-  const { data: solic = [] } = useQuery({
+  const { data: solic = [], isLoading: loadingSolic } = useQuery({
     queryKey: ["solicitacoes_compra", orgId], enabled: !!orgId,
     queryFn: async () => (await supabase.from("solicitacoes_compra").select("*, itens_estoque(codigo, quantidade, estoque_minimo)").eq("organization_id", orgId!).order("created_at", { ascending: false })).data || [],
   });
-  const { data: cotacoes = [] } = useQuery({
+  const { data: cotacoes = [], isLoading: loadingCotacoes } = useQuery({
     queryKey: ["cotacoes_compra", orgId], enabled: !!orgId,
     queryFn: async () => (await supabase.from("cotacoes_compra").select("*").eq("organization_id", orgId!).order("created_at", { ascending: false })).data || [],
   });
@@ -240,7 +240,7 @@ export default function PedidosCompra() {
         <Tabs value={aba} onValueChange={setAba}>
           <TabsList data-tour="compras-abas" className="flex-wrap h-auto"><TabsTrigger value="pedidos">Pedidos ({pedidos.length})</TabsTrigger><TabsTrigger value="pendentes">Pendentes ({pendentes.length})</TabsTrigger><TabsTrigger value="cotacoes">Cotações ({cotacoes.length})</TabsTrigger><TabsTrigger value="historico">Histórico</TabsTrigger></TabsList>
           <TabsContent value="pedidos" forceMount className="space-y-2 data-[state=inactive]:hidden">
-            {!pedidos.length && <p className="py-6 text-center text-sm text-muted-foreground">Nenhum pedido criado.</p>}
+            {(loadingPedidos || orgLoading) ? <p className="py-6 text-center text-sm text-muted-foreground">Carregando pedidos…</p> : !pedidos.length && <p className="py-6 text-center text-sm text-muted-foreground">Nenhum pedido criado.</p>}
             {pedidos.map((p: any) => {
               const its = solic.filter((s: any) => s.pedido_id === p.id);
               const pend = its.filter((s: any) => s.status === "pendente").length;
@@ -269,7 +269,7 @@ export default function PedidosCompra() {
                 {isAdmin && <Button size="sm" onClick={gerarCotacoes} disabled={!sel.size}><Send className="mr-1 h-4 w-4" />Enviar {sel.size || ""} para cotação</Button>}
               </CardHeader>
               <CardContent className="space-y-2">
-                {!pendentes.length && <p className="py-6 text-center text-sm text-muted-foreground">Nenhuma solicitação pendente.</p>}
+                {(loadingSolic || orgLoading) ? <p className="py-6 text-center text-sm text-muted-foreground">Carregando solicitações…</p> : !pendentes.length && <p className="py-6 text-center text-sm text-muted-foreground">Nenhuma solicitação pendente.</p>}
                 {pendentes.map((s: any) => (
                   <div key={s.id} className="flex flex-wrap items-center gap-3 rounded-md border p-3">
                     {isAdmin && <Checkbox checked={sel.has(s.id)} onCheckedChange={() => toggle(s.id)} aria-label="Selecionar" />}
@@ -305,7 +305,7 @@ export default function PedidosCompra() {
               <div className="space-y-1"><Label className="text-xs">De</Label><Input type="date" className="h-9" value={cotDe} onChange={(e) => setCotDe(e.target.value)} /></div>
               <div className="space-y-1"><Label className="text-xs">Até</Label><Input type="date" className="h-9" value={cotAte} onChange={(e) => setCotAte(e.target.value)} /></div>
             </CardContent></Card>
-            {!cotacoesFiltradas.length && <p className="py-6 text-center text-sm text-muted-foreground">Nenhuma cotação encontrada.</p>}
+            {(loadingCotacoes || orgLoading) ? <p className="py-6 text-center text-sm text-muted-foreground">Carregando cotações…</p> : !cotacoesFiltradas.length && <p className="py-6 text-center text-sm text-muted-foreground">Nenhuma cotação encontrada.</p>}
             {cotacoesFiltradas.map((c: any) => {
               const n = itensCot(c).length;
               return (

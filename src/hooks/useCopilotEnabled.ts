@@ -10,7 +10,7 @@ export const COPILOT_ENABLED_QUERY_KEY = ["copilot-enabled"] as const;
  * A RPC `copiloto_habilitado` não expõe a chave nem outros dados do agente.
  */
 export function useCopilotEnabledState() {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { data, isLoading } = useQuery({
     queryKey: [...COPILOT_ENABLED_QUERY_KEY, user?.id ?? null],
     enabled: Boolean(user),
@@ -21,7 +21,7 @@ export function useCopilotEnabledState() {
       return Boolean(data);
     },
   });
-  return { enabled: Boolean(data), loading: Boolean(user) && isLoading };
+  return { enabled: Boolean(data), loading: authLoading || (Boolean(user) && isLoading) };
 }
 
 export function useCopilotEnabled() {

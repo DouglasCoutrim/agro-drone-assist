@@ -11,13 +11,14 @@ import { toast } from "sonner";
 import { FiscalHeader, ItensSelecaoTable, ResultadoEmissao, fiscalErrorMessage, type ItemSelecao } from "@/components/fiscal/fiscalShared";
 
 export default function DevolucaoVenda() {
-  const { organization } = useOrganization();
+  const { organization, loading: orgLoading } = useOrganization();
   const [notas, setNotas] = useState<any[]>([]);
   const [nota, setNota] = useState<any>(null);
   const [itens, setItens] = useState<ItemSelecao[]>([]);
   const [qtd, setQtd] = useState<Record<string, number>>({});
   const [motivo, setMotivo] = useState("");
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState("");
   const [nf, setNf] = useState<any>(null);
 
@@ -25,7 +26,7 @@ export default function DevolucaoVenda() {
     if (!organization?.id) return;
     supabase.from("nota_fiscal_emitida").select("id, numero, cliente_nome, valor_total, emitida_em, venda_id, chave_acesso")
       .eq("organization_id", organization.id).eq("tipo", "nfe").eq("status", "autorizado").not("venda_id", "is", null)
-      .order("emitida_em", { ascending: false }).limit(300).then(({ data }) => setNotas(data || []));
+      .order("emitida_em", { ascending: false }).limit(300).then(({ data }) => { setNotas(data || []); setLoading(false); });
   }, [organization?.id]);
 
   const escolher = async (n: any) => {
@@ -66,7 +67,7 @@ export default function DevolucaoVenda() {
                       <span className="font-medium">{formatCurrency(Number(n.valor_total || 0))}</span>
                     </button>
                   ))}
-                  {!notas.length && <p className="p-4 text-center text-sm text-muted-foreground">Nenhuma NF-e de venda autorizada.</p>}
+                  {(loading || orgLoading) ? <p className="p-4 text-center text-sm text-muted-foreground">Carregando notas…</p> : !notas.length && <p className="p-4 text-center text-sm text-muted-foreground">Nenhuma NF-e de venda autorizada.</p>}
                 </div>
               ) : (<>
                 <ItensSelecaoTable itens={itens} qtd={qtd} onChange={setQtd} disabled={busy || !!nf} />

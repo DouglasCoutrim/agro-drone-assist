@@ -18,7 +18,7 @@ interface PayButtonProps {
 }
 
 export function PayButton(props: PayButtonProps) {
-  const { has } = useFeatureAccess();
+  const { has, loading: featuresLoading } = useFeatureAccess();
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<any>(null);
   const [showUpgrade, setShowUpgrade] = useState(false);
@@ -38,7 +38,7 @@ export function PayButton(props: PayButtonProps) {
 
   return (
     <>
-      <Button size={props.size || 'default'} variant={props.variant || 'default'} onClick={handleClick} disabled={loading}>
+      <Button size={props.size || 'default'} variant={props.variant || 'default'} onClick={handleClick} disabled={loading || featuresLoading}>
         {loading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <CreditCard className="h-4 w-4 mr-2" />}
         Pagar via PIX/Boleto
       </Button>
