@@ -456,6 +456,12 @@ automaticamente ao salvar.
   lido nem gravado, e a leitura descarta href que papel, bloqueio ou plano escondeu —
   favorito nunca fura permissão nem vaza entre empresas. Teto de 8 favoritos e 6
   recentes; recente que já é favorito não repete no painel.
+- **Menu sempre escuro (pedido de Douglas, 2027-01-01)**: gaveta do celular,
+  trilho/painel do computador e menu administrativo usam os tokens `sidebar`
+  (fundo escuro da marca) com logo `tone="onDark"`; nunca aplicar logo ou item
+  pensado para fundo escuro sobre o fundo claro padrão de gaveta/diálogo.
+  Busca, grupos, item ativo, favoritos e recentes mantêm contraste legível
+  (trava em `src/lib/menu-contrast.test.ts`).
 - **Tirar um item do menu não remove a rota.** As rotas continuam todas em `src/App.tsx`.
   Consequências de tirar um item: ele deixa de ser destacado no menu, sai da árvore de
   permissões da Equipe (bloqueios antigos daquele href ficam inertes no banco) e

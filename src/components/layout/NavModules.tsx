@@ -72,7 +72,7 @@ function Module({ section, open, activeHref, onToggle, onNavigate, dark }: Modul
   const Icon = section.items[0]?.icon;
   // Itens inativos com contraste mais baixo: o destaque fica para o item ativo.
   const base = dark
-    ? 'text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
+    ? 'text-sidebar-foreground/85 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
     : 'text-foreground/80 hover:bg-muted hover:text-foreground';
 
   return (
@@ -147,7 +147,7 @@ function Module({ section, open, activeHref, onToggle, onNavigate, dark }: Modul
 function FlatModule({ section, activeHref }: { section: NavSection; activeHref: string | null }) {
   return (
     <div className="pt-3">
-      <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">{section.title}</p>
+      <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/70">{section.title}</p>
       <div className="space-y-0.5">
         {section.items.map((item) => {
           const on = item.href === activeHref;
@@ -160,7 +160,7 @@ function FlatModule({ section, activeHref }: { section: NavSection; activeHref: 
                 'relative flex min-h-11 touch-manipulation items-center gap-3 rounded-xl px-3 py-2 text-[14px] transition-colors duration-75 active:scale-[0.99]',
                 on
                   ? 'bg-sidebar-accent font-semibold text-sidebar-accent-foreground'
-                  : 'text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
+                  : 'text-sidebar-foreground/85 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
               )}
             >
               {on && (
