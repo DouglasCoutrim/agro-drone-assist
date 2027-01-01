@@ -818,6 +818,19 @@ painel do Admin Master) ficam fora deste padrão.
   `notify_org_role` e `notify_user` não têm `EXECUTE` para `authenticated` (uso interno por
   gatilhos/RPCs `SECURITY DEFINER`).
 - **Papéis:** papéis de usuário ficam em `user_roles`; `profiles` **não** tem coluna `role`.
+- **Resolução da empresa (`useOrganization`, 2027-01-01):** a empresa do usuário resolve em
+  camadas (`src/lib/organization-resolution.ts`): `profiles.organization_id`, RPC
+  `get_user_org_id` (mesma fonte da RLS) e, por último, `organizations.owner_id = usuário`
+  com exatamente uma empresa (mais de uma é ambiguidade, ninguém escolhe pela pessoa).
+  Falha na checagem `is_platform_admin` **não** aborta a empresa — antes ela devolvia
+  organização nula com o perfil vinculado e só a tela que depende do objeto (Dados da
+  Empresa) quebrava, enquanto as telas que leem pela RLS seguiam normais. O hook expõe
+  `organizationId` separado da linha de `organizations`: empresa identificada com linha
+  invisível ainda lê `empresa_config` pelo id. Resultado incompleto (falha de leitura)
+  não vai para o cache e o "Tentar novamente" de Dados da Empresa recarrega a resolução
+  (`recarregarOrganizacao`), não só a configuração. Sem empresa em nenhuma camada, a
+  mensagem diz se foi falha de leitura, ambiguidade ou falta de vínculo — nunca sugere
+  que o cadastro foi apagado nem manda sair e entrar quando isso não resolve.
 - **Leitura de pagamento:** `checkout_sessions`, `payment_webhook_events` e `admin_audit_log`
   têm policy de `SELECT` para `is_platform_admin(auth.uid())` (e `GRANT SELECT` para
   `authenticated` nas duas tabelas de pagamento). Escrita continua restrita a RPC/Edge

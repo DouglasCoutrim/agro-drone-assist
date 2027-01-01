@@ -49,7 +49,7 @@ function Field({ label, value }: { label: string; value?: string }) {
 
 export default function EmpresaConfig() {
   const { config, loading: configLoading, error: configError, refetch } = useEmpresaConfig();
-  const { organization } = useOrganization();
+  const { organizationId } = useOrganization();
   const [saving, setSaving] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [form, setForm] = useState(emptyForm);
@@ -69,12 +69,12 @@ export default function EmpresaConfig() {
   const empresaErrorCount = Object.values(empresaFieldErrors).filter(Boolean).length;
 
   const uploadLogo = async (file: File): Promise<string | null> => {
-    if (!organization?.id) return null;
+    if (!organizationId) return null;
     
     setLogoUploading(true);
     try {
       const fileExt = file.name.split('.').pop();
-      const fileName = `${organization.id}/logo-${Date.now()}.${fileExt}`;
+      const fileName = `${organizationId}/logo-${Date.now()}.${fileExt}`;
       
       const { error: uploadError } = await supabase.storage
         .from('logos')
@@ -153,8 +153,8 @@ export default function EmpresaConfig() {
       toast.error("Os dados não carregaram. Tente novamente antes de salvar, para não apagar o cadastro.");
       return;
     }
-    if (!organization?.id) {
-      toast.error("Empresa não identificada.");
+    if (!organizationId) {
+      toast.error("Empresa não identificada. Tente novamente antes de salvar, para não apagar o cadastro.");
       return;
     }
     setSaving(true);
@@ -173,7 +173,7 @@ export default function EmpresaConfig() {
       const payload = {
         ...form,
         ...validacao.valores,
-        organization_id: organization.id,
+        organization_id: organizationId,
         owner_id: user.id,
       };
 

@@ -20,7 +20,7 @@ const EmpresaConfigContext = createContext<{
 }>({ config: emptyConfig, loading: true, error: null, refetch: async () => {} });
 
 export function EmpresaConfigProvider({ children }: { children: ReactNode }) {
-  const { organization, loading: orgLoading } = useOrganization();
+  const { organizationId, loading: orgLoading, error: orgError, refetch: refetchOrganization } = useOrganization();
   const [config, setConfig] = useState<EmpresaConfig>(emptyConfig);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -29,10 +29,12 @@ export function EmpresaConfigProvider({ children }: { children: ReactNode }) {
 
   const fetchConfig = useCallback(async () => {
     const requisicao = ++requisicaoRef.current;
-    if (!organization?.id) {
+    if (!organizationId) {
       // Sem empresa identificada não é "empresa vazia": é erro visível, para
-      // ninguém redigitar nem salvar por cima achando que o dado sumiu.
-      setError("Empresa não identificada para esta conta. Saia e entre novamente; se continuar, fale com o suporte antes de editar.");
+      // ninguém redigitar nem salvar por cima achando que o dado sumiu. A
+      // mensagem vem da resolução da empresa (falha de leitura, ambiguidade
+      // ou falta de vínculo), sem mandar sair e entrar quando não resolve.
+      setError(orgError ?? "Não foi possível identificar a empresa desta conta. Os dados cadastrados não foram apagados; tente novamente antes de editar.");
       setLoading(false);
       return;
     }
@@ -41,36 +43,46 @@ export function EmpresaConfigProvider({ children }: { children: ReactNode }) {
       const { data, error: queryError } = await supabase
         .from("empresa_config" as any)
         .select("*")
-        .eq("organization_id", organization.id)
+        .eq("organization_id", organizationId)
         .maybeSingle();
       if (requisicao !== requisicaoRef.current) return;
       const resultado = resultadoLeituraEmpresaConfig(data as any, queryError as any);
       if (resultado.ok === false) {
         // Preserva o que já estava na tela da mesma empresa; erro nunca
         // substitui dado configurado por formulário vazio.
-        if (orgCarregadaRef.current !== organization.id) setConfig(emptyConfig);
+        if (orgCarregadaRef.current !== organizationId) setConfig(emptyConfig);
         setError(resultado.erro);
         return;
       }
-      orgCarregadaRef.current = organization.id;
+      orgCarregadaRef.current = organizationId;
       setConfig(resultado.config);
       setError(null);
     } catch {
       if (requisicao !== requisicaoRef.current) return;
-      if (orgCarregadaRef.current !== organization.id) setConfig(emptyConfig);
+      if (orgCarregadaRef.current !== organizationId) setConfig(emptyConfig);
       setError("Não foi possível carregar os dados da empresa. Eles não foram apagados; tente novamente antes de editar ou salvar.");
     } finally {
       if (requisicao === requisicaoRef.current) setLoading(false);
     }
-  }, [organization?.id]);
+  }, [organizationId, orgError]);
 
   useEffect(() => {
     if (orgLoading) return;
     fetchConfig();
   }, [orgLoading, fetchConfig]);
 
+  const refetch = useCallback(async () => {
+    // Sem empresa identificada, tentar de novo precisa resolver a empresa
+    // outra vez — reler só a configuração repetia o mesmo erro para sempre.
+    if (!organizationId) {
+      await refetchOrganization();
+      return;
+    }
+    await fetchConfig();
+  }, [organizationId, fetchConfig, refetchOrganization]);
+
   return (
-    <EmpresaConfigContext.Provider value={{ config, loading: loading || orgLoading, error: orgLoading ? null : error, refetch: fetchConfig }}>
+    <EmpresaConfigContext.Provider value={{ config, loading: loading || orgLoading, error: orgLoading ? null : error, refetch }}>
       {children}
     </EmpresaConfigContext.Provider>
   );
