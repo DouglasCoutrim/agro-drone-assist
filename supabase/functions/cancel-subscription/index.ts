@@ -15,7 +15,7 @@ const corsHeaders = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
-const PLANOS_PUBLICOS = ['bronze', 'prata', 'ouro'];
+const PLANOS_PUBLICOS = ['mei', 'bronze', 'prata', 'ouro'];
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {

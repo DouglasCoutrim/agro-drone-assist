@@ -37,7 +37,7 @@ Deno.serve(async (req) => {
     const userId = claims.claims.sub as string;
 
     const { plan_slug, cycle, billing_type } = await req.json();
-    if (!['bronze', 'prata', 'ouro'].includes(plan_slug)) return json({ error: 'Plano inválido' }, 400);
+    if (!['mei', 'bronze', 'prata', 'ouro'].includes(plan_slug)) return json({ error: 'Plano inválido' }, 400);
     if (!VALID_CYCLES.includes(cycle)) return json({ error: 'Ciclo inválido' }, 400);
 
     // 'credit_card' → assinatura no cartão (Asaas cobra os próximos ciclos automaticamente)

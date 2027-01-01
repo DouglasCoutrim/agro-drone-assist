@@ -39,7 +39,7 @@ const corsHeaders = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
-const PLANOS_VALIDOS = ['bronze', 'prata', 'ouro'];
+const PLANOS_VALIDOS = ['mei', 'bronze', 'prata', 'ouro'];
 const CICLOS: Record<string, { meses: number; desconto: number; rotulo: string }> = {
   mensal: { meses: 1, desconto: 0, rotulo: 'mensal' },
   semestral: { meses: 6, desconto: 0.10, rotulo: 'semestral' },

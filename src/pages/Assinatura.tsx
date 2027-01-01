@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Check, Crown, Sparkles, Zap, Copy, Link2, Loader2, CreditCard, QrCode, type LucideIcon } from 'lucide-react';
+import { Check, Crown, Sparkles, User, Zap, Copy, Link2, Loader2, CreditCard, QrCode, type LucideIcon } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useOrganization } from '@/hooks/useOrganization';
 import { useUsageLimits } from '@/hooks/useUsageLimits';
@@ -34,6 +34,7 @@ import { formatDate } from '@/lib/formatters';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 
 const PLAN_ICONS: Record<PublicPlanSlug, LucideIcon> = {
+  mei: User,
   bronze: Zap,
   prata: Sparkles,
   ouro: Crown,
@@ -303,7 +304,7 @@ export default function Assinatura() {
           </div>
         </div>
 
-        <div className="grid md:grid-cols-3 gap-5">
+        <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-5">
           {plans.map(p => {
             const Icon = PLAN_ICONS[p.slug];
             const catalogPlan = p.catalog;
@@ -331,10 +332,16 @@ export default function Assinatura() {
                   <div className="mt-1 text-xs text-muted-foreground">
                     {peopleCountLabel(p.max_users)} · {osLimitLabel(p.max_os_per_month)}
                   </div>
-                  <p className="mt-2 text-xs leading-5 text-muted-foreground">
-                    Módulo de notas fiscais opcional: + {formatPlanPrice(NOTAS_FISCAIS_MODULE.monthly_price)}/mês por
-                    CNPJ — contratado separadamente com o suporte.
-                  </p>
+                  {p.slug === 'mei' ? (
+                    <p className="mt-2 text-xs leading-5 text-muted-foreground">
+                      Inclui apoio à NFS-e pelo Portal Nacional, sem emissão integrada. O módulo fiscal não é vendido com o MEI.
+                    </p>
+                  ) : (
+                    <p className="mt-2 text-xs leading-5 text-muted-foreground">
+                      Módulo de notas fiscais opcional: + {formatPlanPrice(NOTAS_FISCAIS_MODULE.monthly_price)}/mês por
+                      CNPJ — contratado separadamente com o suporte.
+                    </p>
+                  )}
                 </div>
 
                 <p className="mt-5 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
@@ -349,6 +356,11 @@ export default function Assinatura() {
                   ))}
                 </ul>
 
+                {p.slug === 'mei' && usage.usersUsed > 1 && organization?.plan !== 'mei' && (
+                  <div className="mt-4 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs leading-5">
+                    Sua empresa tem {usage.usersUsed} acessos hoje. Ao mudar para o MEI, ninguém é removido, mas novos acessos ficam bloqueados até restar só 1.
+                  </div>
+                )}
                 <div className="mt-4 rounded-lg border bg-muted/40 p-3 text-xs leading-5 text-muted-foreground">
                   <strong className="text-foreground">{catalogPlan.notIncludedLabel}:</strong>{' '}
                   {catalogPlan.notIncluded.join(', ')}.

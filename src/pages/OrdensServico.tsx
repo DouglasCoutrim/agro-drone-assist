@@ -59,6 +59,8 @@ import { calcularRateio } from "@/lib/commission";
 import { calcularPrazoOS, rotuloPrazo } from "@/lib/os-prazo";
 import { useNfseAliquota } from "@/hooks/useNfseAliquota";
 import { ReceberOSDialog } from "@/components/os/ReceberOSDialog";
+import { NfseAssistidaDialog } from "@/components/os/NfseAssistidaDialog";
+import { OS_CONCLUIDA_STATUSES } from "@/lib/nfse-assistida";
 import { Compensation } from "../../supabase/functions/_shared/compensation";
 import { classificarRecebimentoOS, valorCobradoOS } from "@/lib/os-valor";
 import { PremiumCard, KpiCard, AlertBox } from "@/components/premium";
@@ -165,6 +167,7 @@ export default function OrdensServico() {
   const [prazoHoras, setPrazoHoras] = useState(48);
   const [salvandoPrazo, setSalvandoPrazo] = useState(false);
   const [commissionDialogOpen, setCommissionDialogOpen] = useState(false);
+  const [nfseAssistidaOpen, setNfseAssistidaOpen] = useState(false);
   const [editingOS, setEditingOS] = useState<OrdemServico | null>(null);
   const [formLoading, setFormLoading] = useState(false);
   const [osTouched, setOsTouched] = useState<Record<string, boolean>>({});
@@ -2149,6 +2152,26 @@ export default function OrdensServico() {
                           Nenhuma peça ou serviço detalhado foi cadastrado nesta OS. O valor exibido é o orçamento salvo.
                         </div>
                       )}
+                      {OS_CONCLUIDA_STATUSES.has(String(viewingOS.status)) &&
+                        (organization?.plan === "mei" || !organization?.fiscal_module_active) && (
+                        <div className="rounded-lg border border-primary/25 bg-primary/5 p-3">
+                          <p className="text-sm font-semibold">NFS-e pelo Portal Nacional</p>
+                          <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                            {viewingOS.nfse_numero || (viewingOS as any).nfse_chave
+                              ? `Nota registrada nesta OS${viewingOS.nfse_numero ? `: nº ${viewingOS.nfse_numero}` : ""}.`
+                              : "Dados organizados para copiar, emitir no site oficial do governo e registrar o número ou a chave aqui."}
+                          </p>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className="mt-2 min-h-11 w-full"
+                            onClick={() => setNfseAssistidaOpen(true)}
+                          >
+                            <FileText className="mr-2 h-4 w-4" />
+                            {viewingOS.nfse_numero || (viewingOS as any).nfse_chave ? "Ver ou corrigir registro da nota" : "Preparar NFS-e assistida"}
+                          </Button>
+                        </div>
+                      )}
                       <Separator />
 
                       <div className="grid grid-cols-2 gap-3">
@@ -2267,6 +2290,13 @@ export default function OrdensServico() {
           open={quickClientOpen}
           onOpenChange={setQuickClientOpen}
           onClientCreated={(id) => { setFormData(f => ({ ...f, cliente_id: id })); fetchData(); }}
+        />
+
+        <NfseAssistidaDialog
+          open={nfseAssistidaOpen}
+          onOpenChange={setNfseAssistidaOpen}
+          os={viewingOS as any}
+          onSaved={() => { if (viewingOS) recarregarOSVisualizada(viewingOS.id); fetchData(); }}
         />
 
         <OSAnexosDialog

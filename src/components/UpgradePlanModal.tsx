@@ -1,7 +1,7 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Check, Crown, Sparkles, Zap, type LucideIcon } from 'lucide-react';
+import { Check, Crown, Sparkles, User, Zap, type LucideIcon } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { usePublicPlans } from '@/hooks/usePublicPlans';
 import {
@@ -19,6 +19,7 @@ interface UpgradePlanModalProps {
 }
 
 const PLAN_ICONS: Record<PublicPlanSlug, LucideIcon> = {
+  mei: User,
   bronze: Zap,
   prata: Sparkles,
   ouro: Crown,
@@ -36,12 +37,12 @@ export function UpgradePlanModal({ open, onOpenChange, reason = 'feature', curre
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
+      <DialogContent className="max-w-5xl max-h-[85vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="text-2xl">Faça upgrade do seu plano</DialogTitle>
           <DialogDescription>{reasonText} Escolha o plano ideal para crescer.</DialogDescription>
         </DialogHeader>
-        <div className="grid md:grid-cols-3 gap-4 mt-4">
+        <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-4 mt-4">
           {plans.map(p => {
             const Icon = PLAN_ICONS[p.slug];
             const catalogPlan = p.catalog;

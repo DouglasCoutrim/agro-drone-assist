@@ -380,6 +380,7 @@ export const DEFAULT_LANDING_PRICING: LandingPricingConfig = {
   compareDescription:
     'Todos os recursos importantes estão na tabela. O que não faz parte de um plano aparece como “Não incluído neste plano”.',
   plans: {
+    mei: defaultPlanOverride('mei'),
     bronze: defaultPlanOverride('bronze'),
     prata: defaultPlanOverride('prata'),
     ouro: defaultPlanOverride('ouro'),
@@ -638,13 +639,21 @@ const parseNotas = (value: unknown): PricingNotasConfig => {
 const parseComparisonRows = (value: unknown): PlanComparisonRow[] => {
   const list = asRecordArray(value);
   if (!list) return DEFAULT_LANDING_PRICING.comparisonRows.map((row) => ({ ...row }));
+  const defaults = new Map(DEFAULT_LANDING_PRICING.comparisonRows.map((row) => [row.feature, row]));
   return list
-    .map((raw) => ({
-      feature: asText(raw.feature, '').trim(),
-      bronze: asText(raw.bronze, '').trim(),
-      prata: asText(raw.prata, '').trim(),
-      ouro: asText(raw.ouro, '').trim(),
-    }))
+    .map((raw) => {
+      const feature = asText(raw.feature, '').trim();
+      const fallback = defaults.get(feature);
+      // Conteúdo salvo antes do Plano MEI não tem a célula `mei`: completa
+      // pelo padrão da mesma linha, sem apagar o texto editado dos demais.
+      return {
+        feature,
+        mei: asText(raw.mei, fallback?.mei ?? '').trim(),
+        bronze: asText(raw.bronze, '').trim(),
+        prata: asText(raw.prata, '').trim(),
+        ouro: asText(raw.ouro, '').trim(),
+      };
+    })
     .filter((row) => row.feature.length > 0);
 };
 

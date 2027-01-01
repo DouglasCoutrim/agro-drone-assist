@@ -58,8 +58,8 @@ export const navSections: NavSection[] = [
   {
     title: "Vendas",
     items: [
-      { title: "Nova Venda (PDV)", icon: Calculator, href: "/pdv", roles: STAFF },
-      { title: "Pedidos de Venda", icon: ShoppingCart, href: "/vendas", roles: STAFF },
+      { title: "Nova Venda (PDV)", icon: Calculator, href: "/pdv", roles: STAFF, planFeature: "vendas" },
+      { title: "Pedidos de Venda", icon: ShoppingCart, href: "/vendas", roles: STAFF, planFeature: "vendas" },
     ],
   },
   {
@@ -76,13 +76,13 @@ export const navSections: NavSection[] = [
   {
     title: "Estoque",
     items: [
-      { title: "Produtos e Peças", icon: Package, href: "/estoque", roles: ALL },
-      { title: "Meu Estoque (técnico)", icon: Package, href: "/meu-estoque", roles: STAFF },
-      { title: "Pedidos de Compra", icon: ShoppingCart, href: "/compras", roles: STAFF },
-      { title: "Fornecedores", icon: Building2, href: "/fornecedores", roles: ALL },
-      { title: "Transportadoras", icon: Truck, href: "/transportadoras", roles: ALL },
-      { title: "Ferramentas e Equipamentos", icon: Wrench, href: "/patrimonio", roles: ADMIN },
-      { title: "Itens para Demonstração", icon: Package, href: "/demonstracoes", roles: STAFF },
+      { title: "Produtos e Peças", icon: Package, href: "/estoque", roles: ALL, planFeature: "estoque" },
+      { title: "Meu Estoque (técnico)", icon: Package, href: "/meu-estoque", roles: STAFF, planFeature: "estoque" },
+      { title: "Pedidos de Compra", icon: ShoppingCart, href: "/compras", roles: STAFF, planFeature: "estoque" },
+      { title: "Fornecedores", icon: Building2, href: "/fornecedores", roles: ALL, planFeature: "estoque" },
+      { title: "Transportadoras", icon: Truck, href: "/transportadoras", roles: ALL, planFeature: "estoque" },
+      { title: "Ferramentas e Equipamentos", icon: Wrench, href: "/patrimonio", roles: ADMIN, planFeature: "estoque" },
+      { title: "Itens para Demonstração", icon: Package, href: "/demonstracoes", roles: STAFF, planFeature: "estoque" },
     ],
   },
   {
@@ -92,7 +92,7 @@ export const navSections: NavSection[] = [
       { title: "Contas a Receber", icon: TrendingUp, href: "/contas-receber", roles: STAFF, planFeature: "contas_receber" },
       { title: "Contas a Pagar", icon: CalendarClock, href: "/contas-pagar", roles: STAFF, planFeature: "contas_pagar" },
       { title: "Cobranças", icon: CreditCard, href: "/cobrancas", roles: STAFF, planFeature: "cobrancas_asaas" },
-      { title: "Comissões", icon: BadgeDollarSign, href: "/comissoes", roles: ADMIN },
+      { title: "Comissões", icon: BadgeDollarSign, href: "/comissoes", roles: ADMIN, planFeature: "financeiro" },
       { title: "Relatórios", icon: BarChart3, href: "/relatorios", roles: ALL },
     ],
   },
@@ -221,7 +221,7 @@ export function taskSectionsForRoles(roles: string[], blocked: string[] = [], fe
 /** Atalhos fixos do balcão, sempre visíveis no topo do menu. */
 export const quickActions: NavItem[] = [
   { title: "Nova OS", icon: FileText, href: "/ordens-servico", roles: ALL },
-  { title: "Nova venda", icon: Calculator, href: "/pdv", roles: STAFF },
+  { title: "Nova venda", icon: Calculator, href: "/pdv", roles: STAFF, planFeature: "vendas" },
   { title: "Clientes", icon: Users, href: "/clientes", roles: ALL },
   { title: "Financeiro", icon: DollarSign, href: "/financeiro", roles: STAFF },
 ];
@@ -239,7 +239,7 @@ export function quickActionsForRoles(roles: string[], blocked: string[] = [], fe
 export const mobileTabs: NavItem[] = [
   { title: "Início", icon: Home, href: "/dashboard", roles: ALL },
   { title: "OS", icon: ClipboardList, href: "/ordens-servico", roles: ALL },
-  { title: "Vender", icon: Calculator, href: "/pdv", roles: STAFF },
+  { title: "Vender", icon: Calculator, href: "/pdv", roles: STAFF, planFeature: "vendas" },
   { title: "Clientes", icon: Users, href: "/clientes", roles: ALL },
 ];
 

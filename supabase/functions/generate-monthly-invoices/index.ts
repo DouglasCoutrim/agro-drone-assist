@@ -81,7 +81,7 @@ Deno.serve(async (req) => {
 
       const cycle = normalizeCycle(org.billing_cycle);
       const valor = amountForCycle(Number(org.monthly_fee), cycle);
-      const planSlug = ['bronze', 'prata', 'ouro'].includes(String(org.plan)) ? String(org.plan) : null;
+      const planSlug = ['mei', 'bronze', 'prata', 'ouro'].includes(String(org.plan)) ? String(org.plan) : null;
 
       let asaasChargeId: string | null = null;
       let paymentUrl: string | null = null;

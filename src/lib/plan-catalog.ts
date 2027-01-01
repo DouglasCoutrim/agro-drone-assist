@@ -9,7 +9,7 @@
  * de a consulta falhar.
  */
 
-export const PUBLIC_PLAN_SLUGS = ['bronze', 'prata', 'ouro'] as const;
+export const PUBLIC_PLAN_SLUGS = ['mei', 'bronze', 'prata', 'ouro'] as const;
 export type PublicPlanSlug = (typeof PUBLIC_PLAN_SLUGS)[number];
 
 /**
@@ -37,6 +37,25 @@ export interface PlanCatalogEntry {
 }
 
 export const PLAN_CATALOG: Record<PublicPlanSlug, PlanCatalogEntry> = {
+  mei: {
+    slug: 'mei',
+    name: 'MEI',
+    tagline: 'Para quem trabalha sozinho com serviço: eletricista, instalador de CFTV e prestador autônomo.',
+    youCan: [
+      'Trabalhar sozinho, com 1 acesso',
+      'Registrar até 50 Ordens de Serviço por mês',
+      'Cadastrar clientes e histórico de atendimentos',
+      'Cadastrar serviços e preços',
+      'Enviar orçamentos e transformar em OS',
+      'Controlar o que já recebeu de cada atendimento',
+      'Trabalhar pelo celular, sem instalar aplicativo de loja',
+      'Preparar mensagem pronta para enviar ao cliente a partir da OS',
+      'Apoio para emitir a NFS-e pelo Portal Nacional, com os dados da OS organizados',
+    ],
+    notIncludedLabel: 'Não inclui',
+    notIncluded: ['Equipe com vários acessos', 'Estoque e vendas', 'Financeiro completo e cobranças', 'Emissão integrada de NFS-e'],
+    ctaLabel: 'Começar teste grátis',
+  },
   bronze: {
     slug: 'bronze',
     name: 'Essencial',
@@ -107,6 +126,7 @@ export const NOT_INCLUDED_CELL = '—';
 
 export interface PlanComparisonRow {
   feature: string;
+  mei: ComparisonCell;
   bronze: ComparisonCell;
   prata: ComparisonCell;
   ouro: ComparisonCell;
@@ -115,40 +135,44 @@ export interface PlanComparisonRow {
 const MODULO_FISCAL_CELL = `Módulo separado · ${NOTAS_FISCAIS_MODULE.priceLabel}`;
 
 export const PLAN_COMPARISON_ROWS: PlanComparisonRow[] = [
-  { feature: 'Pessoas da equipe com acesso', bronze: '2', prata: '5', ouro: '50' },
-  { feature: 'Clientes cadastrados', bronze: 'Incluído', prata: 'Incluído', ouro: 'Incluído' },
-  { feature: 'Produtos e serviços', bronze: 'Incluído', prata: 'Incluído', ouro: 'Incluído' },
-  { feature: 'Estoque e peças', bronze: 'Incluído', prata: 'Incluído', ouro: 'Incluído' },
-  { feature: 'Vendas', bronze: 'Incluído', prata: 'Incluído', ouro: 'Incluído' },
-  { feature: 'Orçamentos', bronze: 'Incluído', prata: 'Incluído', ouro: 'Incluído' },
-  { feature: 'Ordens de Serviço', bronze: 'Incluído', prata: 'Incluído', ouro: 'Incluído' },
+  { feature: 'Pessoas da equipe com acesso', mei: '1 (só você)', bronze: '2', prata: '5', ouro: '50' },
+  { feature: 'Clientes cadastrados', mei: 'Incluído', bronze: 'Incluído', prata: 'Incluído', ouro: 'Incluído' },
+  { feature: 'Produtos e serviços', mei: 'Serviços', bronze: 'Incluído', prata: 'Incluído', ouro: 'Incluído' },
+  { feature: 'Estoque e peças', mei: NOT_INCLUDED_CELL, bronze: 'Incluído', prata: 'Incluído', ouro: 'Incluído' },
+  { feature: 'Vendas', mei: NOT_INCLUDED_CELL, bronze: 'Incluído', prata: 'Incluído', ouro: 'Incluído' },
+  { feature: 'Orçamentos', mei: 'Incluído', bronze: 'Incluído', prata: 'Incluído', ouro: 'Incluído' },
+  { feature: 'Ordens de Serviço', mei: 'Incluído', bronze: 'Incluído', prata: 'Incluído', ouro: 'Incluído' },
   {
     feature: 'Quantidade de Ordens de Serviço',
+    mei: '50 por mês',
     bronze: '30 por mês',
     prata: '100 por mês',
     ouro: 'Uso normal da empresa',
   },
-  { feature: 'Financeiro', bronze: 'Básico', prata: 'Completo', ouro: 'Completo' },
-  { feature: 'Contas a receber', bronze: NOT_INCLUDED_CELL, prata: 'Incluído', ouro: 'Incluído' },
+  { feature: 'Financeiro', mei: 'Recebimento simples', bronze: 'Básico', prata: 'Completo', ouro: 'Completo' },
+  { feature: 'Contas a receber', mei: NOT_INCLUDED_CELL, bronze: NOT_INCLUDED_CELL, prata: 'Incluído', ouro: 'Incluído' },
   {
     feature: 'Contas a pagar',
+    mei: NOT_INCLUDED_CELL,
     bronze: NOT_INCLUDED_CELL,
     prata: 'Incluído',
     ouro: 'Incluído',
   },
-  { feature: 'Cobranças', bronze: NOT_INCLUDED_CELL, prata: 'Incluído', ouro: 'Incluído' },
-  { feature: 'Relatórios', bronze: 'Básicos', prata: 'Financeiros e operacionais', ouro: 'Financeiros e operacionais' },
-  { feature: 'Anexos em atendimentos', bronze: NOT_INCLUDED_CELL, prata: 'Incluído', ouro: 'Incluído' },
-  { feature: 'Checklists de atendimento', bronze: NOT_INCLUDED_CELL, prata: 'Incluído', ouro: 'Incluído' },
+  { feature: 'Cobranças', mei: NOT_INCLUDED_CELL, bronze: NOT_INCLUDED_CELL, prata: 'Incluído', ouro: 'Incluído' },
+  { feature: 'Relatórios', mei: 'Básicos', bronze: 'Básicos', prata: 'Financeiros e operacionais', ouro: 'Financeiros e operacionais' },
+  { feature: 'Anexos em atendimentos', mei: NOT_INCLUDED_CELL, bronze: NOT_INCLUDED_CELL, prata: 'Incluído', ouro: 'Incluído' },
+  { feature: 'Checklists de atendimento', mei: NOT_INCLUDED_CELL, bronze: NOT_INCLUDED_CELL, prata: 'Incluído', ouro: 'Incluído' },
   {
     feature: 'Sistema com a marca da empresa',
+    mei: NOT_INCLUDED_CELL,
     bronze: NOT_INCLUDED_CELL,
     prata: NOT_INCLUDED_CELL,
     ouro: 'Contratado separadamente',
   },
-  { feature: 'Suporte', bronze: 'Incluído', prata: 'Incluído', ouro: 'Incluído' },
+  { feature: 'Suporte', mei: 'Incluído', bronze: 'Incluído', prata: 'Incluído', ouro: 'Incluído' },
   {
     feature: 'Notas fiscais',
+    mei: 'Apoio à NFS-e pelo Portal Nacional',
     bronze: MODULO_FISCAL_CELL,
     prata: MODULO_FISCAL_CELL,
     ouro: MODULO_FISCAL_CELL,
@@ -288,6 +312,11 @@ export const PUBLIC_FAQ: PublicFaqItem[] = [
       `É contratado separadamente em qualquer plano por ${NOTAS_FISCAIS_MODULE.priceLabel} e inclui até 100 notas fiscais emitidas ou recebidas por mês, para 1 empresa. Na página de planos você pode marcar o módulo para ver o valor total antes de decidir.`,
   },
   {
+    question: 'No Plano MEI, a NFS-e é emitida dentro do LivreOS?',
+    answer:
+      'Não. O LivreOS organiza os dados da OS concluída para você conferir e copiar, abre o Portal Nacional em nova aba e guarda o número ou a chave da nota depois. A emissão é feita por você no Emissor Nacional, com sua conta gov.br. Emissão integrada é o módulo de notas fiscais, contratado separadamente.',
+  },
+  {
     question: 'Posso mudar de plano depois?',
     answer:
       'Sim. Você pode mudar de plano conforme a equipe, o volume de Ordens de Serviço e os recursos necessários para a operação.',
@@ -326,6 +355,7 @@ export interface FallbackPlanNumbers {
 
 /** Usado apenas se a consulta ao banco falhar. Os valores oficiais vêm de `subscription_plans`. */
 export const FALLBACK_PLAN_NUMBERS: Record<PublicPlanSlug, FallbackPlanNumbers> = {
+  mei: { monthly_price: 49.9, max_users: 1, max_os_per_month: 50 },
   bronze: { monthly_price: 49.9, max_users: 2, max_os_per_month: 30 },
   prata: { monthly_price: 99.9, max_users: 5, max_os_per_month: 100 },
   ouro: { monthly_price: 199.9, max_users: 50, max_os_per_month: 2000 },
@@ -453,7 +483,8 @@ export function formatPlanPrice(value: number): string {
 
 export function peopleCountLabel(maxUsers: number): string {
   if (maxUsers === -1) return 'Pessoas da equipe ilimitadas';
-  return `${maxUsers} ${maxUsers === 1 ? 'pessoa' : 'pessoas'} da equipe`;
+  if (maxUsers === 1) return '1 acesso, só você';
+  return `${maxUsers} pessoas da equipe`;
 }
 
 export function osLimitLabel(maxOs: number): string {

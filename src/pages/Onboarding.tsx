@@ -58,13 +58,13 @@ export default function Onboarding() {
     const cicloParam = searchParams.get('ciclo');
     if (isBillingCycle(cicloParam)) setCiclo(cicloParam);
     const notasParam = searchParams.get('notas_fiscais');
-    setNotasFiscais(notasParam === '1' || notasParam === 'true');
+    setNotasFiscais(plano !== 'mei' && (notasParam === '1' || notasParam === 'true'));
   }, [searchParams]);
 
   const selectedPlan = plans.find((plan) => plan.slug === planoSelecionado) ?? plans[0];
   const cycleCfg = getBillingCycle(ciclo);
   const planPrice = selectedPlan ? computePlanPrice(selectedPlan.monthly_price, ciclo, false) : null;
-  const totalPrice = selectedPlan ? computePlanPrice(selectedPlan.monthly_price, ciclo, notasFiscais) : null;
+  const totalPrice = selectedPlan ? computePlanPrice(selectedPlan.monthly_price, ciclo, planoSelecionado !== 'mei' && notasFiscais) : null;
 
   const irParaDashboard = () => {
     navigate('/dashboard');
@@ -81,7 +81,7 @@ export default function Onboarding() {
         token: checkoutToken,
         plan_slug: planoSelecionado,
         cycle: ciclo,
-        add_notas_fiscais: notasFiscais,
+        add_notas_fiscais: planoSelecionado !== 'mei' && notasFiscais,
       },
     });
     if (error || data?.error) {
@@ -274,6 +274,12 @@ export default function Onboarding() {
                   {cycleDiscountText(ciclo)} no plano {cycleCfg.label.toLowerCase()}.
                 </p>
               </div>
+              {planoSelecionado === 'mei' ? (
+                <div className="rounded-lg border border-primary/25 bg-primary/5 p-3 text-sm leading-5">
+                  <span className="block font-semibold">Apoio à NFS-e pelo Portal Nacional incluído</span>
+                  <span className="block text-xs text-muted-foreground">Sem emissão integrada e sem módulo fiscal: você emite no site oficial do governo com os dados organizados da OS.</span>
+                </div>
+              ) : (
               <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border p-3">
                 <input
                   type="checkbox"
@@ -289,12 +295,13 @@ export default function Onboarding() {
                   </span>
                 </span>
               </label>
+              )}
               {plans.map((p) => {
                 const pPrice = computePlanPrice(p.monthly_price, ciclo, false);
                 return (
                 <label
                   key={p.slug}
-                  onClick={() => setPlanoSelecionado(p.slug)}
+                  onClick={() => { setPlanoSelecionado(p.slug); if (p.slug === 'mei') setNotasFiscais(false); }}
                   className={`block cursor-pointer border rounded-lg p-3 transition-colors ${
                     planoSelecionado === p.slug
                       ? 'border-primary bg-primary/5'
@@ -362,7 +369,7 @@ export default function Onboarding() {
                   <p className="text-muted-foreground">
                     Ciclo: {cycleCfg.label} ({cycleDiscountText(ciclo)} no plano).
                   </p>
-                  {notasFiscais && (
+                  {planoSelecionado !== 'mei' && notasFiscais && (
                     <>
                       <p className="text-muted-foreground">
                         Módulo de notas fiscais: + {formatPlanPrice(totalPrice.addonMonthly)} por mês (
