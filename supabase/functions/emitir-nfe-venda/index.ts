@@ -4,12 +4,18 @@ import { verificarGateFiscal } from '../_shared/plan-gate.ts';
 import { verificarAcessoUsuario } from '../_shared/user-access.ts';
 import { z } from 'npm:zod@3';
 import { absoluteUrl, focusErrorMessage, focusRequest, focusToken, mapStatus, onlyDigits, dataEmissaoBrasil, withFocusToken } from '../_shared/focus-nfe.ts';
+import {
+  ErroOperacaoIdempotente, concluirOperacaoIdempotente, falharOperacaoIdempotente,
+  iniciarOperacaoIdempotente, mensagemErroOperacao, registrarRecursoOperacaoIdempotente,
+  type ClaimOperacao,
+} from '../_shared/idempotencia-operacao.ts';
 
 const Body = z.object({
   action: z.enum(['validar', 'emitir', 'consultar', 'diagnosticar', 'cancelar']).default('emitir'),
   venda_id: z.string().uuid().optional(),
   nf_id: z.string().uuid().optional(),
   justificativa: z.string().optional(),
+  chave_idempotencia: z.string().max(160).optional(),
 });
 
 const FORMA_PAGAMENTO: Record<string, string> = {
@@ -48,7 +54,7 @@ Deno.serve(async (req) => {
 
     const parsed = Body.safeParse(await req.json().catch(() => ({})));
     if (!parsed.success) return json({ error: 'Requisição inválida', detalhes: parsed.error.flatten().fieldErrors }, 400);
-    const { action, venda_id, nf_id } = parsed.data;
+    const { action, venda_id, nf_id, chave_idempotencia } = parsed.data;
 
     // Gate do módulo fiscal: sem contratação (ou na franquia de 100/mês) a
     // emissão é bloqueada; consulta/cancelamento de nota emitida segue livre.
@@ -193,12 +199,32 @@ Deno.serve(async (req) => {
     if (action === 'validar') return json({ success: problemas.length === 0, problemas });
     if (problemas.length) return json({ error: 'Dados incompletos para emissão', problemas }, 422);
 
-    // Já existe NF ativa?
-    const { data: existente } = await admin.from('nota_fiscal_emitida').select('id,status')
-      .eq('venda_id', venda_id).in('status', ['processando', 'autorizado']).maybeSingle();
-    if (existente) return json({ error: existente.status === 'autorizado' ? 'Esta venda já possui NF-e autorizada' : 'Já existe uma NF-e em processamento para esta venda', nf_id: existente.id }, 409);
+    // Já existe NF ativa? Repetição devolve a nota já criada, nunca outra.
+    const { data: existente } = await admin.from('nota_fiscal_emitida').select('*')
+      .eq('organization_id', orgId).eq('venda_id', venda_id).in('status', ['processando', 'autorizado'])
+      .order('created_at', { ascending: false }).limit(1).maybeSingle();
+    if (existente) {
+      return json({
+        success: existente.status === 'autorizado', ja_executado: true,
+        processando: existente.status === 'processando',
+        error: existente.status === 'processando' ? 'Já existe uma NF-e em processamento para esta venda. Aguarde e confira o resultado.' : undefined,
+        nf: existente, nf_id: existente.id,
+      }, existente.status === 'processando' ? 409 : 200);
+    }
 
-    const referencia = `${orgId.slice(0, 8)}-venda-${venda.numero}-${Date.now()}`;
+    let claim: ClaimOperacao;
+    try {
+      claim = await iniciarOperacaoIdempotente(admin, {
+        organizationId: orgId, userId, operacao: 'emitir_nfe_venda',
+        chave: chave_idempotencia || '', conteudo: { venda_id },
+      });
+    } catch (e) {
+      if (e instanceof ErroOperacaoIdempotente && e.jaExecutado) {
+        return json({ ...(e.resultado || {}), ja_executado: true, processando: !!e.processando, error: e.processando ? e.message : undefined }, e.processando ? 409 : 200);
+      }
+      throw e;
+    }
+    const referencia = `livreos-nfe-${claim.hashConteudo.slice(0, 32)}`;
     const nd = venda.nfe_dados || {};
     let transportadora: any = null;
     if (nd.por_transportadora && nd.transportadora_id) {
@@ -207,44 +233,93 @@ Deno.serve(async (req) => {
     }
     const payload = buildPayload(config, venda, estoqueMap, transportadora);
 
-    const { data: nf, error: nfErr } = await admin.from('nota_fiscal_emitida').insert({
-      organization_id: orgId, tipo: 'nfe', ambiente: config.ambiente, referencia,
-      cliente_id: venda.cliente_id, cliente_nome: venda.cliente_nome, cliente_cpf_cnpj: venda.cliente_cpf_cnpj,
-      cliente_email: venda.cliente_email, valor_total: venda.valor_total, valor_impostos: venda.valor_impostos,
-      valor_liquido: Number(venda.valor_total) - Number(venda.valor_impostos || 0),
-      status: 'processando', venda_id, provider: 'focusnfe', provider_id: referencia,
-      payload_envio: payload, emitida_por: userId,
-    }).select().single();
-    if (nfErr) throw nfErr;
+    let nf: any = null;
+    if (claim.retomada && claim.recursoIdAnterior) {
+      const { data: anterior } = await admin.from('nota_fiscal_emitida').select('*')
+        .eq('id', claim.recursoIdAnterior).eq('organization_id', orgId).maybeSingle();
+      if (anterior && anterior.status !== 'rejeitado' && anterior.status !== 'denegado') {
+        // Retomada nunca reposta às cegas: primeiro pergunta à Focus pela
+        // referência determinística gravada na nota.
+        const consulta = await focusRequest(config, 'GET', `/v2/nfe/${encodeURIComponent(anterior.referencia)}`);
+        if (consulta.status !== 404) {
+          const atualizada = await applyFocusResult(admin, config, anterior, consulta.data);
+          if (atualizada.status === 'rejeitado' || atualizada.status === 'denegado') {
+            await falharOperacaoIdempotente(admin, claim, 'nfe_rejeitada');
+            return json({ error: atualizada.motivo_rejeicao || 'NF-e rejeitada pela SEFAZ', nf: atualizada }, 422);
+          }
+          const resultado = { success: true, nf: atualizada, nf_id: atualizada.id };
+          await concluirOperacaoIdempotente(admin, claim, 'nota_fiscal', atualizada.id, resultado);
+          return json({ ...resultado, ja_executado: true, processando: atualizada.status === 'processando' });
+        }
+        nf = anterior; // Focus não conhece: reenvia com a mesma referência.
+      }
+    }
+    if (!nf) {
+      const { data: nova, error: nfErr } = await admin.from('nota_fiscal_emitida').insert({
+        organization_id: orgId, tipo: 'nfe', ambiente: config.ambiente, referencia,
+        cliente_id: venda.cliente_id, cliente_nome: venda.cliente_nome, cliente_cpf_cnpj: venda.cliente_cpf_cnpj,
+        cliente_email: venda.cliente_email, valor_total: venda.valor_total, valor_impostos: venda.valor_impostos,
+        valor_liquido: Number(venda.valor_total) - Number(venda.valor_impostos || 0),
+        status: 'processando', venda_id, provider: 'focusnfe', provider_id: referencia,
+        payload_envio: payload, emitida_por: userId,
+      }).select().single();
+      if (nfErr) {
+        if (nfErr.code === '23505') {
+          const { data: ativa } = await admin.from('nota_fiscal_emitida').select('*')
+            .eq('organization_id', orgId).eq('venda_id', venda_id).in('status', ['processando', 'autorizado'])
+            .order('created_at', { ascending: false }).limit(1).maybeSingle();
+          if (ativa) {
+            const resultado = { success: ativa.status === 'autorizado', nf: ativa, nf_id: ativa.id };
+            await concluirOperacaoIdempotente(admin, claim, 'nota_fiscal', ativa.id, resultado);
+            return json({ ...resultado, ja_executado: true, processando: ativa.status === 'processando', error: ativa.status === 'processando' ? 'Já existe uma NF-e em processamento para esta venda. Aguarde e confira o resultado.' : undefined }, ativa.status === 'processando' ? 409 : 200);
+          }
+        }
+        throw nfErr;
+      }
+      nf = nova;
+      await registrarRecursoOperacaoIdempotente(admin, claim, 'nota_fiscal', nf.id, { nf_id: nf.id, referencia });
+      const { error: itensErr } = await admin.from('nota_fiscal_itens').insert((venda.venda_itens || []).map((i: any) => ({
+        nf_id: nf.id, descricao: i.nome_produto, quantidade: i.quantidade, valor_unitario: i.preco_unitario,
+        valor_total: i.valor_total, ncm: estoqueMap.get(i.produto_id)?.ncm || i.ncm, cfop: payload.items.find((p: any) => p.descricao === i.nome_produto)?.cfop,
+      })));
+      if (itensErr) {
+        await admin.from('nota_fiscal_emitida').delete().eq('id', nf.id).eq('status', 'processando');
+        await falharOperacaoIdempotente(admin, claim, 'falha_registrar_itens_nfe');
+        throw new Error('Não foi possível registrar os itens da nota. Tente novamente.');
+      }
+    }
 
-    await admin.from('nota_fiscal_itens').insert((venda.venda_itens || []).map((i: any) => ({
-      nf_id: nf.id, descricao: i.nome_produto, quantidade: i.quantidade, valor_unitario: i.preco_unitario,
-      valor_total: i.valor_total, ncm: estoqueMap.get(i.produto_id)?.ncm || i.ncm, cfop: payload.items.find((p: any) => p.descricao === i.nome_produto)?.cfop,
-    })));
-
-    const envio = await focusRequest(config, 'POST', `/v2/nfe?ref=${encodeURIComponent(referencia)}`, payload);
+    const envio = await focusRequest(config, 'POST', `/v2/nfe?ref=${encodeURIComponent(nf.referencia)}`, payload);
     if (!envio.ok) {
-      const motivo = focusErrorMessage(envio.data);
-      await admin.from('nota_fiscal_emitida').update({ status: 'rejeitado', motivo_rejeicao: motivo, payload_retorno: envio.data }).eq('id', nf.id);
-      await admin.from('nota_fiscal_eventos').insert({ nf_id: nf.id, tipo_evento: 'rejeicao', descricao: motivo, dados_evento: envio.data });
-      return json({ error: motivo, nf_id: nf.id }, 422);
+      if (envio.status >= 400 && envio.status < 500 && envio.status !== 429) {
+        const motivo = focusErrorMessage(envio.data);
+        await admin.from('nota_fiscal_emitida').update({ status: 'rejeitado', motivo_rejeicao: motivo, payload_retorno: envio.data }).eq('id', nf.id);
+        await admin.from('nota_fiscal_eventos').insert({ nf_id: nf.id, tipo_evento: 'rejeicao', descricao: motivo, dados_evento: envio.data });
+        await falharOperacaoIdempotente(admin, claim, 'focus_recusou_nfe');
+        return json({ error: motivo, nf_id: nf.id }, 422);
+      }
+      return json({ error: 'Não foi possível confirmar o envio à Focus. A nota ficou em processamento; confira o resultado antes de repetir.', nf, nf_id: nf.id, processando: true }, 503);
     }
 
     // Consulta curta (processamento é assíncrono na SEFAZ)
     let atual = nf;
     for (let i = 0; i < 6; i++) {
       await new Promise((r) => setTimeout(r, 2500));
-      const c = await focusRequest(config, 'GET', `/v2/nfe/${encodeURIComponent(referencia)}`);
+      const c = await focusRequest(config, 'GET', `/v2/nfe/${encodeURIComponent(nf.referencia)}`);
       atual = await applyFocusResult(admin, config, atual, c.data);
       if (atual.status !== 'processando') break;
     }
     if (atual.status === 'rejeitado' || atual.status === 'denegado') {
+      await falharOperacaoIdempotente(admin, claim, 'nfe_rejeitada');
       return json({ error: atual.motivo_rejeicao || 'NF-e rejeitada pela SEFAZ', nf: atual }, 422);
     }
-    return json({ success: true, nf: atual });
+    const resultado = { success: true, nf: atual, nf_id: atual.id };
+    await concluirOperacaoIdempotente(admin, claim, 'nota_fiscal', atual.id, resultado);
+    return json(resultado);
   } catch (e: any) {
     console.error('emitir-nfe-venda', e);
-    return json({ error: e?.message || 'Erro interno' }, 500);
+    const status = e instanceof ErroOperacaoIdempotente ? e.status : 500;
+    return json({ error: mensagemErroOperacao(e, 'Não foi possível emitir a NF-e. Confira a situação da nota antes de repetir.') }, status);
   }
 });
 

@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ArrowLeft, ChevronLeft, ChevronRight, Loader2, Send, Sprout } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { concluirChaveIdempotencia, obterChaveIdempotencia } from "@/lib/idempotencia";
 import { useOrganization } from "@/hooks/useOrganization";
 import { formatCurrency } from "@/lib/formatters";
 import { toast } from "sonner";
@@ -78,7 +79,8 @@ export default function NovaNfse() {
     if (!osId) { toast.error("Selecione a ordem de serviço"); setTab("Dados"); return; }
     setBusy(true);
     const discriminacao = obs.trim() ? `${srv.discriminacao}\n${obs.trim()}` : srv.discriminacao;
-    const { data, error } = await supabase.functions.invoke("emitir-nfse-os", { body: { action: "emitir", os_id: osId, servico: { ...srv, discriminacao } } });
+    const conteudoNota = { os_id: osId, servico: { ...srv, discriminacao } };
+    const { data, error } = await supabase.functions.invoke("emitir-nfse-os", { body: { action: "emitir", ...conteudoNota, chave_idempotencia: obterChaveIdempotencia("emitir-nfse-os", conteudoNota) } });
     setBusy(false);
     if (error) {
       let msg = error.message;

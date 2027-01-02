@@ -1023,9 +1023,13 @@ async function execCriarVenda(args: any, ctx: ExecCtx) {
     obs: args.obs || null,
     itens,
   };
-  const rpc = await ctx.caller.rpc("criar_venda", { _payload: payload });
+  const chave = await deriveIdempotencyKey(ctx.orgId, ctx.userId, "criar_venda", args);
+  const rpc = await ctx.caller.rpc("criar_venda_idempotente", {
+    _payload: payload, _chave_idempotencia: chave, _href: "/vendas",
+  });
   if (rpc.error) throw rpc.error;
-  return { tipo: "acao", entidade: "venda", id: rpc.data, registro: { id: rpc.data } };
+  const vendaId = rpc.data?.venda_id || rpc.data?.id;
+  return { tipo: "acao", entidade: "venda", id: vendaId, registro: rpc.data, ja_executado: !!rpc.data?.ja_executado };
 }
 
 async function execCriarPedidoCompra(args: any, ctx: ExecCtx) {
@@ -1102,7 +1106,8 @@ async function execCriarContaPagar(args: any, ctx: ExecCtx) {
 }
 
 async function execRegistrarRecebimento(args: any, ctx: ExecCtx) {
-  const rpc = await ctx.caller.rpc("registrar_recebimento_os", {
+  const chave = await deriveIdempotencyKey(ctx.orgId, ctx.userId, "registrar_recebimento", args);
+  const rpc = await ctx.caller.rpc("registrar_recebimento_os_idempotente", {
     p_os_id: args.os_id,
     p_valor: args.valor,
     p_forma: args.forma || null,
@@ -1110,10 +1115,11 @@ async function execRegistrarRecebimento(args: any, ctx: ExecCtx) {
     p_condicoes: args.condicoes || null,
     p_vencimento: null,
     p_obs: args.obs || null,
-    p_grupo_id: null,
+    p_chave_idempotencia: chave,
+    p_href: "/financeiro",
   });
   if (rpc.error) throw rpc.error;
-  return { tipo: "acao", entidade: "recebimento", registro: rpc.data };
+  return { tipo: "acao", entidade: "recebimento", registro: rpc.data, ja_executado: !!rpc.data?.ja_executado };
 }
 
 async function execRegistrarPagamento(args: any, ctx: ExecCtx) {
@@ -1185,9 +1191,13 @@ async function execCancelarOS(args: any, ctx: ExecCtx) {
 }
 
 async function execCancelarVenda(args: any, ctx: ExecCtx) {
-  const rpc = await ctx.caller.rpc("cancelar_venda", { _venda_id: args.venda_id });
+  const chave = await deriveIdempotencyKey(ctx.orgId, ctx.userId, "cancelar_venda", args);
+  const rpc = await ctx.caller.rpc("cancelar_venda_idempotente", {
+    _venda_id: args.venda_id, _chave_idempotencia: chave,
+  });
   if (rpc.error) throw rpc.error;
-  return { tipo: "acao", entidade: "venda_cancelada", id: rpc.data, registro: { id: rpc.data } };
+  const vendaId = rpc.data?.venda_id || rpc.data?.id || args.venda_id;
+  return { tipo: "acao", entidade: "venda_cancelada", id: vendaId, registro: rpc.data, ja_executado: !!rpc.data?.ja_executado };
 }
 
 const ALLOWED_DELETE_TABLES = new Set([

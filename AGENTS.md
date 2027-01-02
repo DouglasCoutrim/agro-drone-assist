@@ -1063,3 +1063,45 @@ Auditoria completa em `docs/leis-ux.md`. Regras permanentes:
   desabilitado vira resumo na etapa seguinte ou sai.
 - Uma ação principal por tela, menu por assunto e ícones padronizados
   continuam valendo (Hick, Miller, Jakob, Von Restorff).
+
+## Idempotência financeira e fiscal (Lote 4 UX, Issue #64, 2026-12-31)
+
+- **Intenção na tela**: venda (Vendas/PDV/agrupada), cancelamento de venda,
+  recebimento (OS, lote, conta agrupada e conta avulsa), cobrança ao cliente
+  (PayButton, Cobranças e OS) e emissão fiscal (NF-e, NFS-e e devoluções)
+  usam `src/lib/idempotencia.ts`: a chave é estável para o mesmo escopo e
+  conteúdo enquanto a resposta não confirma, sobrevive a retry/recarregar na
+  sessão, muda quando o conteúdo muda e é limpa após sucesso para permitir
+  operação nova legítima idêntica. Não gerar UUID novo a cada chamada.
+- **Claim no servidor**: `public.operacoes_idempotentes` (migration 0039) é
+  única por empresa + usuário + operação + chave, com hash do conteúdo,
+  lease, recurso e resultado. Sem acesso direto do app (RLS ligada, sem
+  grant para `anon`/`authenticated`); só RPCs `SECURITY DEFINER` e Edge
+  Functions com service role. Repetição concluída devolve o registro já
+  criado (`ja_executado`); processando devolve esse estado; mesma chave com
+  conteúdo divergente é recusada; falha definitiva libera correção.
+- **Banco**: wrappers `criar_venda_idempotente`,
+  `registrar_venda_agrupada_idempotente`, `cancelar_venda_idempotente` e
+  `registrar_recebimento_*_idempotente` validam tenant, papel, tela
+  bloqueada e empresa ativa antes do claim e chamam o núcleo existente na
+  mesma transação. Venda agrupada não baixa estoque de novo (peças já
+  saíram pela OS). Cancelamento trava a venda e repetição não estorna de
+  novo. Copiloto usa os mesmos wrappers com a chave derivada dele.
+- **Provedor externo**: cobrança e nota fazem claim antes de
+  Asaas/Mercado Pago/Focus, com referência externa determinística derivada
+  do hash (preservando o UUID alvo para o webhook). Retomada após lease
+  primeiro procura o provedor pela referência e só cria se ele não conhecer;
+  nunca repostar às cegas. Erro ambíguo (rede/5xx/429) mantém
+  `processando`; recusa definitiva libera a intenção.
+- **Fiscal**: índices únicos parciais garantem uma NF-e ativa por venda, uma
+  NFS-e ativa por OS e uma devolução em processamento por nota de origem/
+  compra. Claim antes de reservar DPS. Saldo de devolução desconta também
+  devolução autorizada ainda sem baixa. Se já houver duplicidade ativa, a
+  migration para para resolução manual — nunca apagar nota autorizada.
+- **Erro e permissão**: erro ao usuário é português claro sem detalhe
+  interno (`mensagemErroOperacao`/`mensagemErroFuncao`); permissão igual à
+  tela, tenant e gates de plano/fiscal são revalidados no servidor.
+- **Ordem de deploy**: migration 0039 aprovada → Edge Functions
+  (`create-customer-charge`, `asaas`, quatro emissões e Copiloto) →
+  merge/deploy do front. RPCs antigas continuam chamáveis na transição;
+  revogar o caminho direto é passo posterior, depois do front novo no ar.

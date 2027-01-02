@@ -18,7 +18,7 @@ import { useConfirm } from "@/hooks/useConfirm";
 import { useOrganization } from "@/hooks/useOrganization";
 import { formatCurrency, formatDate, getErrorMessage, todayDateInput } from "@/lib/formatters";
 import { todayLocal, round2 } from "@/lib/date-utils";
-import { cancelarRecebimentoConta, registrarRecebimentoContaAgrupada, registrarRecebimentoOS } from "@/lib/os-billing";
+import { cancelarRecebimentoConta, registrarRecebimentoContaAgrupada, registrarRecebimentoContaAvulsa, registrarRecebimentoOS } from "@/lib/os-billing";
 import { calcularKpisContasReceber, estaAtrasada, estaQuitada, saldoEmAberto } from "@/lib/contas-receber";
 import { PremiumCard } from "@/components/premium/PremiumCard";
 import { KpiCard } from "@/components/premium/KpiCard";
@@ -278,6 +278,7 @@ export default function ContasReceber() {
           condicoesPagamento: receberConta.condicoes_pagamento || undefined,
           vencimento: receberConta.vencimento || null,
           observacoes: receberObs.trim() || undefined,
+          href: "/contas-receber",
         });
         if (Number(res.saldo) > TOLERANCIA) {
           toast.success("Recebimento parcial registrado", { description: `Saldo em aberto: ${formatCurrency(Number(res.saldo))}.` });
@@ -306,13 +307,12 @@ export default function ContasReceber() {
 
         // RPC transacional: receita no financeiro + baixa da conta numa
         // transação só, com a conta travada contra clique simultâneo.
-        const { data: res, error } = await (supabase.rpc as unknown as (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: { saldo?: number } | null; error: { message: string } | null }>)("registrar_recebimento_conta_avulsa", {
-          _conta_id: receberConta.id,
-          _valor: valor,
-          _descricao: `Recebimento: ${receberConta.descricao || "Conta a receber"}`,
-          _observacoes: relatorio,
+        const res = await registrarRecebimentoContaAvulsa({
+          contaId: receberConta.id,
+          valor,
+          descricao: `Recebimento: ${receberConta.descricao || "Conta a receber"}`,
+          observacoes: relatorio,
         });
-        if (error) throw error;
         const saldoRestante = round2(Number(res?.saldo) || 0);
 
         if (saldoRestante > TOLERANCIA) {

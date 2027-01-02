@@ -3,6 +3,11 @@ import { validateChargeReferences } from '../_shared/payment-order-scope.ts';
 import { ALLOWED_ORIGIN } from '../_shared/cors.ts';
 import { verificarGatePlano } from '../_shared/plan-gate.ts';
 import { verificarAcessoUsuario } from '../_shared/user-access.ts';
+import {
+  ErroOperacaoIdempotente, concluirOperacaoIdempotente, falharOperacaoIdempotente,
+  iniciarOperacaoIdempotente, mensagemErroOperacao, referenciaExternaIdempotente,
+  registrarRecursoOperacaoIdempotente, type ClaimOperacao,
+} from '../_shared/idempotencia-operacao.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
@@ -19,7 +24,7 @@ Deno.serve(async (req) => {
 
   try {
     const authHeader = req.headers.get('Authorization');
-    if (!authHeader) return json({ error: 'Unauthorized' }, 401);
+    if (!authHeader) return json({ error: 'Sessão expirada. Entre novamente.' }, 401);
 
     const supabase = createClient(
       Deno.env.get('SUPABASE_URL')!,
@@ -28,7 +33,7 @@ Deno.serve(async (req) => {
     );
     const token = authHeader.replace('Bearer ', '');
     const { data: claims } = await supabase.auth.getClaims(token);
-    if (!claims?.claims) return json({ error: 'Unauthorized' }, 401);
+    if (!claims?.claims) return json({ error: 'Sessão expirada. Entre novamente.' }, 401);
     const userId = claims.claims.sub as string;
 
     const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
@@ -40,10 +45,10 @@ Deno.serve(async (req) => {
     const { data: roleRows } = await admin
       .from('user_roles').select('role').eq('user_id', userId).in('role', ['admin', 'tecnico']);
     if (!roleRows?.length) {
-      return json({ error: 'Forbidden: insufficient permissions' }, 403);
+      return json({ error: 'Você não tem permissão para gerar cobrança.' }, 403);
     }
 
-    const { cliente_id, valor, descricao, ordem_servico_id, orcamento_id } = await req.json();
+    const { cliente_id, valor, descricao, ordem_servico_id, orcamento_id, chave_idempotencia } = await req.json();
     if (!valor || valor <= 0) return json({ error: 'Valor inválido' }, 400);
 
     const { data: profile } = await admin.from('profiles').select('organization_id').eq('id', userId).maybeSingle();
@@ -94,18 +99,50 @@ Deno.serve(async (req) => {
       if (stored && typeof stored === 'object' && Object.keys(stored).length > 0) gatewayCreds = stored;
     }
 
+    const conteudo = {
+      cliente_id: cliente_id || null,
+      valor: Number(valor),
+      descricao: descricao || 'Pagamento',
+      ordem_servico_id: ordem_servico_id || null,
+      orcamento_id: orcamento_id || null,
+      gateway: cfg.gateway_clientes,
+    };
+    let claim: ClaimOperacao;
+    try {
+      claim = await iniciarOperacaoIdempotente(admin, {
+        organizationId: profile.organization_id,
+        userId,
+        operacao: 'criar_cobranca_cliente',
+        chave: chave_idempotencia,
+        conteudo,
+      });
+    } catch (e) {
+      if (e instanceof ErroOperacaoIdempotente && e.jaExecutado) {
+        return json({ ...(e.resultado || {}), ja_executado: true, processando: !!e.processando, error: e.processando ? e.message : undefined }, e.processando ? 409 : 200);
+      }
+      throw e;
+    }
+    const referencia = referenciaExternaIdempotente(
+      'cobranca-cliente', claim.hashConteudo, ordem_servico_id || orcamento_id || null,
+    );
+
     // PIX Manual: não faz chamadas externas
     if (cfg.gateway_clientes === 'pix_manual') {
       const c = gatewayCreds;
-      if (!c.pix_key_value) return json({ error: 'Chave PIX não configurada' }, 400);
-      return json({
+      if (!c.pix_key_value) {
+        await falharOperacaoIdempotente(admin, claim, 'pix_nao_configurado');
+        return json({ error: 'Chave PIX não configurada. Confira em Configurações → Recebimento.' }, 400);
+      }
+      const resultado = {
         pix_manual: true,
         pix_key_type: c.pix_key_type,
         pix_key_value: c.pix_key_value,
         pix_receiver_name: c.pix_receiver_name,
         valor,
         descricao: descricao || 'Pagamento',
-      });
+      };
+      await concluirOperacaoIdempotente(admin, claim, 'cobranca_pix_manual', referencia, resultado);
+      return json(resultado);
     }
 
     let cliente: any = null;
@@ -124,7 +161,10 @@ Deno.serve(async (req) => {
       const asaasBase = credsAsaas.asaas_environment === 'sandbox'
         ? 'https://api-sandbox.asaas.com/v3'
         : 'https://api.asaas.com/v3';
-      if (!apiKey) return json({ error: 'API Key Asaas ausente' }, 400);
+      if (!apiKey) {
+        await falharOperacaoIdempotente(admin, claim, 'asaas_nao_configurado');
+        return json({ error: 'Cobrança Asaas não configurada. Confira em Configurações → Recebimento.' }, 400);
+      }
 
       let custId: string | null = null;
       if (cliente?.email) {
@@ -147,20 +187,36 @@ Deno.serve(async (req) => {
         custId = cust.id;
       }
 
-      const charge = await fetch(`${asaasBase}/payments`, {
-        method: 'POST',
-        headers: { 'access_token': apiKey, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          customer: custId,
-          billingType: 'UNDEFINED',
-          value: valor,
-          dueDate: dueISO,
-          description: descricao || 'Pagamento',
-          externalReference: ordem_servico_id || orcamento_id,
-        }),
-      }).then(r => r.json());
-
-      if (charge.errors) return json({ error: charge.errors[0]?.description }, 400);
+      let charge: any = null;
+      if (claim.retomada) {
+        const busca = await fetch(`${asaasBase}/payments?externalReference=${encodeURIComponent(referencia)}&limit=1`, {
+          headers: { 'access_token': apiKey },
+        });
+        const encontrada = await busca.json().catch(() => ({}));
+        charge = encontrada?.data?.[0] || null;
+      }
+      if (!charge) {
+        const resposta = await fetch(`${asaasBase}/payments`, {
+          method: 'POST',
+          headers: { 'access_token': apiKey, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            customer: custId,
+            billingType: 'UNDEFINED',
+            value: valor,
+            dueDate: dueISO,
+            description: descricao || 'Pagamento',
+            externalReference: referencia,
+          }),
+        });
+        charge = await resposta.json().catch(() => ({}));
+        if (!resposta.ok || charge.errors || !charge.id) {
+          if (resposta.status >= 400 && resposta.status < 500 && resposta.status !== 429) {
+            await falharOperacaoIdempotente(admin, claim, 'asaas_recusou_cobranca');
+            return json({ error: 'O Asaas recusou esta cobrança. Confira os dados do cliente e o valor.' }, 400);
+          }
+          return json({ error: 'Não foi possível confirmar a cobrança no Asaas. Aguarde e tente novamente; a mesma tentativa não será duplicada.', processando: true }, 503);
+        }
+      }
 
       let pix: any = {};
       try {
@@ -169,40 +225,68 @@ Deno.serve(async (req) => {
         }).then(r => r.json());
       } catch (_) { /* QR Code Pix é opcional: segue só com o link de pagamento */ }
 
-      return json({
+      const resultado = {
+        id: charge.id,
         payment_url: charge.invoiceUrl,
         bank_slip_url: charge.bankSlipUrl,
         pix_payload: pix.payload,
         pix_qr_image: pix.encodedImage,
-      });
+      };
+      await registrarRecursoOperacaoIdempotente(admin, claim, 'cobranca_asaas', charge.id, resultado);
+      await concluirOperacaoIdempotente(admin, claim, 'cobranca_asaas', charge.id, resultado);
+      return json(resultado);
     }
 
     if (cfg.gateway_clientes === 'mercadopago') {
       const accessToken = gatewayCreds?.token;
-      if (!accessToken) return json({ error: 'Access Token MP ausente' }, 400);
+      if (!accessToken) {
+        await falharOperacaoIdempotente(admin, claim, 'mercadopago_nao_configurado');
+        return json({ error: 'Mercado Pago não configurado. Confira em Configurações → Recebimento.' }, 400);
+      }
 
-      const pref = await fetch('https://api.mercadopago.com/checkout/preferences', {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          items: [{ title: descricao || 'Pagamento', quantity: 1, unit_price: Number(valor), currency_id: 'BRL' }],
-          payer: cliente?.email ? { email: cliente.email } : undefined,
-          external_reference: ordem_servico_id || orcamento_id,
-        }),
-      }).then(r => r.json());
-
-      if (pref.error) return json({ error: pref.message || 'Erro MP' }, 400);
-
-      return json({
+      let pref: any = null;
+      if (claim.retomada) {
+        const busca = await fetch(`https://api.mercadopago.com/checkout/preferences/search?external_reference=${encodeURIComponent(referencia)}`, {
+          headers: { 'Authorization': `Bearer ${accessToken}` },
+        });
+        const encontrada = await busca.json().catch(() => ({}));
+        pref = encontrada?.elements?.[0] || encontrada?.results?.[0] || null;
+      }
+      if (!pref) {
+        const resposta = await fetch('https://api.mercadopago.com/checkout/preferences', {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            items: [{ title: descricao || 'Pagamento', quantity: 1, unit_price: Number(valor), currency_id: 'BRL' }],
+            payer: cliente?.email ? { email: cliente.email } : undefined,
+            external_reference: referencia,
+          }),
+        });
+        pref = await resposta.json().catch(() => ({}));
+        if (!resposta.ok || pref.error || !pref.id) {
+          if (resposta.status >= 400 && resposta.status < 500 && resposta.status !== 429) {
+            await falharOperacaoIdempotente(admin, claim, 'mercadopago_recusou_cobranca');
+            return json({ error: 'O Mercado Pago recusou esta cobrança. Confira os dados e tente novamente.' }, 400);
+          }
+          return json({ error: 'Não foi possível confirmar a cobrança no Mercado Pago. Aguarde e tente novamente; a mesma tentativa não será duplicada.', processando: true }, 503);
+        }
+      }
+      const resultado = {
+        id: pref.id,
         payment_url: pref.init_point,
         sandbox_url: pref.sandbox_init_point,
-      });
+      };
+      await registrarRecursoOperacaoIdempotente(admin, claim, 'cobranca_mercadopago', pref.id, resultado);
+      await concluirOperacaoIdempotente(admin, claim, 'cobranca_mercadopago', pref.id, resultado);
+      return json(resultado);
     }
 
-    return json({ error: 'Gateway desconhecido' }, 400);
+    await falharOperacaoIdempotente(admin, claim, 'gateway_desconhecido');
+    return json({ error: 'Forma de recebimento não reconhecida. Confira em Configurações → Recebimento.' }, 400);
   } catch (e: any) {
-    console.error(e);
-    return json({ error: e?.message || 'Erro interno' }, 500);
+    console.error('[create-customer-charge] erro inesperado', e);
+    const status = e instanceof ErroOperacaoIdempotente ? e.status : 500;
+    return json({ error: mensagemErroOperacao(e, 'Não foi possível gerar a cobrança. Confira o resultado antes de repetir.') }, status);
   }
 });
 

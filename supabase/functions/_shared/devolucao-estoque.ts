@@ -13,7 +13,7 @@ export async function baixarEstoqueDevolucao(admin: any, nfId: string, usuarioId
           await admin.from('itens_estoque').update({ quantidade: Number(est.quantidade) - qtd }).eq('id', it.item_estoque_id);
           await admin.from('movimentacoes_estoque').insert({
             item_id: it.item_estoque_id, organization_id: d.organization_id, quantidade: qtd, tipo: 'saida',
-            motivo: 'Devolução de compra ao fornecedor', usuario_id: usuarioId ?? d.created_by,
+            motivo: 'Devolução de compra ao fornecedor', usuario_id: usuarioId ?? d.usuario_id ?? d.created_by,
           });
         }
       }

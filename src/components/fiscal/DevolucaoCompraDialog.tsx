@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { concluirChaveIdempotencia, obterChaveIdempotencia } from "@/lib/idempotencia";
 import { toast } from "sonner";
 import { functionErrorMessage } from "@/lib/function-error";
 
@@ -29,7 +30,8 @@ export function DevolucaoCompraDialog({ notaCompraId, onOpenChange }: { notaComp
     const sel = Object.entries(qtd).filter(([, q]) => q > 0).map(([nota_compra_item_id, quantidade]) => ({ nota_compra_item_id, quantidade }));
     if (!sel.length) return toast.error("Informe a quantidade de pelo menos um item.");
     setBusy(true);
-    const { data, error } = await supabase.functions.invoke("emitir-devolucao-compra", { body: { action: "emitir", nota_compra_id: notaCompraId, itens: sel, motivo: motivo || undefined } });
+    const conteudoNota = { nota_compra_id: notaCompraId, itens: sel, motivo: motivo || null };
+    const { data, error } = await supabase.functions.invoke("emitir-devolucao-compra", { body: { action: "emitir", nota_compra_id: notaCompraId, itens: sel, motivo: motivo || undefined, chave_idempotencia: obterChaveIdempotencia("emitir-devolucao-compra", conteudoNota) } });
     setBusy(false);
     if (error || data?.error) {
       const msg = data?.problemas?.join(" ") || data?.error || await functionErrorMessage(error, "Não foi possível emitir a devolução.");

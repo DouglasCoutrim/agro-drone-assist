@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { FieldError, WorkProgress } from "@/components/ui/ux-feedback";
 import { buildWorkSteps } from "@/lib/ux-feedback";
+import { concluirChaveIdempotencia, obterChaveIdempotencia } from "@/lib/idempotencia";
 
 // Campo de valor em reais (mostra o prefixo R$)
 function MoneyInput({ value, onChange, className }: { value: number; onChange: (v: number) => void; className?: string }) {
@@ -273,13 +274,17 @@ export default function PDV() {
           parcelas: forma === "credito" ? parcelas : 1,
           intervalo_dias: 30,
         },
-      } as any, itens as any);
+      } as any, itens as any, { href: "/pdv" });
 
       setSavingStep(1);
       if (emitirNotaFiscal) {
         try {
-          const { error } = await supabase.functions.invoke("emitir-nfe-venda", { body: { action: "emitir", venda_id: venda.id } });
+          const conteudoNota = { venda_id: venda.id };
+          const { error } = await supabase.functions.invoke("emitir-nfe-venda", {
+            body: { action: "emitir", venda_id: venda.id, chave_idempotencia: obterChaveIdempotencia("emitir-nfe-venda", conteudoNota) },
+          });
           if (error) throw error;
+          concluirChaveIdempotencia("emitir-nfe-venda", conteudoNota);
           await fetchData();
           toast.success(`Venda ${venda.numero} registrada e NF-e enviada!`);
         } catch (err: any) {

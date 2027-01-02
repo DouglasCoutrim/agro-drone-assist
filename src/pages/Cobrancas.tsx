@@ -20,6 +20,7 @@ import { Tables } from "@/integrations/supabase/types";
 import { formatCurrency } from "@/lib/formatters";
 import { useOrganization } from "@/hooks/useOrganization";
 import { ListSkeleton } from "@/components/ui/content-skeleton";
+import { concluirChaveIdempotencia, mensagemErroFuncao, obterChaveIdempotencia } from "@/lib/idempotencia";
 
 type Cliente = Tables<"clientes">;
 
@@ -73,21 +74,30 @@ export default function Cobrancas() {
     if (!asaasId) { toast.error('Cliente sem ID Asaas. Recadastre para sincronizar.'); return; }
     setFormLoading(true);
     try {
+      const conteudo = {
+        customer: asaasId,
+        billingType: formData.tipo,
+        value: formData.valor,
+        dueDate: formData.vencimento,
+        description: formData.descricao,
+        externalReference: formData.externalReference || null,
+      };
       const { data: result, error } = await supabase.functions.invoke('asaas', {
         body: {
           action: 'create_payment',
-          customer: asaasId,
-          billingType: formData.tipo,
-          value: formData.valor,
-          dueDate: formData.vencimento,
-          description: formData.descricao,
-          externalReference: formData.externalReference || undefined,
+          ...conteudo,
+          externalReference: conteudo.externalReference || undefined,
+          chave_idempotencia: obterChaveIdempotencia('criar-cobranca-asaas', conteudo),
         },
       });
       if (error) throw error;
-      if (result?.id) { toast.success('Cobrança criada!'); setDialogOpen(false); setFormData({ clienteId: "", valor: 0, vencimento: "", tipo: "PIX", descricao: "", externalReference: "" }); fetchPayments(); }
-      else toast.error('Erro: ' + JSON.stringify(result?.errors || result));
-    } catch (error: any) { toast.error('Erro: ' + error.message); } finally { setFormLoading(false); }
+      if (result?.id) {
+        concluirChaveIdempotencia('criar-cobranca-asaas', conteudo);
+        toast.success(result.ja_executado ? 'Cobrança já criada reaproveitada.' : 'Cobrança criada!');
+        setDialogOpen(false); setFormData({ clienteId: "", valor: 0, vencimento: "", tipo: "PIX", descricao: "", externalReference: "" }); fetchPayments();
+      }
+      else toast.error(await mensagemErroFuncao(null, result, 'Não foi possível criar a cobrança.'));
+    } catch (error: any) { toast.error(await mensagemErroFuncao(error, null, 'Não foi possível criar a cobrança.')); } finally { setFormLoading(false); }
   };
 
   const getStatusConfig = (status: string) => {

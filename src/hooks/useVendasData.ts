@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/hooks/useOrganization";
 import { useAuth } from "@/hooks/useAuth";
+import { concluirChaveIdempotencia, obterChaveIdempotencia } from "@/lib/idempotencia";
 
 export interface Venda {
   id: string;
@@ -198,7 +199,8 @@ export function useVendasData() {
       ambiente?: string | null;
       nfe_dados?: Record<string, any> | null;
     },
-    itens: (Omit<VendaItem, "id" | "venda_id" | "created_at"> & { servico_id?: string | null })[]
+    itens: (Omit<VendaItem, "id" | "venda_id" | "created_at"> & { servico_id?: string | null })[],
+    opcoes?: { href?: "/vendas" | "/pdv"; chaveIdempotencia?: string }
   ) => {
     if (!organization?.id || !user) throw new Error("Sem permissão");
 
@@ -226,8 +228,15 @@ export function useVendasData() {
       })),
     };
 
-    const { data: vendaId, error: vendaErr } = await supabase.rpc("criar_venda" as any, { _payload: payload });
+    const chave = opcoes?.chaveIdempotencia || obterChaveIdempotencia("criar-venda", payload);
+    const { data: resultado, error: vendaErr } = await supabase.rpc("criar_venda_idempotente" as any, {
+      _payload: payload,
+      _chave_idempotencia: chave,
+      _href: opcoes?.href ?? "/vendas",
+    });
     if (vendaErr) throw vendaErr;
+    concluirChaveIdempotencia("criar-venda", payload);
+    const vendaId = (resultado as any)?.venda_id || (resultado as any)?.id;
 
     // Recarrega a venda gravada para devolver os valores calculados no servidor.
     const { data: vendaData, error: loadErr } = await supabase
@@ -305,8 +314,14 @@ export function useVendasData() {
   // e marca a venda como cancelada na mesma transação. Cancelar de novo falha em
   // vez de devolver o estoque outra vez.
   const cancelarVenda = async (id: string) => {
-    const { error } = await supabase.rpc("cancelar_venda" as any, { _venda_id: id });
+    const conteudo = { venda_id: id };
+    const chave = obterChaveIdempotencia("cancelar-venda", conteudo);
+    const { error } = await supabase.rpc("cancelar_venda_idempotente" as any, {
+      _venda_id: id,
+      _chave_idempotencia: chave,
+    });
     if (error) throw error;
+    concluirChaveIdempotencia("cancelar-venda", conteudo);
     // O estoque e as movimentações mudaram: recarrega para refletir o saldo.
     await fetchData();
   };
@@ -318,12 +333,14 @@ export function useVendasData() {
     const venda = vendas.find((v) => v.id === vendaId);
     if (!venda) throw new Error("Venda não encontrada");
 
-    // Chamar Edge Function
+    const conteudo = { venda_id: vendaId };
+    const chave = obterChaveIdempotencia("emitir-nfe-venda", conteudo);
     const { data, error } = await supabase.functions.invoke("emitir-nfe-venda", {
-      body: { action: "emitir", venda_id: vendaId },
+      body: { action: "emitir", venda_id: vendaId, chave_idempotencia: chave },
     });
 
     if (error) throw error;
+    concluirChaveIdempotencia("emitir-nfe-venda", conteudo);
 
     // Recarregar notas
     await fetchData();
@@ -333,11 +350,14 @@ export function useVendasData() {
   const emitirNFSeOS = async (osId: string, provider: "focusnfe" | "notagateway" = "focusnfe") => {
     if (!organization?.id || !user) throw new Error("Sem permissão");
 
+    const conteudo = { os_id: osId };
+    const chave = obterChaveIdempotencia("emitir-nfse-os", conteudo);
     const { data, error } = await supabase.functions.invoke("emitir-nfse-os", {
-      body: { action: "emitir", os_id: osId },
+      body: { action: "emitir", os_id: osId, chave_idempotencia: chave },
     });
 
     if (error) throw error;
+    concluirChaveIdempotencia("emitir-nfse-os", conteudo);
     await fetchData();
     return data;
   };
