@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Building2, Save, Loader2, FileText, Pencil, X, Upload, Image, Trash2 } from "lucide-react";
+import { Building2, Save, Loader2, FileText, Pencil, X, Upload, Image, Trash2, AlertTriangle, RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useEmpresaConfig } from "@/hooks/useEmpresaConfig";
@@ -23,6 +23,7 @@ import { useTabParam } from "@/hooks/useTabParam";
 import { FieldError, FormErrorSummary, fieldErrorProps } from "@/components/ui/ux-feedback";
 import { fieldKeyboardProps, focusFirstError } from "@/lib/ux-feedback";
 import { formatCpfCnpj, formatPhone } from "@/lib/formatters";
+import { validarNomeEmpresa } from "@/lib/empresa-config";
 
 const emptyForm = {
   nome_empresa: "",
@@ -47,8 +48,8 @@ function Field({ label, value }: { label: string; value?: string }) {
 }
 
 export default function EmpresaConfig() {
-  const { config, loading: configLoading, refetch } = useEmpresaConfig();
-  const { organization } = useOrganization();
+  const { config, loading: configLoading, error: configError, refetch } = useEmpresaConfig();
+  const { organizationId } = useOrganization();
   const [saving, setSaving] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [form, setForm] = useState(emptyForm);
@@ -58,21 +59,22 @@ export default function EmpresaConfig() {
   const [submitAttempted, setSubmitAttempted] = useState(false);
   const validacaoAtual = validarConfigOperacional(form);
   const empresaFieldErrors = {
+    nome_empresa: validarNomeEmpresa(form.nome_empresa),
     taxa_bancada: validacaoAtual.ok === false && validacaoAtual.erro.startsWith("Taxa de bancada") ? validacaoAtual.erro : undefined,
     prazo_diagnostico: validacaoAtual.ok === false && validacaoAtual.erro.startsWith("Prazo de diagnóstico") ? validacaoAtual.erro : undefined,
     garantia: validacaoAtual.ok === false && validacaoAtual.erro.startsWith("Garantia") ? validacaoAtual.erro : undefined,
   };
-  const empresaFieldIds = { taxa_bancada: "empresa-taxa-bancada", prazo_diagnostico: "empresa-prazo-diagnostico", garantia: "empresa-garantia" } as const;
-  const empresaFieldOrder = ["taxa_bancada", "prazo_diagnostico", "garantia"] as const;
+  const empresaFieldIds = { nome_empresa: "empresa-nome", taxa_bancada: "empresa-taxa-bancada", prazo_diagnostico: "empresa-prazo-diagnostico", garantia: "empresa-garantia" } as const;
+  const empresaFieldOrder = ["nome_empresa", "taxa_bancada", "prazo_diagnostico", "garantia"] as const;
   const empresaErrorCount = Object.values(empresaFieldErrors).filter(Boolean).length;
 
   const uploadLogo = async (file: File): Promise<string | null> => {
-    if (!organization?.id) return null;
+    if (!organizationId) return null;
     
     setLogoUploading(true);
     try {
       const fileExt = file.name.split('.').pop();
-      const fileName = `${organization.id}/logo-${Date.now()}.${fileExt}`;
+      const fileName = `${organizationId}/logo-${Date.now()}.${fileExt}`;
       
       const { error: uploadError } = await supabase.storage
         .from('logos')
@@ -125,7 +127,12 @@ export default function EmpresaConfig() {
     setLogoPreview(null);
   };
 
+  const editandoRef = useRef(false);
+  useEffect(() => { editandoRef.current = isEditing; }, [isEditing]);
+
   useEffect(() => {
+    // Recarregar a configuração não apaga o que a pessoa está digitando.
+    if (editandoRef.current) return;
     setForm({
       nome_empresa: config.nome_empresa || "",
       cnpj: config.cnpj || "",
@@ -142,8 +149,12 @@ export default function EmpresaConfig() {
   }, [config]);
 
   const handleSave = async () => {
-    if (!organization?.id) {
-      toast.error("Empresa não identificada.");
+    if (configError) {
+      toast.error("Os dados não carregaram. Tente novamente antes de salvar, para não apagar o cadastro.");
+      return;
+    }
+    if (!organizationId) {
+      toast.error("Empresa não identificada. Tente novamente antes de salvar, para não apagar o cadastro.");
       return;
     }
     setSaving(true);
@@ -152,7 +163,7 @@ export default function EmpresaConfig() {
       if (!user) throw new Error("Usuário não autenticado.");
 
       const validacao = validarConfigOperacional(form);
-      if (validacao.ok === false) {
+      if (empresaFieldErrors.nome_empresa || validacao.ok === false) {
         setSubmitAttempted(true);
         setIsEditing(true);
         setAba("dados");
@@ -162,7 +173,7 @@ export default function EmpresaConfig() {
       const payload = {
         ...form,
         ...validacao.valores,
-        organization_id: organization.id,
+        organization_id: organizationId,
         owner_id: user.id,
       };
 
@@ -203,6 +214,38 @@ export default function EmpresaConfig() {
     return (
       <MainLayout>
         <PageSkeleton label="Carregando empresa e fiscal" />
+      </MainLayout>
+    );
+  }
+
+  if (configError) {
+    return (
+      <MainLayout>
+        <div className="space-y-6">
+          <PageHeader
+            dataTour="empresa-page"
+            title="Configurações da Empresa"
+            subtitle="Dados da empresa, termos, comissão, nota fiscal e pagamentos, cada um na sua aba"
+          />
+          <Card className="shadow-soft max-w-2xl">
+            <CardContent className="space-y-4 pt-6">
+              <div className="flex items-start gap-3">
+                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
+                <div className="space-y-1">
+                  <p className="font-medium">Os dados da empresa não carregaram</p>
+                  <p className="text-sm text-muted-foreground">{configError}</p>
+                  <p className="text-sm text-muted-foreground">
+                    Não redigite nem salve por cima: campo vazio aqui é falha de leitura, não cadastro apagado.
+                  </p>
+                </div>
+              </div>
+              <Button className="min-h-11 gradient-primary shadow-medium" onClick={() => void refetch()}>
+                <RefreshCw className="mr-2 h-4 w-4" />
+                Tentar novamente
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
       </MainLayout>
     );
   }
@@ -271,10 +314,11 @@ export default function EmpresaConfig() {
                 <div className="grid gap-4 md:grid-cols-2">
                   <div className="space-y-2">
                     <Label htmlFor="empresa-nome">Nome da Empresa *</Label>
-                    <Input id="empresa-nome" {...fieldKeyboardProps("organization")}
+                    <Input id="empresa-nome" {...fieldKeyboardProps("organization")} {...fieldErrorProps(submitAttempted ? empresaFieldErrors.nome_empresa : undefined, "empresa-nome-erro")}
                       value={form.nome_empresa}
                       onChange={(e) => setForm({ ...form, nome_empresa: e.target.value })}
                     />
+                    <FieldError id="empresa-nome-erro" error={submitAttempted ? empresaFieldErrors.nome_empresa : undefined} />
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="empresa-responsavel">Responsável</Label>

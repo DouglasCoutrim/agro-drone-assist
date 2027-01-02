@@ -32,6 +32,7 @@ export default function WikiTab() {
   const [editingCat, setEditingCat] = useState<Partial<Category> | null>(null);
   const [editingArt, setEditingArt] = useState<Partial<Article> | null>(null);
   const [uploadingFor, setUploadingFor] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   const load = async () => {
     const [{ data: c }, { data: a }] = await Promise.all([
@@ -40,6 +41,7 @@ export default function WikiTab() {
     ]);
     setCats((c || []) as Category[]);
     setArticles((a || []) as Article[]);
+    setLoading(false);
   };
 
   useEffect(() => { load(); }, []);
@@ -124,6 +126,7 @@ export default function WikiTab() {
             <Plus className="h-4 w-4 mr-1" />Nova
           </Button>
         </div>
+        {loading && <p className="text-sm text-muted-foreground py-4 text-center">Carregando categorias e artigos…</p>}
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
           {cats.map((c) => (
             <div key={c.id} className="flex items-center justify-between p-3 rounded-md border border-border">

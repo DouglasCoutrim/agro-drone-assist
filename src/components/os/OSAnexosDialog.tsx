@@ -45,7 +45,7 @@ export function OSAnexosDialog({
   const confirm = useConfirm();
   const [anexos, setAnexos] = useState<Anexo[]>([]);
   const [urlsAssinadas, setUrlsAssinadas] = useState<Record<string, string>>({});
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [previewDescricao, setPreviewDescricao] = useState("");

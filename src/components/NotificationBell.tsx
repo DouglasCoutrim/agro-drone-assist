@@ -21,7 +21,7 @@ const typeColor: Record<string, string> = {
 };
 
 export function NotificationBell({ compact = false }: { compact?: boolean }) {
-  const { items, unread, markAsRead, markAllAsRead } = useNotifications(10);
+  const { items, unread, loading, markAsRead, markAllAsRead } = useNotifications(10);
   const navigate = useNavigate();
   const [somLigado, setSomLigado] = useState(isSomAtivado());
 
@@ -67,7 +67,9 @@ export function NotificationBell({ compact = false }: { compact?: boolean }) {
           </div>
         </div>
         <ScrollArea className="max-h-[420px]">
-          {items.length === 0 ? (
+          {loading && items.length === 0 ? (
+            <p className="py-10 text-center text-xs text-muted-foreground">Carregando notificações…</p>
+          ) : items.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-10 text-muted-foreground gap-2">
               <Inbox className="h-8 w-8 opacity-50" />
               <p className="text-xs">Nenhuma notificação por aqui.</p>

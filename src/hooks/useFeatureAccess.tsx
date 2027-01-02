@@ -51,5 +51,5 @@ export function useFeatureAccess() {
   }, [organization, isPlatformAdmin, orgLoading]);
 
   const has = (key: FeatureKey) => features.includes(key);
-  return { features, has, loading };
+  return { features, has, loading: loading || orgLoading };
 }

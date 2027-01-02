@@ -28,11 +28,12 @@ const TRIB_ISS: Record<string, string> = {
 };
 
 export default function NovaNfse() {
-  const { organization } = useOrganization();
+  const { organization, loading: orgLoading } = useOrganization();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [tab, setTab] = useState<Tab>("Dados");
   const [cfg, setCfg] = useState<any>(null);
+  const [cfgCarregada, setCfgCarregada] = useState(false);
   const [ordens, setOrdens] = useState<any[]>([]);
   const [osId, setOsId] = useState(params.get("os") || "");
   const [os, setOs] = useState<any>(null);
@@ -44,7 +45,7 @@ export default function NovaNfse() {
     if (!organization?.id) return;
     // Le da view publica: a configuracao fiscal sem os tokens da Focus NFe, que
     // ficam no Vault e nunca devem chegar ao navegador.
-    (supabase.from as any)("nfe_config_publica").select("*").eq("organization_id", organization.id).maybeSingle().then(({ data }: { data: any }) => setCfg(data));
+    (supabase.from as any)("nfe_config_publica").select("*").eq("organization_id", organization.id).maybeSingle().then(({ data }: { data: any }) => { setCfg(data); setCfgCarregada(true); });
     supabase.from("ordens_servico").select("id, numero, status, valor_final, clientes!ordens_servico_cliente_id_fkey(nome)")
       .eq("organization_id", organization.id).neq("status", "cancelada").order("created_at", { ascending: false }).limit(200)
       .then(({ data }) => setOrdens(data || []));
@@ -131,19 +132,19 @@ export default function NovaNfse() {
                 <div className="space-y-1.5 sm:col-span-2">
                   <Label>Ordem de serviço *</Label>
                   <Select value={osId} onValueChange={setOsId}>
-                    <SelectTrigger><SelectValue placeholder="Selecione a OS" /></SelectTrigger>
+                    <SelectTrigger><SelectValue placeholder={orgLoading ? "Carregando ordens…" : "Selecione a OS"} /></SelectTrigger>
                     <SelectContent>
                       {ordens.map((o) => <SelectItem key={o.id} value={o.id}>{o.numero} — {o.clientes?.nome || "sem cliente"} — {formatCurrency(Number(o.valor_final || 0))}</SelectItem>)}
                     </SelectContent>
                   </Select>
                 </div>
-                <Info l="Ambiente" v={cfg?.ambiente === "producao" ? "Produção" : "Homologação (testes)"} />
+                <Info l="Ambiente" v={!cfgCarregada ? "Carregando…" : cfg?.ambiente === "producao" ? "Produção" : "Homologação (testes)"} />
                 <Info l="Emissor" v="Emissor Nacional (Portal Nacional / DPS)" />
                 <Info l="Tributação do ISSQN" v={TRIB_ISS[cfg?.nfse_natureza_operacao || "1"] || cfg?.nfse_natureza_operacao} />
-                <Info l="Prestador (CNPJ)" v={cfg?.cnpj} />
-                <Info l="Inscrição municipal" v={cfg?.inscricao_municipal} />
-                <Info l="Município (IBGE)" v={cfg?.codigo_municipio} />
-                <Info l="Regime" v={cfg?.regime_tributario <= 2 ? "Simples Nacional" : "Regime Normal"} />
+                <Info l="Prestador (CNPJ)" v={cfgCarregada ? cfg?.cnpj : "Carregando…"} />
+                <Info l="Inscrição municipal" v={cfgCarregada ? cfg?.inscricao_municipal : "Carregando…"} />
+                <Info l="Município (IBGE)" v={cfgCarregada ? cfg?.codigo_municipio : "Carregando…"} />
+                <Info l="Regime" v={!cfgCarregada ? "Carregando…" : cfg?.regime_tributario <= 2 ? "Simples Nacional" : "Regime Normal"} />
               </div>
             )}
 

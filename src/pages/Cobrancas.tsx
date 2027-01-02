@@ -31,10 +31,10 @@ interface AsaasPayment {
 }
 
 export default function Cobrancas() {
-  const { organization } = useOrganization();
+  const { organization, loading: orgLoading } = useOrganization();
   const [payments, setPayments] = useState<AsaasPayment[]>([]);
   const [clientes, setClientes] = useState<Cliente[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [detailDialog, setDetailDialog] = useState<AsaasPayment | null>(null);
@@ -217,7 +217,7 @@ export default function Cobrancas() {
         </div>
 
         <div data-bloco="cobrancas" data-rotulo="Busca e lista de cobranças" className="space-y-4">
-        {!hasData && !loading ? (
+        {!hasData && !loading && !orgLoading ? (
           /* Empty State */
           <Card className="shadow-soft">
             <CardContent className="flex flex-col items-center justify-center py-16">
@@ -242,7 +242,7 @@ export default function Cobrancas() {
             {/* Payments List */}
             <Card className="shadow-soft">
               <CardContent className="p-0">
-                {loading ? (
+                {loading || orgLoading ? (
                   <div className="p-4"><ListSkeleton label="Carregando cobranças" /></div>
                 ) : (
                   <div className="divide-y divide-border">

@@ -15,12 +15,15 @@ export function DevolucaoCompraDialog({ notaCompraId, onOpenChange }: { notaComp
   const [qtd, setQtd] = useState<Record<string, number>>({});
   const [motivo, setMotivo] = useState("");
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!notaCompraId) return;
+    setLoading(true);
+    setItens([]);
     setQtd({}); setMotivo("");
     (supabase as any).from("notas_compra_itens").select("id,descricao,quantidade,quantidade_devolvida,valor_unitario")
-      .eq("nota_compra_id", notaCompraId).then(({ data }: any) => setItens(data || []));
+      .eq("nota_compra_id", notaCompraId).then(({ data }: any) => { setItens(data || []); setLoading(false); });
   }, [notaCompraId]);
 
   const emitir = async () => {
@@ -43,6 +46,7 @@ export function DevolucaoCompraDialog({ notaCompraId, onOpenChange }: { notaComp
       <DialogContent className="max-w-lg">
         <DialogHeader><DialogTitle>Devolver ao fornecedor</DialogTitle></DialogHeader>
         <div className="space-y-2">
+          {loading && <p className="text-sm text-muted-foreground py-4 text-center">Carregando itens da nota…</p>}
           {itens.map((i) => {
             const saldo = Number(i.quantidade) - Number(i.quantidade_devolvida || 0);
             return (

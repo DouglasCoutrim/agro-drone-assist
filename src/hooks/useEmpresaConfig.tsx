@@ -1,106 +1,100 @@
-import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from "react";
+import { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/hooks/useOrganization";
+import {
+  apresentacaoEmpresaConfig,
+  EMPRESA_CONFIG_VAZIA,
+  resultadoLeituraEmpresaConfig,
+  type EmpresaConfigDados,
+} from "@/lib/empresa-config";
 
-export interface EmpresaConfig {
-  id: string;
-  nome_empresa: string;
-  cnpj: string;
-  endereco: string;
-  telefone: string;
-  responsavel: string;
-  logo_url: string;
-  termos_servico: string;
-  taxa_bancada: string;
-  prazo_diagnostico: string;
-  garantia: string;
-  /**
-   * Legado: era a taxa cobrada sobre a parte do técnico quando a OS saía sem nota (%).
-   * A regra deixou de usar este valor — não há mais desconto em OS sem nota. A coluna
-   * continua no banco só como histórico das OS calculadas pela regra antiga.
-   */
-  commission_no_note_fee: number;
-  /** TODO: PENDENTE - Ocultar comissão no painel do técnico durante a correção (ativado por padrão). */
-  commission_hidden: boolean;
-}
+export type EmpresaConfig = EmpresaConfigDados;
 
-const emptyConfig: EmpresaConfig = {
-  id: "",
-  nome_empresa: "",
-  cnpj: "",
-  endereco: "",
-  telefone: "",
-  responsavel: "",
-  logo_url: "",
-  termos_servico: "",
-  taxa_bancada: "",
-  prazo_diagnostico: "",
-  garantia: "",
-  commission_no_note_fee: 3.5,
-  // TODO: PENDENTE - Ocultar comissão no painel do técnico durante a correção (ativado por padrão).
-  commission_hidden: true,
-};
+const emptyConfig: EmpresaConfig = EMPRESA_CONFIG_VAZIA;
 
 const EmpresaConfigContext = createContext<{
   config: EmpresaConfig;
   loading: boolean;
+  /** Erro de leitura: a tela mostra e bloqueia editar/salvar. Nunca vira vazio. */
+  error: string | null;
   refetch: () => Promise<void>;
-}>({ config: emptyConfig, loading: true, refetch: async () => {} });
+}>({ config: emptyConfig, loading: true, error: null, refetch: async () => {} });
 
 export function EmpresaConfigProvider({ children }: { children: ReactNode }) {
-  const { organization, loading: orgLoading } = useOrganization();
+  const { organizationId, loading: orgLoading, error: orgError, refetch: refetchOrganization } = useOrganization();
   const [config, setConfig] = useState<EmpresaConfig>(emptyConfig);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const orgCarregadaRef = useRef<string | null>(null);
+  const [orgCarregada, setOrgCarregada] = useState<string | null>(null);
+  const requisicaoRef = useRef(0);
 
   const fetchConfig = useCallback(async () => {
-    if (!organization?.id) {
-      setConfig(emptyConfig);
+    // Empresa ainda resolvendo é carregando, nunca erro: sem esta guarda,
+    // a tela piscava "Os dados da empresa não carregaram" antes do conteúdo.
+    if (orgLoading) return;
+    const requisicao = ++requisicaoRef.current;
+    if (!organizationId) {
+      // Sem empresa identificada não é "empresa vazia": é erro visível, para
+      // ninguém redigitar nem salvar por cima achando que o dado sumiu. A
+      // mensagem vem da resolução da empresa (falha de leitura, ambiguidade
+      // ou falta de vínculo), sem mandar sair e entrar quando não resolve.
+      setError(orgError ?? "Não foi possível identificar a empresa desta conta. Os dados cadastrados não foram apagados; tente novamente antes de editar.");
       setLoading(false);
       return;
     }
     setLoading(true);
     try {
-      const { data, error } = await supabase
+      const { data, error: queryError } = await supabase
         .from("empresa_config" as any)
         .select("*")
-        .eq("organization_id", organization.id)
+        .eq("organization_id", organizationId)
         .maybeSingle();
-      if (error) throw error;
-      if (data) {
-        const d = data as any;
-        setConfig({
-          id: d.id ?? "",
-          nome_empresa: d.nome_empresa ?? "",
-          cnpj: d.cnpj ?? "",
-          endereco: d.endereco ?? "",
-          telefone: d.telefone ?? "",
-          responsavel: d.responsavel ?? "",
-          logo_url: d.logo_url ?? "",
-          termos_servico: d.termos_servico ?? "",
-          taxa_bancada: d.taxa_bancada ?? "",
-          prazo_diagnostico: d.prazo_diagnostico ?? "",
-          garantia: d.garantia ?? "",
-          commission_no_note_fee: Number(d.commission_no_note_fee ?? 3.5),
-          // TODO: PENDENTE - Ocultar comissão no painel do técnico durante a correção (ativado por padrão).
-          commission_hidden: d.commission_hidden ?? true,
-        });
-      } else {
-        setConfig(emptyConfig);
+      if (requisicao !== requisicaoRef.current) return;
+      const resultado = resultadoLeituraEmpresaConfig(data as any, queryError as any);
+      if (resultado.ok === false) {
+        // Preserva o que já estava na tela da mesma empresa; erro nunca
+        // substitui dado configurado por formulário vazio.
+        if (orgCarregadaRef.current !== organizationId) setConfig(emptyConfig);
+        setError(resultado.erro);
+        return;
       }
+      orgCarregadaRef.current = organizationId;
+      setOrgCarregada(organizationId);
+      setConfig(resultado.config);
+      setError(null);
     } catch {
-      setConfig(emptyConfig);
+      if (requisicao !== requisicaoRef.current) return;
+      if (orgCarregadaRef.current !== organizationId) setConfig(emptyConfig);
+      setError("Não foi possível carregar os dados da empresa. Eles não foram apagados; tente novamente antes de editar ou salvar.");
     } finally {
-      setLoading(false);
+      if (requisicao === requisicaoRef.current) setLoading(false);
     }
-  }, [organization?.id]);
+  }, [organizationId, orgError, orgLoading]);
 
   useEffect(() => {
     if (orgLoading) return;
     fetchConfig();
   }, [orgLoading, fetchConfig]);
 
+  const refetch = useCallback(async () => {
+    // Sem empresa identificada, tentar de novo precisa resolver a empresa
+    // outra vez — reler só a configuração repetia o mesmo erro para sempre.
+    if (!organizationId) {
+      await refetchOrganization();
+      return;
+    }
+    await fetchConfig();
+  }, [organizationId, fetchConfig, refetchOrganization]);
+
+  const apresentacao = apresentacaoEmpresaConfig({
+    orgLoading,
+    configLoading: loading,
+    temConfigCarregada: Boolean(organizationId) && orgCarregada === organizationId,
+    erro: error,
+  });
   return (
-    <EmpresaConfigContext.Provider value={{ config, loading: loading || orgLoading, refetch: fetchConfig }}>
+    <EmpresaConfigContext.Provider value={{ config, loading: apresentacao.loading, error: apresentacao.error, refetch }}>
       {children}
     </EmpresaConfigContext.Provider>
   );

@@ -27,7 +27,7 @@ interface Props {
 
 export function CobrancaClienteDialog({ open, onOpenChange, clienteIdInicial }: Props) {
   const { organization } = useOrganization();
-  const { config } = useEmpresaConfig();
+  const { config, loading: configLoading } = useEmpresaConfig();
 
   const [clientes, setClientes] = useState<ClienteLite[]>([]);
   const [busca, setBusca] = useState("");
@@ -35,6 +35,7 @@ export function CobrancaClienteDialog({ open, onOpenChange, clienteIdInicial }: 
   const [ordens, setOrdens] = useState<OsCobranca[]>([]);
   const [selecionadas, setSelecionadas] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(false);
+  const [loadingClientes, setLoadingClientes] = useState(true);
   const [erroOS, setErroOS] = useState(false);
   const [pagamento, setPagamento] = useState<PagamentoConfig>({ gateway: "none" });
   const [observacao, setObservacao] = useState("");
@@ -46,6 +47,7 @@ export function CobrancaClienteDialog({ open, onOpenChange, clienteIdInicial }: 
     setObservacao("");
     setSelecionadas({});
     setOrdens([]);
+    setLoadingClientes(true);
     (async () => {
       const [{ data }, pg] = await Promise.all([
         supabase.from("clientes").select("id, nome, telefone").eq("organization_id", organization.id).order("nome"),
@@ -53,6 +55,7 @@ export function CobrancaClienteDialog({ open, onOpenChange, clienteIdInicial }: 
       ]);
       setClientes((data as any) || []);
       setPagamento(pg);
+      setLoadingClientes(false);
     })();
   }, [open, organization?.id, clienteIdInicial]);
 
@@ -147,7 +150,9 @@ export function CobrancaClienteDialog({ open, onOpenChange, clienteIdInicial }: 
                   <Input className="pl-9 h-9 text-sm" placeholder="Buscar cliente por nome ou telefone..." value={busca} onChange={e => setBusca(e.target.value)} />
                 </div>
                 <div className="max-h-48 overflow-y-auto rounded-lg border border-border/60 divide-y divide-border/60">
-                  {clientesFiltrados.length === 0 ? (
+                  {loadingClientes ? (
+                    <p className="p-3 text-xs text-muted-foreground text-center">Carregando clientes…</p>
+                  ) : clientesFiltrados.length === 0 ? (
                     <p className="p-3 text-xs text-muted-foreground text-center">Nenhum cliente encontrado</p>
                   ) : clientesFiltrados.map(c => (
                     <button key={c.id} type="button" className="w-full text-left p-2.5 hover:bg-muted/40 transition-colors" onClick={() => setClienteId(c.id)}>
@@ -206,7 +211,7 @@ export function CobrancaClienteDialog({ open, onOpenChange, clienteIdInicial }: 
                 <span className="text-lg font-bold text-primary">{formatCurrency(total)}</span>
               </div>
 
-              {!pagamento.pix_key_value && (
+              {!configLoading && !loadingClientes && !pagamento.pix_key_value && (
                 <div className="flex items-start gap-2 rounded-lg border border-amber-300/50 bg-amber-500/10 p-2.5 text-[11px]">
                   <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0 text-amber-600" />
                   <span>Nenhuma chave PIX configurada. Configure em <b>Configurações → Recebimento</b> para incluir a chave automaticamente na mensagem.</span>

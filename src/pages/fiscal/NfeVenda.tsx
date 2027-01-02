@@ -13,11 +13,12 @@ import { podeEmitirNfe, MSG_NFE_COM_SERVICO } from "@/lib/venda-servico";
 import { FiscalHeader, ResultadoEmissao, fiscalErrorMessage, PreviewModal } from "@/components/fiscal/fiscalShared";
 
 export default function NfeVenda() {
-  const { organization } = useOrganization();
+  const { organization, loading: orgLoading } = useOrganization();
   const [vendas, setVendas] = useState<any[]>([]);
   const [busca, setBusca] = useState("");
   const [venda, setVenda] = useState<any>(null);
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState("");
   const [nf, setNf] = useState<any>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -28,7 +29,7 @@ export default function NfeVenda() {
     if (!organization?.id) return;
     supabase.from("vendas").select("id, numero, cliente_nome, cliente_cpf_cnpj, valor_total, created_at, status_pagamento")
       .eq("organization_id", organization.id).is("nf_numero", null).neq("status_pagamento", "cancelado")
-      .order("created_at", { ascending: false }).limit(300).then(({ data }) => setVendas(data || []));
+      .order("created_at", { ascending: false }).limit(300).then(({ data }) => { setVendas(data || []); setLoading(false); });
   }, [organization?.id]);
 
   const escolher = async (id: string) => {
@@ -97,7 +98,7 @@ export default function NfeVenda() {
                         <span className="font-medium">{formatCurrency(Number(v.valor_total || 0))}</span>
                       </button>
                     ))}
-                    {!lista.length && <p className="p-4 text-center text-sm text-muted-foreground">Nenhuma venda sem nota.</p>}
+                    {(loading || orgLoading) ? <p className="p-4 text-center text-sm text-muted-foreground">Carregando vendas…</p> : !lista.length && <p className="p-4 text-center text-sm text-muted-foreground">Nenhuma venda sem nota.</p>}
                   </div>
                 </>
               ) : (

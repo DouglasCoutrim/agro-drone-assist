@@ -110,10 +110,10 @@ export default function TechnicianFinancialDashboard() {
 
   const { data: financialData, loading: financialLoading, refetch: refetchFinancials } = useTechnicianFinancials(period);
   const { data: osStatement, loading: statementLoading, refetch: refetchStatement } = useTechnicianOSStatement(period);
-  const { invoices, adjustments, refetch: refetchInvoices, cancelInvoice } = usePayoutInvoices();
+  const { invoices, adjustments, loading: invoicesLoading, refetch: refetchInvoices, cancelInvoice } = usePayoutInvoices();
 
   const [expenses, setExpenses] = useState<Expense[]>([]);
-  const [expensesLoading, setExpensesLoading] = useState(false);
+  const [expensesLoading, setExpensesLoading] = useState(true);
   const [expensesError, setExpensesError] = useState<Error | null>(null);
   const [showExpenseDialog, setShowExpenseDialog] = useState(false);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
@@ -581,7 +581,9 @@ export default function TechnicianFinancialDashboard() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            {invoices.length === 0 ? (
+            {invoicesLoading ? (
+              <p className="py-6 text-center text-sm text-muted-foreground" role="status">Carregando faturas…</p>
+            ) : invoices.length === 0 ? (
               <p className="py-6 text-center text-sm text-muted-foreground">
                 Nenhuma fatura gerada. Selecione as OS no extrato e clique em "Gerar fatura de saque".
               </p>

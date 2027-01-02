@@ -65,9 +65,9 @@ export function ReceberOSDialog({
   onOpenChange: (v: boolean) => void;
   onDone?: () => void;
 }) {
-  const { organization } = useOrganization();
+  const { organization, loading: orgLoading } = useOrganization();
   const [osList, setOsList] = useState<OsCobranca[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [busca, setBusca] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [modo, setModo] = useState<Modo>("total");
@@ -318,7 +318,7 @@ export function ReceberOSDialog({
               </div>
             )}
 
-            {loading ? (
+            {loading || orgLoading ? (
               <div className="flex justify-center py-8"><Loader2 className="h-5 w-5 animate-spin text-primary" /></div>
             ) : osList.length === 0 ? (
               <p className="text-sm text-muted-foreground py-8 text-center">Nenhuma OS com saldo em aberto.</p>

@@ -12,11 +12,12 @@ export interface OrgSegmentSettings {
 const DEFAULTS: OrgSegmentSettings = { segmentos: [], tipos_custom: [] };
 
 export function useOrgSegments() {
-  const { organization } = useOrganization();
+  const { organization, loading: orgLoading } = useOrganization();
   const [data, setData] = useState<OrgSegmentSettings>(DEFAULTS);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
+    if (orgLoading) return; // empresa resolvendo é carregando, não segmento vazio
     if (!organization) { setLoading(false); return; }
     setLoading(true);
     try {
@@ -37,7 +38,7 @@ export function useOrgSegments() {
     } finally {
       setLoading(false);
     }
-  }, [organization]);
+  }, [organization, orgLoading]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -59,5 +60,5 @@ export function useOrgSegments() {
     await load();
   }, [organization, load]);
 
-  return { ...data, loading, save, reload: load };
+  return { ...data, loading: loading || orgLoading, save, reload: load };
 }

@@ -27,7 +27,7 @@ const STATUS: Record<string, string> = {
 const empty = { nome: "", categoria: "", marca_modelo: "", numero_serie: "", valor_referencia: "", data_aquisicao: todayDateInput(), vida_util_meses: "36", valor_residual_pct: "10", observacao: "" };
 
 export default function Patrimonio({ meu = false }: { meu?: boolean }) {
-  const { organization } = useOrganization();
+  const { organization, loading: orgLoading } = useOrganization();
   const { user, roles } = useAuth();
   const isAdmin = roles.includes("admin") && !meu;
   const confirm = useConfirm();
@@ -197,7 +197,7 @@ export default function Patrimonio({ meu = false }: { meu?: boolean }) {
           </div>
         )}
 
-        {isLoading ? <p className="text-muted-foreground">Carregando…</p> : enriched.length === 0 ? (
+        {isLoading || orgLoading ? <p className="text-muted-foreground">Carregando…</p> : enriched.length === 0 ? (
           <p className="text-muted-foreground text-center py-10">Nenhuma ferramenta {meu ? "sob sua responsabilidade" : "cadastrada"}.</p>
         ) : (
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">

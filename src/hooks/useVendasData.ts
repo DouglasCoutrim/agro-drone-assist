@@ -111,8 +111,8 @@ export interface NotaFiscalItem {
 }
 
 export function useVendasData() {
-  const { organization } = useOrganization();
-  const { user } = useAuth();
+  const { organization, loading: orgLoading } = useOrganization();
+  const { user, loading: authLoading } = useAuth();
   
   const [vendas, setVendas] = useState<Venda[]>([]);
   const [ganhosTecnico, setGanhosTecnico] = useState<TecnicoGanhoVenda[]>([]);
@@ -121,6 +121,9 @@ export function useVendasData() {
   const [error, setError] = useState<string | null>(null);
 
   const fetchData = useCallback(async () => {
+    // Sessão/empresa resolvendo é carregando: não limpa a lista nem desliga
+    // o loading, senão Vendas pisca vazio antes de os dados chegarem.
+    if (authLoading || orgLoading) return;
     if (!organization?.id || !user) {
       setVendas([]);
       setGanhosTecnico([]);
@@ -179,7 +182,7 @@ export function useVendasData() {
     } finally {
       setLoading(false);
     }
-  }, [organization?.id, user]);
+  }, [organization?.id, user, authLoading, orgLoading]);
 
   useEffect(() => {
     fetchData();
@@ -378,7 +381,7 @@ export function useVendasData() {
     vendas,
     ganhosTecnico,
     notasFiscais,
-    loading,
+    loading: loading || authLoading || orgLoading,
     error,
     // Ações
     fetchData,

@@ -12,6 +12,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/hooks/useOrganization";
 import { useViaCep } from "@/hooks/useViaCep";
 import { toast } from "sonner";
+import { EstadoErro } from "@/components/listagem/EstadoErro";
 
 type Cfg = {
   habilitado: boolean;
@@ -102,17 +103,26 @@ function F({ label, k, cfg, set, ajuda, ...rest }: { label: string; k: keyof Cfg
 }
 
 export function NfeConfigCard() {
-  const { organization } = useOrganization();
+  const { organization, loading: orgLoading, error: orgError } = useOrganization();
   const { fetchCep, loading: cepLoading } = useViaCep();
   const [cfg, setCfg] = useState<Cfg>(EMPTY);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [tentativa, setTentativa] = useState(0);
   const [saving, setSaving] = useState(false);
   const [tokens, setTokens] = useState<Record<AmbienteToken, TokenInfo>>(TOKENS_VAZIOS);
   const [tokenNovo, setTokenNovo] = useState<Record<AmbienteToken, string>>({ homologacao: "", producao: "" });
   const [salvandoToken, setSalvandoToken] = useState<AmbienteToken | null>(null);
 
   useEffect(() => {
-    if (!organization?.id) return;
+    if (orgLoading) return;
+    if (!organization?.id) {
+      setLoadError(orgError ?? "Não foi possível identificar a empresa desta conta.");
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setLoadError(null);
     (async () => {
       // A view ainda não está em types.ts (gerado a partir do banco), por isso o cast.
       const { data, error } = await (supabase.from as any)("nfe_config_publica")
@@ -121,7 +131,9 @@ export function NfeConfigCard() {
         .maybeSingle();
       if (error) {
         console.error("Erro ao carregar a configuração fiscal:", error);
-        toast.error("Não foi possível carregar a configuração fiscal: " + error.message);
+        // Erro de leitura não abre formulário vazio editável: salvar por
+        // cima apagaria a configuração fiscal que continua no banco.
+        setLoadError("Não foi possível carregar a configuração fiscal. Ela não foi apagada; tente novamente antes de editar ou salvar.");
         setLoading(false);
         return;
       }
@@ -136,7 +148,7 @@ export function NfeConfigCard() {
       }
       setLoading(false);
     })();
-  }, [organization?.id]);
+  }, [organization?.id, orgLoading, orgError, tentativa]);
 
   /**
    * Troca do token da Focus. O valor vai para a Edge Function `nfe-token`, que valida na
@@ -217,7 +229,12 @@ export function NfeConfigCard() {
     else toast.success("Configuração fiscal salva");
   };
 
-  if (loading) return null;
+  if (loading || orgLoading) return null;
+  if (loadError) return (
+    <Card className="max-w-2xl"><CardContent className="pt-6">
+      <EstadoErro mensagem={loadError} aoTentarNovamente={() => setTentativa((t) => t + 1)} />
+    </CardContent></Card>
+  );
 
 
   return (

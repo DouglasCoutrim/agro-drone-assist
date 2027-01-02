@@ -32,7 +32,7 @@ const categoriaDaFinalidade = (f: Finalidade) =>
   f === "revenda" ? "Peças" : f === "ferramenta" ? "Ferramentas" : "Uso interno";
 
 export default function ImportarXmlNfe() {
-  const { organization } = useOrganization();
+  const { organization, loading: orgLoading } = useOrganization();
   const { user } = useAuth();
   const navigate = useNavigate();
   const [nota, setNota] = useState<NfeImport | null>(null);
@@ -58,7 +58,7 @@ export default function ImportarXmlNfe() {
   const [inicio, setInicio] = useState(todayDateInput(new Date(Date.now() - 30 * 864e5)));
   const [fim, setFim] = useState(hoje);
   const [recebidas, setRecebidas] = useState<any[] | null>(null);
-  const [buscando, setBuscando] = useState(false);
+  const [buscando, setBuscando] = useState(true);
   const [baixando, setBaixando] = useState<string | null>(null);
 
   const [sincronizando, setSincronizando] = useState(false);
@@ -294,7 +294,7 @@ export default function ImportarXmlNfe() {
               <Button variant="outline" onClick={sincronizar} disabled={sincronizando}>{sincronizando ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}Atualizar da SEFAZ</Button>
             </div>
             {ultimaSinc && <p className="text-xs text-muted-foreground">Última atualização da SEFAZ: {new Date(ultimaSinc).toLocaleString("pt-BR")}</p>}
-            {recebidas && (recebidas.length === 0 ? <p className="text-sm text-muted-foreground">Nenhuma nota no período. Use "Atualizar da SEFAZ" para trazer notas novas.</p> : (
+            {(buscando || orgLoading) && !recebidas ? <p className="text-sm text-muted-foreground" role="status">Carregando notas recebidas…</p> : recebidas && (recebidas.length === 0 ? <p className="text-sm text-muted-foreground">Nenhuma nota no período. Use "Atualizar da SEFAZ" para trazer notas novas.</p> : (
               <div className="space-y-2">{recebidas.map((n) => (
                 <div key={n.chave} className="flex flex-col md:flex-row md:items-center gap-2 border rounded-md p-3">
                   <div className="flex-1 min-w-0">

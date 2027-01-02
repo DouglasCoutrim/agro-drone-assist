@@ -13,6 +13,7 @@ export function useNfseAliquota(): number | null {
   const [aliquota, setAliquota] = useState<number | null>(null);
 
   useEffect(() => {
+    setAliquota(null);
     if (!organization?.id) {
       setAliquota(null);
       return;

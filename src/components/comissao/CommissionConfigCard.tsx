@@ -46,7 +46,7 @@ export function CommissionConfigCard() {
             Alíquota do imposto (ISS)
           </p>
           <p className="text-sm font-semibold">
-            {aliquota === null ? "Não configurada" : `${aliquota.toLocaleString("pt-BR")}%`}
+            {aliquota === null ? "Carregando…" : `${aliquota.toLocaleString("pt-BR")}%`}
           </p>
           <p className="flex items-start gap-1.5 pt-1 text-xs text-amber-600">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />

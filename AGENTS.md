@@ -443,6 +443,25 @@ automaticamente ao salvar.
   Configurações e Ajuda. Cada assunto mora num lugar só: emitir, importar XML e devolver
   nota fica em **Notas Fiscais**; dinheiro fica em **Financeiro**; material, fornecedor,
   transportadora, ferramenta e demonstração ficam em **Estoque**.
+- **Menu híbrido (escolha de Douglas, 2027-01-01)**: celular é Modelo B, gaveta por
+  tarefa **Atender, Vender, Controlar e Configurar** (`taskGroups`/`taskSectionsForRoles`
+  no `navConfig`, um grupo aberto por vez, busca no topo, toque mínimo de 44px);
+  computador é Modelo C, trilho de assuntos + painel com busca, **favoritos e recentes**.
+  Os grupos de tarefa cobrem os 39 itens exatamente uma vez (teste trava cobertura e
+  duplicidade) e usam o mesmo filtro de papel, tela bloqueada, Copiloto e plano do menu
+  por assunto — reagrupar nunca cria rota, permissão ou gate novo.
+- **Favoritos e recentes** (`src/lib/nav-preferences.ts` +
+  `useNavPreferences`): preferência local ao navegador, chave por usuário + empresa
+  (`livreos:nav-pref:v1:<user>:<org>`), sem migration. Sem empresa identificada nada é
+  lido nem gravado, e a leitura descarta href que papel, bloqueio ou plano escondeu —
+  favorito nunca fura permissão nem vaza entre empresas. Teto de 8 favoritos e 6
+  recentes; recente que já é favorito não repete no painel.
+- **Menu sempre escuro (pedido de Douglas, 2027-01-01)**: gaveta do celular,
+  trilho/painel do computador e menu administrativo usam os tokens `sidebar`
+  (fundo escuro da marca) com logo `tone="onDark"`; nunca aplicar logo ou item
+  pensado para fundo escuro sobre o fundo claro padrão de gaveta/diálogo.
+  Busca, grupos, item ativo, favoritos e recentes mantêm contraste legível
+  (trava em `src/lib/menu-contrast.test.ts`).
 - **Tirar um item do menu não remove a rota.** As rotas continuam todas em `src/App.tsx`.
   Consequências de tirar um item: ele deixa de ser destacado no menu, sai da árvore de
   permissões da Equipe (bloqueios antigos daquele href ficam inertes no banco) e
@@ -818,6 +837,35 @@ painel do Admin Master) ficam fora deste padrão.
   `notify_org_role` e `notify_user` não têm `EXECUTE` para `authenticated` (uso interno por
   gatilhos/RPCs `SECURITY DEFINER`).
 - **Papéis:** papéis de usuário ficam em `user_roles`; `profiles` **não** tem coluna `role`.
+- **Resolução da empresa (`useOrganization`, 2027-01-01):** a empresa do usuário resolve em
+  camadas (`src/lib/organization-resolution.ts`): `profiles.organization_id`, RPC
+  `get_user_org_id` (mesma fonte da RLS) e, por último, `organizations.owner_id = usuário`
+  com exatamente uma empresa (mais de uma é ambiguidade, ninguém escolhe pela pessoa).
+  Falha na checagem `is_platform_admin` **não** aborta a empresa — antes ela devolvia
+  organização nula com o perfil vinculado e só a tela que depende do objeto (Dados da
+  Empresa) quebrava, enquanto as telas que leem pela RLS seguiam normais. O hook expõe
+  `organizationId` separado da linha de `organizations`: empresa identificada com linha
+  invisível ainda lê `empresa_config` pelo id. Resultado incompleto (falha de leitura)
+  não vai para o cache e o "Tentar novamente" de Dados da Empresa recarrega a resolução
+  (`recarregarOrganizacao`), não só a configuração. Sem empresa em nenhuma camada, a
+  mensagem diz se foi falha de leitura, ambiguidade ou falta de vínculo — nunca sugere
+  que o cadastro foi apagado nem manda sair e entrar quando isso não resolve.
+- **Carregando não é erro nem vazio (2027-01-01):** sessão resolvendo
+  (`useAuth.loading`, incluindo o papel em `user_roles`) e empresa resolvendo
+  (`useOrganization.loading`, regra pura `carregandoOrganizacao`) são estado de
+  carregando em todo o sistema — nunca "sem empresa", "sem permissão", lista
+  vazia ou plano padrão. Hook que depende da empresa espera `orgLoading` antes
+  de desligar o próprio `loading` ou limpar dado (`useEmpresaConfig`,
+  `useOrgSegments`, `useChecklistConfig`, `useUsageLimits`, `useVendasData`,
+  `useTeamMembers`, `useFeatureAccess`, `usePermissions`). Erro só aparece
+  depois que a resolução termina sem empresa ou a leitura falha de verdade;
+  nova tentativa volta a carregando sem piscar o erro anterior. Com dado já
+  carregado da mesma empresa, recarga em segundo plano não volta para
+  esqueleto nem troca conteúdo por erro (`apresentacaoEmpresaConfig`).
+  `PremiumTable`/`RecordList` já têm precedência carregando > erro > vazio:
+  quem chama passa `loading` incluindo `orgLoading`/query desabilitada
+  (`enabled: !!organization?.id` tem `isLoading=false` enquanto espera).
+  Busca com debounce liga o carregando ao digitar, não depois do debounce.
 - **Leitura de pagamento:** `checkout_sessions`, `payment_webhook_events` e `admin_audit_log`
   têm policy de `SELECT` para `is_platform_admin(auth.uid())` (e `GRANT SELECT` para
   `authenticated` nas duas tabelas de pagamento). Escrita continua restrita a RPC/Edge

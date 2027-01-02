@@ -10,10 +10,14 @@ import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import { COPILOT_ENABLED_QUERY_KEY } from "@/hooks/useCopilotEnabled";
+import { useOrganization } from "@/hooks/useOrganization";
+import { EstadoErro } from "@/components/listagem/EstadoErro";
 import copilotMascot from "@/assets/copilot-mascot.gif";
 
 export function AiAgentConfigCard() {
   const queryClient = useQueryClient();
+  const { loading: orgLoading } = useOrganization();
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [model, setModel] = useState("nvidia/nemotron-3-ultra-550b-a55b:free");
   const [avisoModelo, setAvisoModelo] = useState<string | null>(null);
   const [key, setKey] = useState("");
@@ -28,8 +32,10 @@ export function AiAgentConfigCard() {
   const refreshCopilotVisibility = () => queryClient.invalidateQueries({ queryKey: COPILOT_ENABLED_QUERY_KEY });
 
   const load = async () => {
+    setLoading(true);
+    setLoadError(null);
     const { data, error } = await supabase.functions.invoke("ai-agent-config", { body: { action: "get" } });
-    if (error || data?.error) toast.error(data?.error || error?.message || "Não foi possível carregar o agente");
+    if (error || data?.error) setLoadError("Não foi possível carregar a configuração do Copiloto. Ela não foi apagada; tente novamente antes de editar.");
     else {
       setModel(data.settings?.model || "nvidia/nemotron-3-ultra-550b-a55b:free");
       setAvisoModelo(data.settings?.aviso_modelo || null);
@@ -40,7 +46,7 @@ export function AiAgentConfigCard() {
     }
     setLoading(false);
   };
-  useEffect(() => { load(); }, []);
+  useEffect(() => { if (!orgLoading) load(); }, [orgLoading]);
 
   const save = async () => {
     if (!key.trim()) { toast.error("Informe a chave da empresa para testar e salvar."); return; }
@@ -109,7 +115,9 @@ export function AiAgentConfigCard() {
         </p>
       </CardHeader>
       <CardContent className="space-y-4">
-        {loading ? <Loader2 className="h-5 w-5 animate-spin" /> : (
+        {loading || orgLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : loadError ? (
+          <EstadoErro mensagem={loadError} aoTentarNovamente={load} />
+        ) : (
           <>
             <div className="flex flex-wrap items-center gap-2">
               {configured
