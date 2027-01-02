@@ -563,11 +563,12 @@ begin
     _org, _uid, 'recebimento_os', p_chave_idempotencia, _conteudo);
   if _claim.ja_executado then return _claim.resultado; end if;
 
-  -- Produção (precheck 2026-12-31): registrar_recebimento_os tem 6 argumentos
-  -- (sem p_obs). p_obs segue só no hash do conteúdo do claim; não é gravado,
-  -- como já acontecia na função publicada. Não inventar assinatura de 7.
+  -- Produção (precheck 2027-01-02): registrar_recebimento_os tem 8 argumentos
+  -- com defaults, incluindo p_obs e p_grupo_id. Preservar a observação que o
+  -- front atual já grava; grupo não é usado por nenhum chamador do wrapper.
   _resultado := public.registrar_recebimento_os(
-    p_os_id, p_valor, p_forma, p_equipamento, p_condicoes, p_vencimento);
+    p_os_id, p_valor, p_forma, p_equipamento, p_condicoes, p_vencimento,
+    p_obs, null);
   return public.idempotencia_concluir(
     _claim.operacao_id, _claim.claim_token, 'recebimento_os', p_os_id::text, _resultado);
 end $$;

@@ -153,11 +153,10 @@ describe("cobertura dos caminhos financeiros e fiscais", () => {
       expect(sql).toContain("alter table public.devolucoes_venda\n  add column if not exists nf_id");
       expect(sql).toContain("alter table public.devolucoes_compra\n  add column if not exists nf_id");
       expect(sql.indexOf("add column if not exists nf_id")).toBeLessThan(sql.indexOf("where d.nf_id = nf.id"));
-      // registrar_recebimento_os publicado tem 6 argumentos (sem p_obs).
+      // registrar_recebimento_os publicado tem 8 argumentos com defaults (precheck 2027-01-02).
       expect(sql).toContain(
-        "public.registrar_recebimento_os(\n    p_os_id, p_valor, p_forma, p_equipamento, p_condicoes, p_vencimento);",
+        "public.registrar_recebimento_os(\n    p_os_id, p_valor, p_forma, p_equipamento, p_condicoes, p_vencimento,\n    p_obs, null);",
       );
-      expect(sql).not.toContain("p_vencimento, p_obs);");
       // devolucoes_compra real: usuario_id e chave, sem itens/organization_id.
       expect(sql).toContain("add column if not exists organization_id uuid");
       expect(sql).toContain("add column if not exists itens jsonb");
